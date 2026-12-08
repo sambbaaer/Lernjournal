@@ -1,6 +1,6 @@
 # Lernjournal im Microsoft Store – Einreichung vorbereiten
 
-Stand: 2026-11-24, Version 0.1.0 (AJ-16b, [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
+Stand: 2026-12-08, Version 0.4.0 (Paketierung gemäss [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
 
 **Lernjournal ist ein inoffizielles Hilfsmittel.** Es wird nicht von SBFI, dpsuisse oder Prüfungsorganen herausgegeben ([QUELLEN.md](QUELLEN.md), R-14). Das muss auch im Store-Eintrag stehen; keine Logos oder Namen der Verbände als Marke verwenden.
 
@@ -108,6 +108,8 @@ Nach der Zertifizierung (Dauer zeigt Partner Center an) erscheint die App im Sto
 ## 8. Update einreichen (Neuerungen)
 
 Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`), `npm run dist:store` unter Windows bauen und mit `npm run verify:store` prüfen, in Partner Center eine neue Einreichung starten und das neue `.msix` hochladen. Ohne Windows-PC: Die CI baut dasselbe Paket im Job `store` (nur nach grünen Tests) und stellt es als Artefakt `lernjournal-store-msix` bereit (GitHub → Actions → Lauf → Artifacts). Text für das Feld «Neuerungen in dieser Version»:
+
+**0.4.0** (Update 2, enthält 0.3.0): vollständige Texte, Funktionen und Screenshots in [store/0.4.0.md](store/0.4.0.md). Screenshots neu erzeugen: `npm run store:screenshots` (Beispielprojekt, 1600 × 900, nach `docs/store/screenshots/`).
 
 **0.2.0**
 

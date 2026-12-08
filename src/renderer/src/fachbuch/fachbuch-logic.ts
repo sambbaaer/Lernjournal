@@ -11,6 +11,7 @@ import type { SearchHit } from '@shared/search';
 import type { Taxonomy } from '@shared/taxonomy';
 import { searchKey } from '@shared/links';
 import type { Merkstelle } from '@shared/merkstellen';
+import { fachbegriff } from '@shared/fachwissen/erkennen';
 
 // Welcher Ausschnitt des Fachbuchs ist gewählt?
 export type FachbuchScope =
@@ -18,7 +19,11 @@ export type FachbuchScope =
   | { kind: 'category'; id: string }
   | { kind: 'uncategorized' } // «noch einordnen»
   | { kind: 'merkstellen' } // markierte Stellen mit Fachbegriff (AJ-33)
-  | { kind: 'tag'; id: string };
+  | { kind: 'tag'; id: string }
+  | { kind: 'term'; id: string }; // automatisch erkannter Fachbegriff (ADR 0014)
+
+// Begriff → Journale, in denen er erkannt wurde
+export type TermJournals = ReadonlyMap<string, readonly string[]>;
 
 export type FachbuchState = {
   query: string;
@@ -32,6 +37,7 @@ export function sameScope(a: FachbuchScope, b: FachbuchScope): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'category' && b.kind === 'category') return a.id === b.id;
   if (a.kind === 'tag' && b.kind === 'tag') return a.id === b.id;
+  if (a.kind === 'term' && b.kind === 'term') return a.id === b.id;
   return true;
 }
 
@@ -44,7 +50,7 @@ export function sanitizeScope(scope: FachbuchScope, taxonomy: Taxonomy): Fachbuc
   return scope;
 }
 
-export function inScope(j: JournalSummary, scope: FachbuchScope): boolean {
+export function inScope(j: JournalSummary, scope: FachbuchScope, terms?: TermJournals): boolean {
   switch (scope.kind) {
     case 'all':
       return true;
@@ -56,6 +62,8 @@ export function inScope(j: JournalSummary, scope: FachbuchScope): boolean {
       return true; // eigene Ansicht, siehe filterMerkstellen
     case 'tag':
       return j.tagIds.includes(scope.id);
+    case 'term':
+      return terms?.get(scope.id)?.includes(j.id) ?? false;
   }
 }
 
@@ -76,6 +84,8 @@ export function scopeLabel(scope: FachbuchScope, taxonomy: Taxonomy): string {
       return taxonomy.categories.find((c) => c.id === scope.id)?.name ?? 'Kategorie';
     case 'tag':
       return `Schlagwort «${taxonomy.tags.find((t) => t.id === scope.id)?.name ?? ''}»`;
+    case 'term':
+      return fachbegriff(scope.id)?.name ?? 'Fachbegriff';
   }
 }
 
@@ -134,10 +144,11 @@ export function fachbuchItems(
   visible: readonly JournalSummary[],
   scope: FachbuchScope,
   hits: readonly SearchHit[] | null,
+  terms?: TermJournals,
 ): { items: FachbuchItem[]; outsideScope: number } {
   if (!hits) {
     return {
-      items: visible.filter((j) => inScope(j, scope)).map((journal) => ({ journal, hit: null })),
+      items: visible.filter((j) => inScope(j, scope, terms)).map((journal) => ({ journal, hit: null })),
       outsideScope: 0,
     };
   }
@@ -147,7 +158,7 @@ export function fachbuchItems(
   for (const hit of hits) {
     const journal = byId.get(hit.id);
     if (!journal) continue; // z. B. eben gelöscht oder archiviert
-    if (inScope(journal, scope)) items.push({ journal, hit });
+    if (inScope(journal, scope, terms)) items.push({ journal, hit });
     else outsideScope++;
   }
   return { items, outsideScope };

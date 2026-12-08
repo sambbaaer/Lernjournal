@@ -4,9 +4,10 @@
 import { useEffect, useRef } from 'react';
 import { EditorContent, ReactNodeViewRenderer, useEditor, type JSONContent } from '@tiptap/react';
 import { Placeholder } from '@tiptap/extensions';
-import { baseExtensions, Figure } from '@shared/editor-schema';
+import { baseExtensions, Drawing, Figure } from '@shared/editor-schema';
 import { journalIdFromHref, tagIdFromHref } from '@shared/links';
 import type { Merkstelle } from '@shared/merkstellen';
+import { DrawingView } from '../drawing/DrawingView';
 import type { AppState } from '../state/app-state';
 import { resolveTypedCrossRef } from './cross-ref';
 import { openLinkedJournal } from '../journal/actions';
@@ -24,6 +25,18 @@ const FigureWithView = Figure.extend({
       stopEvent: ({ event }) =>
         event.target instanceof HTMLInputElement ||
         (event.target instanceof HTMLElement && !!event.target.closest('.lj-figure-annotate')),
+    });
+  },
+});
+
+// Zeichnung mit eigener Darstellung; Eingaben in Legende und Zeichen-Editor
+// gehören diesen, nicht dem Editor.
+const DrawingWithView = Drawing.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(DrawingView, {
+      stopEvent: ({ event }) =>
+        event.target instanceof HTMLInputElement ||
+        (event.target instanceof Element && event.target.closest('.lj-drawing-edit') !== null),
     });
   },
 });
@@ -59,7 +72,9 @@ export function SectionEditor({
 
   const editor = useEditor({
     extensions: [
-      ...baseExtensions().map((e) => (e.name === 'figure' ? FigureWithView : e)),
+      ...baseExtensions().map((e) =>
+        e.name === 'figure' ? FigureWithView : e.name === 'drawing' ? DrawingWithView : e,
+      ),
       // Hilfetext als Platzhalter: sichtbar im leeren Abschnitt, nie gespeichert/exportiert
       Placeholder.configure({ placeholder: hint, showOnlyWhenEditable: true }),
     ],

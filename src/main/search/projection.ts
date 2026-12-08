@@ -39,11 +39,19 @@ function collect(node: unknown, body: string[], captions: string[]): void {
     body.push('\n');
     return;
   }
-  if (n.type === 'figure') {
+  if (n.type === 'figure' || n.type === 'drawing') {
     const caption = n.attrs?.['caption'];
     if (typeof caption === 'string' && caption.trim()) captions.push(caption.trim());
     // Texte der Bild-Schnellbeschriftung (AJ-32) wie Legenden durchsuchbar
     captions.push(...annotationTexts(parseAnnotations(n.attrs?.['annotations'])));
+  }
+  // Beschriftungen in Zeichnungen (z. B. «Plattenzylinder») sind auffindbar
+  if (n.type === 'drawing') {
+    const shapes = (n.attrs?.['scene'] as { shapes?: unknown } | undefined)?.shapes;
+    for (const shape of Array.isArray(shapes) ? shapes : []) {
+      const s = shape as { kind?: unknown; text?: unknown };
+      if (s.kind === 'text' && typeof s.text === 'string' && s.text.trim()) captions.push(s.text.trim());
+    }
   }
   // Rechenblock-Zeilen enthalten Text direkt (wie ein Absatz)
   const inline = n.type === 'paragraph' || n.type === 'heading' || n.type === 'calcLine';

@@ -80,10 +80,27 @@ test('Strg+N legt ein Journal an; Titel und Metadaten werden automatisch gespeic
   assert.match(await row.textContent(), /Entwurf/);
 });
 
-test('Als abgeschlossen markieren und wieder als Entwurf', async () => {
+test('Beschriftete Abschlussaktion im Journalkopf markiert und öffnet den Entwurf erneut', async () => {
   await page.getByRole('row', { name: /Plattenwechsel/ }).dblclick();
-  await page.getByRole('button', { name: 'Als abgeschlossen markieren' }).click();
-  await page.getByRole('button', { name: 'Wieder als Entwurf' }).waitFor();
+  const journal = page.getByRole('article', { name: 'Journal' });
+  const complete = journal.getByRole('button', { name: 'Als abgeschlossen markieren', exact: true });
+  const draft = journal.getByRole('button', { name: 'Wieder als Entwurf', exact: true });
+  await complete.waitFor();
+  assert.equal((await complete.innerText()).trim(), 'Als abgeschlossen markieren');
+  assert.equal(
+    await journal
+      .getByRole('toolbar', { name: 'Journal-Aktionen' })
+      .getByRole('button', { name: 'Als abgeschlossen markieren', exact: true })
+      .count(),
+    0,
+  );
+  await complete.click();
+  await draft.waitFor();
+  assert.equal((await draft.innerText()).trim(), 'Wieder als Entwurf');
+  await draft.click();
+  await complete.waitFor();
+  await complete.click();
+  await draft.waitFor();
   await nav('Journale');
   assert.match(await page.getByRole('row', { name: /Plattenwechsel/ }).textContent(), /Abgeschlossen/);
 });

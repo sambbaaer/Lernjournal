@@ -1,6 +1,6 @@
 // Einstellungen: Profil bearbeiten, Kategorien/Schlagwörter verwalten,
 // Suchindex neu aufbauen, Sicherungen (AJ-15), Speicherort anzeigen, Projekt schliessen.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
 import type { Profile } from '@shared/ipc';
@@ -8,7 +8,8 @@ import { BackupSection } from '../backup/BackupSection';
 import { useApp } from '../state/AppContext';
 import { journalCounts } from '../state/app-state';
 import type { Appearance } from '../state/app-state';
-import { ErrorMessage, SyncWarning } from './Notices';
+import { AccentColorField } from './AccentColorField';
+import { ErrorMessage, SyncFolderHint } from './Notices';
 import { ProfileFields } from './ProfileFields';
 import { TaxonomyManager } from './TaxonomyManager';
 import { useProjectActions } from './useProjectActions';
@@ -22,6 +23,13 @@ export function SettingsPanel() {
   const [error, setError] = useState<string | null>(null);
   const actions = useProjectActions();
   const dirty = JSON.stringify(profile) !== JSON.stringify(project.profile);
+  const reminderRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (state.focusRequest !== 'settings-journal-reminder') return;
+    reminderRef.current?.focus();
+    dispatch({ type: 'requestFocus', target: null });
+  }, [state.focusRequest, dispatch]);
 
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -73,9 +81,15 @@ export function SettingsPanel() {
             />
           </label>
         </div>
+        <AccentColorField
+          label="Akzentfarbe"
+          value={state.accentColor}
+          onChange={(accentColor) => dispatch({ type: 'setAccentColor', accentColor })}
+        />
         <div className="space-y-2 border-t border-border-subtle pt-3 text-sm">
           <label className="flex items-start gap-2.5">
             <input
+              ref={reminderRef}
               type="checkbox"
               checked={state.journalReminderEnabled}
               onChange={(e) =>
@@ -120,6 +134,24 @@ export function SettingsPanel() {
             </div>
           )}
         </div>
+        <div className="border-t border-border-subtle pt-3 text-sm">
+          <label className="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              checked={state.autoTerms}
+              onChange={(e) => dispatch({ type: 'setAutoTerms', enabled: e.target.checked })}
+              className="mt-0.5 h-4 w-4 accent-accent"
+            />
+            <span>
+              <span className="font-medium">Fachbegriffe automatisch erkennen</span>
+              <span className="block text-ink-muted">
+                Erkennt Fachbegriffe aus Bildungsplan und Fachlexikon in deinen Journalen und verknüpft sie im
+                Fachbuch mit Erklärungen, Leistungszielen und verwandten Journalen. Läuft nur auf diesem
+                Computer; deine Texte werden nicht verändert.
+              </span>
+            </span>
+          </label>
+        </div>
       </section>
       <section aria-labelledby="settings-profile" className="max-w-xl">
         <h2 id="settings-profile" className="mb-3 text-lg font-semibold">
@@ -163,7 +195,7 @@ export function SettingsPanel() {
             {counts.archived > 0 && ` (davon ${counts.archived} archiviert)`}
           </dd>
         </dl>
-        {project.syncProvider && <SyncWarning provider={project.syncProvider} />}
+        {project.syncProvider && <SyncFolderHint provider={project.syncProvider} />}
         <div className="flex flex-wrap gap-2">
           <button
             type="button"

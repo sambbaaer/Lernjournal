@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Star } from 'lucide-react';
 import type { JournalSummary } from '@shared/journal';
 import { useApp } from '../state/AppContext';
+import { setQvSelected } from './actions';
 
 export function QvMarkButton({ journal }: { journal: JournalSummary }) {
   const { dispatch } = useApp();
@@ -10,19 +11,7 @@ export function QvMarkButton({ journal }: { journal: JournalSummary }) {
   async function toggle() {
     if (saving) return;
     setSaving(true);
-    const journalId = journal.id;
-    dispatch({ type: 'journalDetailWriteStarted', journalId });
-    const result = await window.lernjournal.journal
-      .setQvSelected({ id: journalId, selected: !journal.qvSelected })
-      .catch(() => null);
-    if (result?.ok) {
-      dispatch({ type: 'journalUpserted', journal: result.data });
-      dispatch({ type: 'journalDetailWriteFinished', journalId });
-    } else {
-      const error = 'Die QV-Markierung konnte nicht gespeichert werden.';
-      dispatch({ type: 'journalDetailWriteFinished', journalId, error });
-      dispatch({ type: 'notice', text: error });
-    }
+    await setQvSelected(dispatch, journal.id, !journal.qvSelected);
     setSaving(false);
   }
 

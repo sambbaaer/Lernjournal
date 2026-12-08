@@ -2,8 +2,11 @@
 // Macht es Lernenden so einfach wie in Word, direkt aus der Zwischenablage
 // (Text oder Bildschirmfoto mit Win+Umschalt+S), als reinen Text, als Bilddatei
 // oder als Tabelle in den aktiven Abschnitt einzufügen.
-import { useRef } from 'react';
-import { ChevronDown, ClipboardPaste, FileText, Image, Table } from 'lucide-react';
+import { useRef, useState } from 'react';
+import type { Editor } from '@tiptap/react';
+import { ChevronDown, ClipboardPaste, FileText, Image, PencilRuler, Table } from 'lucide-react';
+import { DrawingEditor } from '../drawing/DrawingEditor';
+import { insertDrawing } from '../drawing/insert-drawing';
 import { BLOCKS, insertBlock, type BlockId } from '../editor/blocks';
 import { useActiveEditor } from '../editor/EditorContext';
 import { insertImages, pasteFromClipboard, pickImageFiles } from '../editor/insert-image';
@@ -14,6 +17,8 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
   const { editor } = useActiveEditor();
   const menu = useRef<HTMLDetailsElement>(null);
   const toggle = useRef<HTMLElement>(null);
+  // Zeichnen: Ziel-Editor merken, solange der Zeichen-Editor offen ist
+  const [drawingTarget, setDrawingTarget] = useState<Editor | null>(null);
 
   // Wenn noch kein Abschnitt angeklickt wurde, den letzten sichtbaren Abschnitt
   // der Journalseite fokussieren, damit «Einfügen» immer sofort funktioniert.
@@ -56,6 +61,16 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
       return;
     }
     void pickImageFiles().then((files) => insertImages(target, files, journalId, dispatch));
+  }
+
+  function runDrawing() {
+    close();
+    const target = ensureActiveEditor() ?? editor;
+    if (!target || target.isDestroyed) {
+      dispatch({ type: 'notice', text: 'Zuerst in einen Abschnitt des Journals klicken.' });
+      return;
+    }
+    setDrawingTarget(target);
   }
 
   function runInsertTable() {
@@ -157,6 +172,14 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
+          onClick={runDrawing}
+          className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
+        >
+          <PencilRuler aria-hidden="true" size={16} /> Zeichnung / Druck-Schema …
+        </button>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={runInsertTable}
           className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
         >
@@ -199,6 +222,18 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
           </div>
         </div>
       </div>
+      {drawingTarget && (
+        <DrawingEditor
+          initial={null}
+          onCancel={() => setDrawingTarget(null)}
+          onSave={(scene) => {
+            const target = drawingTarget;
+            setDrawingTarget(null);
+            if (!insertDrawing(target, scene))
+              dispatch({ type: 'notice', text: 'Zeichnung konnte hier nicht eingefügt werden.' });
+          }}
+        />
+      )}
     </details>
   );
 }

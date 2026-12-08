@@ -1,15 +1,17 @@
 // Menüband: «Datei»-Knopf, Register und eine kompakte Befehlszeile.
-import { useId, useState } from 'react';
-import { LayoutTemplate, Search } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import type { Editor } from '@tiptap/react';
+import { LayoutTemplate } from 'lucide-react';
 import { journalIdFromHref, journalLinkHref } from '@shared/links';
 import { useActiveEditor } from '../editor/EditorContext';
 import { CrossRefPicker } from '../editor/CrossRefPicker';
+import { registerEditorDialogs } from '../editor/editor-dialogs';
 import { LinkDialog } from '../editor/LinkDialog';
 import { MerkstelleDialog } from '../editor/MerkstelleDialog';
+import { DrawingEditor } from '../drawing/DrawingEditor';
+import { insertDrawing } from '../drawing/insert-drawing';
 import { displayTitle, openLinkedJournal } from '../journal/actions';
 import { JournalPicker } from '../journal/JournalPicker';
-import { DEFAULT_FILTER, isFiltered } from '../journal/journal-filter';
-import { JournalFilterFields } from '../journal/JournalFilterFields';
 import { useApp } from '../state/AppContext';
 import { commands } from '../state/commands';
 import { formatShortcut } from '../state/shortcuts';
@@ -24,7 +26,18 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
   const baseId = useId();
   const [linkOpen, setLinkOpen] = useState(false);
   const [journalLinkOpen, setJournalLinkOpen] = useState(false);
+  const [drawingTarget, setDrawingTarget] = useState<Editor | null>(null);
   const fileCmd = commands['file.open'];
+
+  // Dieselben Dialoge auch für das Rechtsklick-Menü
+  useEffect(() => {
+    registerEditorDialogs({
+      webLink: () => setLinkOpen(true),
+      journalLink: () => setJournalLinkOpen(true),
+      drawing: (e) => setDrawingTarget(e),
+    });
+    return () => registerEditorDialogs(null);
+  }, []);
 
   const ctx: RibbonCtx = {
     state,
@@ -32,6 +45,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
     editor,
     openLinkDialog: () => setLinkOpen(true),
     openJournalLinkDialog: () => setJournalLinkOpen(true),
+    openDrawingDialog: () => setDrawingTarget(editor),
   };
   const linkKind = activeLinkKind(editor);
   // Ziel des Journal-Links an der Einfügemarke (zum Öffnen aus dem Dialog)
@@ -40,14 +54,15 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
   const tabs = ribbonTabs(ctx);
   // Kontextuelles Register verschwindet, wenn die Einfügemarke die Tabelle verlässt
   const activeTab = state.ribbonTab === 'tabelle' && !inTable(ctx) ? 'start' : state.ribbonTab;
+  const startWithoutEditor = activeTab === 'start' && state.view !== 'journal';
 
   return (
-    <header data-region="ribbon" aria-label="Menüband" className="border-b border-border bg-surface">
-      <div className="flex items-end gap-1 px-2 pt-1">
+    <header data-region="ribbon" aria-label="Menüband" className="shrink-0 border-b border-border bg-surface">
+      <div className="flex items-end gap-1 px-3 pt-1.5">
         <button
           ref={fileButtonRef}
           type="button"
-          className="mb-1 rounded-sm bg-action px-3 py-1 text-sm font-semibold text-white hover:bg-action-hover"
+          className="mb-1.5 min-h-7 rounded-md bg-action px-3 py-0.5 text-sm font-semibold text-white hover:bg-action-hover"
           aria-haspopup="dialog"
           aria-expanded={state.backstage !== null}
           aria-keyshortcuts={fileCmd.shortcut}
@@ -71,14 +86,14 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
                 role="tab"
                 id={`${baseId}-tab-${tab.id}`}
                 aria-selected={selected}
-                aria-controls={`${baseId}-panel`}
+                aria-controls={startWithoutEditor ? undefined : `${baseId}-panel`}
                 tabIndex={selected ? 0 : -1}
                 // Register wechselt schon beim Fokussieren (wie in Office).
                 // onMouseDown verhindert, dass der Editor beim Klick den Fokus verliert.
                 onMouseDown={(e) => e.preventDefault()}
                 onFocus={() => dispatch({ type: 'selectRibbonTab', tab: tab.id })}
                 onClick={() => dispatch({ type: 'selectRibbonTab', tab: tab.id })}
-                className={`border-b-[3px] px-3 py-1 text-sm ${
+                className={`min-h-8 border-b-[3px] px-2.5 py-1 text-sm sm:px-3 ${
                   selected ? 'border-accent font-semibold' : 'border-transparent'
                 } ${
                   tab.contextual
@@ -98,30 +113,41 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
           aria-haspopup="dialog"
           disabled={state.creatingJournal !== null}
           onClick={() => dispatch({ type: 'openJournalTemplates' })}
-          className="mb-1 ml-auto flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm font-medium text-accent-strong hover:bg-selected disabled:opacity-50"
+          className="mb-1 ml-auto flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium text-accent-strong hover:bg-selected disabled:opacity-50"
         >
           <LayoutTemplate aria-hidden="true" size={16} /> Vorlagen
         </button>
       </div>
-      <div
-        role="tabpanel"
-        id={`${baseId}-panel`}
-        aria-labelledby={`${baseId}-tab-${activeTab}`}
-        className="border-t border-border-subtle bg-ribbon px-2 py-1"
-      >
-        {activeTab === 'start' && state.view !== 'journal' ? (
-          // Ausserhalb des Editors (AJ-25): statt ausgegrauter Formatierung
-          // Schnellsuche und Filter – das Dashboard wirkt ruhiger.
-          <RibbonSearchBar />
-        ) : (
+      {/* Ausserhalb eines Journals hat «Start» keine Befehle: Die Suche steht in
+          der Titelleiste, die Filter über der Journalliste. Darum hier keine
+          zweite Zeile, die das Gesamtbild stört. */}
+      {!startWithoutEditor && (
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel`}
+          aria-labelledby={`${baseId}-tab-${activeTab}`}
+          className="border-t border-border-subtle bg-ribbon px-2 py-1.5"
+        >
           <RibbonToolbar
             key={activeTab}
             groups={RIBBON[activeTab]}
             ctx={ctx}
             label={`Befehle ${tabs.find((t) => t.id === activeTab)?.label ?? ''}`}
           />
-        )}
-      </div>
+        </div>
+      )}
+      {drawingTarget && (
+        <DrawingEditor
+          initial={null}
+          onCancel={() => setDrawingTarget(null)}
+          onSave={(scene) => {
+            const target = drawingTarget;
+            setDrawingTarget(null);
+            if (!insertDrawing(target, scene))
+              dispatch({ type: 'notice', text: 'Zeichnung konnte hier nicht eingefügt werden.' });
+          }}
+        />
+      )}
       {linkOpen && editor && (
         <LinkDialog
           initial={linkKind === 'web' ? String(editor.getAttributes('link')['href'] ?? '') : ''}
@@ -222,54 +248,5 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
         />
       )}
     </header>
-  );
-}
-
-// Menüband «Start» ausserhalb eines Journals: Suchfeld (öffnet die
-// Schnellsuche Strg+K) und Filter für die Journalliste (Status, Lernort,
-// Lehrjahr). Eine Filteränderung zeigt sofort die gefilterte Journalliste.
-// Bewusst keine Werkzeugleiste mit Pfeiltasten-Navigation: Die Pfeiltasten
-// gehören hier den Auswahllisten.
-function RibbonSearchBar() {
-  const { state, dispatch } = useApp();
-  const quick = commands['search.quick'];
-  const filtered = isFiltered({ ...state.journalFilter, text: '' });
-  const showList = () => {
-    if (state.view !== 'journale') dispatch({ type: 'navigate', view: 'journale' });
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-0.5">
-      <button
-        type="button"
-        aria-keyshortcuts={quick.shortcut}
-        onClick={() => quick.run(state, dispatch)}
-        className="flex w-80 max-w-full items-center gap-2 rounded-sm border border-border-strong bg-surface px-2.5 py-1 text-left text-sm text-ink-muted hover:border-accent"
-      >
-        <Search aria-hidden="true" size={16} />
-        <span className="flex-1">Journale, Schlagwörter und Text durchsuchen …</span>
-        <kbd className="rounded-sm border border-border px-1 text-xs">{formatShortcut(quick.shortcut!)}</kbd>
-      </button>
-      {/* In der Ansicht «Journale» stehen dieselben Filter direkt über der
-          Liste – dort im Menüband nicht noch einmal (keine Doppelungen) */}
-      {state.view !== 'journale' && (
-        <div role="group" aria-label="Journale filtern" className="flex flex-wrap items-center gap-3">
-          <JournalFilterFields onChange={showList} />
-          {filtered && (
-            <button
-              type="button"
-              className="rounded-sm px-2 py-1 text-sm text-accent underline hover:bg-hover"
-              onClick={() =>
-                dispatch({
-                  type: 'setJournalFilter',
-                  filter: { ...DEFAULT_FILTER, text: state.journalFilter.text },
-                })
-              }
-            >
-              Filter zurücksetzen
-            </button>
-          )}
-        </div>
-      )}
-    </div>
   );
 }

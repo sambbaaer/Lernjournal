@@ -14,8 +14,11 @@ import type { JournalDetail, JournalSummary } from '@shared/journal';
 import { EMPTY_LINKS, type JournalLinks } from '@shared/links';
 import { MCP_OFF, type McpStatus } from '@shared/mcp';
 import { EMPTY_TAXONOMY, type Taxonomy } from '@shared/taxonomy';
+import { DEFAULT_JOURNAL_TEMPLATE } from '@shared/journal';
+import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
+import type { AccentColor } from './accent-color';
 
 export type RecentProject = { path: string; title: string; lastOpened: string };
 
@@ -27,11 +30,17 @@ export type SaveStatus =
   | { kind: 'error'; message: string };
 
 const NO_DETAIL_WRITES = { active: 0, error: null };
+export const EMPTY_TEMPLATES: TemplateOverview = {
+  custom: [],
+  defaultTemplate: DEFAULT_JOURNAL_TEMPLATE,
+  suggestion: null,
+};
 
 export type AppState = {
   settingsTab: SettingsTab;
   mcp: McpStatus;
   appearance: Appearance;
+  accentColor: AccentColor;
   qvMinimum: number;
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
@@ -39,6 +48,8 @@ export type AppState = {
   journalReminderEnabled: boolean;
   journalReminderDays: number;
   journalReminderSnoozedUntil: string | null;
+  // Fachbegriffe automatisch erkennen und verknüpfen (ADR 0014, Standard: an)
+  autoTerms: boolean;
   view: View;
   ribbonTab: RibbonTab;
   backstage: BackstagePage | null; // null = Datei-Menü geschlossen
@@ -51,12 +62,15 @@ export type AppState = {
   // zu den Feldern im geöffneten Journal; 'journal-links' öffnet «Journal verknüpfen» (AJ-10);
   // 'settings-backups' springt in den Einstellungen zu «Sicherungen» (AJ-15)
   focusRequest:
-    | 'fachbuch-search'
+    | 'global-search'
+    | 'fachbuch-results'
+    | 'document'
     | 'journal-categories'
     | 'journal-tags'
     | 'journal-links'
     | 'settings-backups'
     | 'settings-mcp'
+    | 'settings-journal-reminder'
     | null;
   // Projekt: null = keines geöffnet → Startbildschirm/Assistent
   project: ProjectInfo | null;
@@ -69,8 +83,6 @@ export type AppState = {
   suggestedLocation: string;
   // Assistent «Neues Lernjournal» sichtbar (auch wenn schon ein Projekt offen war)
   wizardOpen: boolean;
-  // Cloud-Warnung für diese Sitzung ausgeblendet
-  syncWarningDismissed: boolean;
   // Journale des Projekts (Übersicht, ohne Inhalt) und das geöffnete Journal
   journals: JournalSummary[];
   journalsLoaded: boolean;
@@ -82,15 +94,21 @@ export type AppState = {
   // antwortet, zeigt die Dokumentfläche statt des bisherigen Journals einen
   // Platzhalter mit eigenem Titelfeld. Ohne ihn landete, wer direkt nach
   // Strg+N lostippte, im noch angezeigten VORHERIGEN Journal (Titel oder
-  // Text überschrieben). `title` = bisher im Platzhalter getippt.
-  creatingJournal: { title: string } | null;
+  // Text überschrieben). `title` = bisher im Platzhalter getippt,
+  // `returnView` = Ansicht, in die ein Fehlschlag zurückführt (z. B. Start).
+  creatingJournal: { title: string; returnView: View } | null;
   // Im Platzhalter getippter Titel, den das eben angelegte Journal beim
   // ersten Anzeigen übernimmt (und speichert). Danach wieder null.
   newJournalTitle: { journalId: string; title: string } | null;
+  // Eben angelegtes Journal, an dem noch nichts geändert wurde: Es ist noch
+  // kein Entwurf (nicht in Listen) und wird beim Verlassen verworfen.
+  pristineJournalId: string | null;
   // Verknüpfungen und Rückverweise des geöffneten Journals (AJ-10)
   openJournalLinks: JournalLinks;
   // Kategorien und Schlagwörter des Projekts (AJ-09)
   taxonomy: Taxonomy;
+  // Eigene Vorlagen, Standardvorlage und Vorschlag «als Vorlage speichern»
+  templates: TemplateOverview;
   // Fachbuch (AJ-11): Suchbegriff, gewähltes Thema, Archiv ein/aus. Im
   // zentralen Zustand, damit die Suche erhalten bleibt, wenn man ein Journal
   // aus den Treffern öffnet und wieder zum Fachbuch zurückkehrt.
@@ -129,7 +147,7 @@ export type AppState = {
 export type ArchiveDialogMode = 'export' | 'import';
 
 export type Appearance = 'light' | 'dark' | 'system';
-export type SettingsTab = 'general' | 'mcp';
+export type SettingsTab = 'general' | 'templates' | 'mcp';
 export type ExportDialogState = {
   journalIds: string[];
   format?: ExportFormat;
@@ -144,11 +162,13 @@ export const initialState: AppState = {
   settingsTab: 'general',
   mcp: MCP_OFF,
   appearance: 'light',
+  accentColor: 'brick',
   qvMinimum: DEFAULT_QV_MINIMUM,
   zoomPercent: 100,
   journalReminderEnabled: false,
   journalReminderDays: JOURNAL_REMINDER.defaultDays,
   journalReminderSnoozedUntil: null,
+  autoTerms: true,
   view: 'start',
   ribbonTab: 'start',
   backstage: null,
@@ -162,7 +182,6 @@ export const initialState: AppState = {
   recent: [],
   suggestedLocation: '',
   wizardOpen: false,
-  syncWarningDismissed: false,
   journals: [],
   journalsLoaded: false,
   openJournal: null,
@@ -171,8 +190,10 @@ export const initialState: AppState = {
   journalSectionForm: null,
   creatingJournal: null,
   newJournalTitle: null,
+  pristineJournalId: null,
   openJournalLinks: EMPTY_LINKS,
   taxonomy: EMPTY_TAXONOMY,
+  templates: EMPTY_TEMPLATES,
   fachbuch: INITIAL_FACHBUCH,
   journalFilter: DEFAULT_FILTER,
   quickSearchOpen: false,
@@ -187,11 +208,14 @@ export const initialState: AppState = {
 
 export type Action =
   | { type: 'setAppearance'; appearance: Appearance }
+  | { type: 'setAccentColor'; accentColor: AccentColor }
   | { type: 'setQvMinimum'; minimum: number }
   | { type: 'setZoomPercent'; zoomPercent: number }
   | { type: 'setJournalReminder'; enabled?: boolean; days?: number; snoozedUntil?: string | null }
+  | { type: 'setAutoTerms'; enabled: boolean }
   | { type: 'navigate'; view: View }
   | { type: 'showBackups' }
+  | { type: 'showJournalReminderSettings' }
   | { type: 'showMcp' }
   | { type: 'selectSettingsTab'; tab: SettingsTab }
   | { type: 'mcpStatus'; status: McpStatus }
@@ -210,7 +234,6 @@ export type Action =
   | { type: 'profileUpdated'; profile: ProjectInfo['profile'] }
   | { type: 'openWizard' }
   | { type: 'closeWizard' }
-  | { type: 'dismissSyncWarning' }
   | { type: 'journalsLoaded'; journals: JournalSummary[] }
   | { type: 'journalUpserted'; journal: JournalSummary }
   | { type: 'journalRemoved'; id: string }
@@ -227,8 +250,11 @@ export type Action =
   | { type: 'journalCreated'; journal: JournalDetail }
   | { type: 'journalCreateFailed' }
   | { type: 'newJournalTitleTaken' }
+  | { type: 'journalTouched'; journalId: string }
+  | { type: 'pristineDiscarded'; journalId: string }
   | { type: 'journalClosed' }
   | { type: 'taxonomyLoaded'; taxonomy: Taxonomy }
+  | { type: 'templatesLoaded'; templates: TemplateOverview }
   | { type: 'linksLoaded'; journalId: string; links: JournalLinks }
   | { type: 'fachbuchChanged'; change: Partial<FachbuchState> }
   | { type: 'setJournalFilter'; filter: Partial<JournalFilter> }
@@ -254,12 +280,24 @@ export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'setAppearance':
       return { ...state, appearance: action.appearance };
+    case 'setAccentColor':
+      return { ...state, accentColor: action.accentColor };
     case 'setQvMinimum':
       return { ...state, qvMinimum: action.minimum };
     case 'setZoomPercent': {
       const clamped = Math.max(80, Math.min(150, Math.round(action.zoomPercent)));
       return { ...state, zoomPercent: clamped };
     }
+    case 'setAutoTerms':
+      return {
+        ...state,
+        autoTerms: action.enabled,
+        // Ausgeschaltet: eine gewählte Fachbegriff-Ansicht im Fachbuch verlassen
+        fachbuch:
+          !action.enabled && state.fachbuch.scope.kind === 'term'
+            ? { ...state.fachbuch, scope: { kind: 'all' } }
+            : state.fachbuch,
+      };
     case 'setJournalReminder':
       return {
         ...state,
@@ -296,6 +334,12 @@ export function reducer(state: AppState, action: Action): AppState {
         ...reducer(state, { type: 'navigate', view: 'einstellungen' }),
         settingsTab: 'general',
         focusRequest: 'settings-backups',
+      };
+    case 'showJournalReminderSettings':
+      return {
+        ...reducer(state, { type: 'navigate', view: 'einstellungen' }),
+        settingsTab: 'general',
+        focusRequest: 'settings-journal-reminder',
       };
     case 'showMcp':
       return {
@@ -370,7 +414,6 @@ export function reducer(state: AppState, action: Action): AppState {
         view: 'start',
         saveStatus: { kind: 'idle' },
         journalDetailSave: NO_DETAIL_WRITES,
-        syncWarningDismissed: false,
         journals: [],
         journalsLoaded: false,
         openJournal: null,
@@ -379,8 +422,10 @@ export function reducer(state: AppState, action: Action): AppState {
         journalSectionForm: null,
         creatingJournal: null,
         newJournalTitle: null,
+        pristineJournalId: null,
         openJournalLinks: EMPTY_LINKS,
         taxonomy: EMPTY_TAXONOMY,
+        templates: EMPTY_TEMPLATES,
         fachbuch: INITIAL_FACHBUCH,
         journalFilter: DEFAULT_FILTER,
         quickSearchOpen: false,
@@ -411,8 +456,10 @@ export function reducer(state: AppState, action: Action): AppState {
         journalSectionForm: null,
         creatingJournal: null,
         newJournalTitle: null,
+        pristineJournalId: null,
         openJournalLinks: EMPTY_LINKS,
         taxonomy: EMPTY_TAXONOMY,
+        templates: EMPTY_TEMPLATES,
         fachbuch: INITIAL_FACHBUCH,
         journalFilter: DEFAULT_FILTER,
         quickSearchOpen: false,
@@ -428,8 +475,6 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, wizardOpen: true, backstage: null };
     case 'closeWizard':
       return { ...state, wizardOpen: false };
-    case 'dismissSyncWarning':
-      return { ...state, syncWarningDismissed: true };
     case 'journalsLoaded':
       return { ...state, journals: action.journals, journalsLoaded: true };
     case 'journalUpserted': {
@@ -438,7 +483,9 @@ export function reducer(state: AppState, action: Action): AppState {
       const journals = exists ? state.journals.map((x) => (x.id === j.id ? j : x)) : [j, ...state.journals];
       // Geöffnetes Journal mit neuen Metadaten aktualisieren (Inhalt bleibt)
       const openJournal = state.openJournal?.id === j.id ? { ...state.openJournal, ...j } : state.openJournal;
-      return { ...state, journals: sortJournals(journals), openJournal };
+      // Gespeicherte Änderung: Ab jetzt ist das neue Journal ein Entwurf
+      const pristineJournalId = state.pristineJournalId === j.id ? null : state.pristineJournalId;
+      return { ...state, journals: sortJournals(journals), openJournal, pristineJournalId };
     }
     case 'journalRemoved': {
       // Rückverweise auf das gelöschte Journal aus der Anzeige entfernen
@@ -451,6 +498,7 @@ export function reducer(state: AppState, action: Action): AppState {
           mentionedIn: drop(state.openJournalLinks.mentionedIn),
         },
         journals: state.journals.filter((x) => x.id !== action.id),
+        pristineJournalId: state.pristineJournalId === action.id ? null : state.pristineJournalId,
         // Gelöschtes Journal auch aus der Zusammenstellung für das Sammel-DOCX
         collection: state.collection.ids.includes(action.id)
           ? { ...state.collection, ids: state.collection.ids.filter((x) => x !== action.id) }
@@ -476,7 +524,8 @@ export function reducer(state: AppState, action: Action): AppState {
       // Ausstehendes), Platzhalter mit leerem Titelfeld zeigen
       return {
         ...state,
-        creatingJournal: { title: '' },
+        // Aus einem Journal heraus: das bisherige ist ausgeblendet → Liste
+        creatingJournal: { title: '', returnView: state.view === 'journal' ? 'journale' : state.view },
         journalTemplatesOpen: false,
         journalDetailsOpen: false,
         journalSectionForm: null,
@@ -490,25 +539,47 @@ export function reducer(state: AppState, action: Action): AppState {
         journalDetailSave: NO_DETAIL_WRITES,
       };
     case 'journalCreatingTitle':
-      if (state.creatingJournal) return { ...state, creatingJournal: { title: action.title } };
+      if (state.creatingJournal)
+        return { ...state, creatingJournal: { ...state.creatingJournal, title: action.title } };
       // Taste kam an, nachdem das Journal angelegt, aber bevor es angezeigt
       // wurde: in den zu übernehmenden Titel, damit nichts verloren geht
       if (state.newJournalTitle)
         return { ...state, newJournalTitle: { ...state.newJournalTitle, title: action.title } };
       return state;
     case 'journalCreated': {
-      const withList = reducer(state, { type: 'journalUpserted', journal: action.journal });
-      // Inzwischen wegnavigiert oder Projekt gewechselt: nur in die Liste
-      if (!state.creatingJournal) return withList;
+      // Mit schon getipptem Titel wird gleich gespeichert: sofort ein Entwurf
+      const typed = Boolean(state.creatingJournal?.title);
+      if (typed) {
+        const withList = reducer(state, { type: 'journalUpserted', journal: action.journal });
+        return {
+          ...reducer(withList, { type: 'journalOpened', journal: action.journal }),
+          saveStatus: { kind: 'pending' as const },
+          newJournalTitle: { journalId: action.journal.id, title: state.creatingJournal!.title },
+        };
+      }
+      // Noch unberührt: nicht in die Listen, kein «Gespeichert». Inzwischen
+      // wegnavigiert? Dann verwirft die App-Shell es gleich wieder.
+      if (!state.creatingJournal) return { ...state, pristineJournalId: action.journal.id };
       return {
-        ...reducer(withList, { type: 'journalOpened', journal: action.journal }),
-        ...(state.creatingJournal.title ? { saveStatus: { kind: 'pending' as const } } : {}),
-        newJournalTitle: { journalId: action.journal.id, title: state.creatingJournal.title },
+        ...reducer(state, { type: 'journalOpened', journal: action.journal }),
+        saveStatus: { kind: 'idle' as const },
+        newJournalTitle: { journalId: action.journal.id, title: '' },
+        pristineJournalId: action.journal.id,
       };
     }
+    case 'journalTouched':
+      return state.pristineJournalId === action.journalId ? { ...state, pristineJournalId: null } : state;
+    case 'pristineDiscarded':
+      return state.pristineJournalId === action.journalId ? { ...state, pristineJournalId: null } : state;
     case 'journalCreateFailed':
+      // Zurück, woher man kam (Start bleibt Start) – nicht stillschweigend in
+      // die Journalliste, als wäre «Neues Journal» nur eine Navigation
       return state.creatingJournal
-        ? { ...state, creatingJournal: null, view: state.view === 'journal' ? 'journale' : state.view }
+        ? {
+            ...state,
+            creatingJournal: null,
+            view: state.view === 'journal' ? state.creatingJournal.returnView : state.view,
+          }
         : state;
     case 'newJournalTitleTaken':
       return { ...state, newJournalTitle: null };
@@ -534,6 +605,8 @@ export function reducer(state: AppState, action: Action): AppState {
         saveStatus: { kind: 'idle' },
         journalDetailSave: NO_DETAIL_WRITES,
       };
+    case 'templatesLoaded':
+      return { ...state, templates: action.templates };
     case 'taxonomyLoaded':
       return { ...state, taxonomy: action.taxonomy };
     case 'linksLoaded':

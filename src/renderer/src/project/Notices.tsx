@@ -1,30 +1,16 @@
 // Hinweis- und Warnflächen (Infoleiste wie in Office).
-import { CircleAlert, Cloud, Info, X } from 'lucide-react';
+import { CircleAlert, Cloud, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-export function SyncWarning({ provider, onDismiss }: { provider: string; onDismiss?: () => void }) {
+export function SyncFolderHint({ provider }: { provider: string }) {
   return (
-    <div
-      role="status"
-      className="flex items-start gap-3 border-l-4 border-warning bg-warning-bg px-4 py-3 text-sm"
-    >
-      <Cloud aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
-      <p className="flex-1">
-        <strong>Dieser Ordner wird mit {provider} synchronisiert.</strong> Das kann bei geöffnetem Projekt zu
-        Konflikten oder beschädigten Dateien führen, besonders wenn du auf mehreren Computern arbeitest.
-        Empfohlen: ein lokaler Ordner und regelmässige Sicherungen.
-      </p>
-      {onDismiss && (
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="rounded-sm p-1 hover:bg-hover"
-          aria-label="Hinweis ausblenden"
-        >
-          <X aria-hidden="true" size={16} />
-        </button>
-      )}
-    </div>
+    <p className="flex items-start gap-2 text-sm text-ink-muted">
+      <Cloud aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
+      <span>
+        <span className="font-medium text-ink">Ordner in {provider}.</span> Beim Gerätewechsel das Projekt
+        zuerst schliessen und warten, bis die Synchronisation abgeschlossen ist.
+      </span>
+    </p>
   );
 }
 
@@ -46,7 +32,7 @@ export function UnofficialHint() {
       <Info aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
       <span>
         <strong>Inoffizielles Hilfsmittel.</strong> Lernjournal wird nicht von SBFI, dpsuisse oder
-        Prüfungsorganen herausgegeben. Deine Daten bleiben auf deinem Computer.
+        Prüfungsorganen herausgegeben. Lernjournal speichert deine Daten im gewählten Projektordner.
       </span>
     </p>
   );

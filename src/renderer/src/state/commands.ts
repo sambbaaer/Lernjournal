@@ -10,8 +10,8 @@ export type CommandId =
   | 'journal.new'
   | 'journal.save'
   | 'journal.find'
-  | 'fachbuch.search'
   | 'search.quick'
+  | 'global.search'
   | 'region.next'
   | 'region.previous';
 
@@ -49,12 +49,34 @@ export const commands: Record<CommandId, Command> = {
     label: 'Speichern',
     shortcut: 'Ctrl+S',
     disabledReason: () => null,
-    // Es wird automatisch gespeichert. Ohne offene Änderungen nur Hinweis –
-    // niemals «Gespeichert» anzeigen, wenn nichts gespeichert wurde (SPEC).
+    // Es wird automatisch gespeichert. Der Befehl (Strg+S, Speichern-Symbol in
+    // der Titelleiste) speichert Ausstehendes sofort und sagt, was passiert ist –
+    // niemals «Gespeichert», wenn nichts gespeichert wurde (SPEC).
     run: (s, d) => {
-      // Geöffnetes Journal: ausstehende Änderungen sofort speichern
-      if (s.openJournal && s.view === 'journal' && saveNow()) return;
-      if (s.saveStatus.kind === 'idle')
+      if (s.openJournal && s.view === 'journal') {
+        if (s.pristineJournalId === s.openJournal.id) {
+          d({
+            type: 'notice',
+            text: 'Noch nichts zu speichern – das neue Journal wird gespeichert, sobald du etwas schreibst.',
+          });
+          return;
+        }
+        const hadChanges = s.saveStatus.kind === 'pending' || s.saveStatus.kind === 'error';
+        const saving = saveNow();
+        if (saving) {
+          void saving.then((ok) => {
+            if (!ok) return; // Fehler zeigt die Statusleiste mit «Erneut versuchen»
+            // Mit Änderungen meldet die Statusleiste «Gespeichert»; sonst ein Hinweis
+            if (!hadChanges)
+              d({
+                type: 'notice',
+                text: 'Keine offenen Änderungen – Lernjournal speichert automatisch.',
+              });
+          });
+          return;
+        }
+      }
+      if (s.saveStatus.kind === 'idle' || s.saveStatus.kind === 'saved')
         d({ type: 'notice', text: 'Nichts zu speichern – Änderungen werden automatisch gespeichert.' });
     },
   },
@@ -65,21 +87,18 @@ export const commands: Record<CommandId, Command> = {
     disabledReason: () => NO_JOURNAL,
     run: () => {},
   },
-  'fachbuch.search': {
-    id: 'fachbuch.search',
-    label: 'Im Fachbuch suchen',
-    shortcut: 'Ctrl+Shift+F',
-    disabledReason: () => null,
-    run: (_s, d) => {
-      d({ type: 'navigate', view: 'fachbuch' });
-      d({ type: 'requestFocus', target: 'fachbuch-search' });
-    },
+  'global.search': {
+    id: 'global.search',
+    label: 'Journale durchsuchen',
+    shortcut: 'Ctrl+K',
+    disabledReason: (s) => (s.project ? null : 'Zuerst ein Lernjournal-Projekt öffnen'),
+    run: (_s, d) => d({ type: 'requestFocus', target: 'global-search' }),
   },
   // Schnellsuche (AJ-26): Journale, Schlagwörter, Kategorien, Volltext und Befehle
   'search.quick': {
     id: 'search.quick',
     label: 'Schnellsuche',
-    shortcut: 'Ctrl+K',
+    shortcut: 'Ctrl+Shift+K',
     disabledReason: (s) => (s.project ? null : 'Zuerst ein Lernjournal-Projekt öffnen'),
     run: (s, d) => d(s.quickSearchOpen ? { type: 'closeQuickSearch' } : { type: 'openQuickSearch' }),
   },

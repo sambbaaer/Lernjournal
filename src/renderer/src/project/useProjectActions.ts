@@ -70,11 +70,15 @@ export function useProjectActions() {
   );
 
   const create = useCallback(
-    (input: { path: string; title: string; profile: Profile; seedCategories: boolean }) =>
+    (
+      input: { path: string; title: string; profile: Profile; seedCategories: boolean },
+      onCreated?: () => void,
+    ) =>
       run(async () => {
         const res = await window.lernjournal.project.create(input);
         if (!res.ok) return setError(res.error.message);
         handle(res.data, input.path);
+        if (res.data.status === 'opened') onCreated?.();
       }),
     [run, handle],
   );

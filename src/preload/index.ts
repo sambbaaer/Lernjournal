@@ -5,6 +5,7 @@
 // beliebige Kanäle aufrufen), sondern nur fertige, benannte Funktionen.
 import { contextBridge, ipcRenderer } from 'electron';
 import type { LernjournalApi } from '@shared/api';
+import { sanitizeContextMenuInfo } from '@shared/context-menu';
 
 const api: LernjournalApi = {
   app: {
@@ -12,6 +13,15 @@ const api: LernjournalApi = {
     closeReady: (req) => ipcRenderer.invoke('app:closeReady', req),
     pasteInEditor: (req) => ipcRenderer.invoke('app:pasteInEditor', req),
     notifyJournalReminder: (req) => ipcRenderer.invoke('app:notifyJournalReminder', req),
+    editCommand: (req) => ipcRenderer.invoke('app:editCommand', req),
+    spelling: (req) => ipcRenderer.invoke('app:spelling', req),
+    setTitleBarColor: (req) => ipcRenderer.invoke('app:setTitleBarColor', req),
+    // Rechtsklick: nur die erwarteten, begrenzten Felder weitergeben
+    onContextMenu: (listener) => {
+      const wrapped = (_e: unknown, info: unknown) => listener(sanitizeContextMenuInfo(info));
+      ipcRenderer.on('lj:context-menu', wrapped);
+      return () => ipcRenderer.removeListener('lj:context-menu', wrapped);
+    },
     // Nur dieses eine Ereignis vom Hauptprozess, ohne Ereignisdaten weiterzugeben
     onBeforeClose: (listener) => {
       const wrapped = () => listener();
@@ -42,6 +52,13 @@ const api: LernjournalApi = {
   media: {
     add: (req) => ipcRenderer.invoke('media:add', req),
   },
+  template: {
+    overview: () => ipcRenderer.invoke('template:overview'),
+    save: (req) => ipcRenderer.invoke('template:save', req),
+    delete: (req) => ipcRenderer.invoke('template:delete', req),
+    setDefault: (req) => ipcRenderer.invoke('template:setDefault', req),
+    dismissSuggestion: (req) => ipcRenderer.invoke('template:dismissSuggestion', req),
+  },
   journal: {
     list: (req) => ipcRenderer.invoke('journal:list', req),
     get: (req) => ipcRenderer.invoke('journal:get', req),
@@ -52,6 +69,7 @@ const api: LernjournalApi = {
     setQvSelected: (req) => ipcRenderer.invoke('journal:setQvSelected', req),
     duplicate: (req) => ipcRenderer.invoke('journal:duplicate', req),
     delete: (req) => ipcRenderer.invoke('journal:delete', req),
+    discardUntouched: (req) => ipcRenderer.invoke('journal:discardUntouched', req),
     setCategories: (req) => ipcRenderer.invoke('journal:setCategories', req),
     setTags: (req) => ipcRenderer.invoke('journal:setTags', req),
     links: (req) => ipcRenderer.invoke('journal:links', req),
@@ -62,6 +80,7 @@ const api: LernjournalApi = {
     query: (req) => ipcRenderer.invoke('search:query', req),
     rebuild: () => ipcRenderer.invoke('search:rebuild'),
     merkstellen: () => ipcRenderer.invoke('merkstellen:list'),
+    fachbegriffe: () => ipcRenderer.invoke('fachwissen:scan'),
   },
   mcp: {
     status: () => ipcRenderer.invoke('mcp:status'),

@@ -1,9 +1,10 @@
 // Journalliste als Tabelle: Pfeiltasten wählen, Enter öffnet, Entf löscht.
 // Aktionen wirken auf die ausgewählte Zeile (wie in Office-Dateilisten).
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Archive, ArchiveRestore, Copy, FileDown, FolderOpen, Search, Trash2 } from 'lucide-react';
 import { LEARNING_PLACE_LABELS, type JournalSummary } from '@shared/journal';
 import { JOURNAL_TEMPLATES } from '@shared/journal-templates';
+import { registerJournalDelete } from '../contextmenu/registry';
 import { useApp } from '../state/AppContext';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
 import {
@@ -44,6 +45,15 @@ export function JournalList() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<JournalSummary | null>(null);
   const tableRef = useRef<HTMLTableSectionElement>(null);
+
+  // «Löschen …» im Rechtsklick-Menü führt über dieselbe Rückfrage
+  useEffect(() => {
+    registerJournalDelete((id) => {
+      const j = state.journals.find((x) => x.id === id);
+      if (j) setConfirmDelete(j);
+    });
+    return () => registerJournalDelete(null);
+  }, [state.journals]);
 
   const rows = useMemo(
     () => state.journals.filter((j) => matchesFilter(j, filter)),
@@ -255,9 +265,12 @@ export function JournalList() {
                 <tr
                   key={j.id}
                   data-id={j.id}
+                  data-journal-id={j.id}
                   tabIndex={isSel || (!selected && i === 0) ? 0 : -1}
                   aria-selected={isSel}
                   onClick={() => setSelectedId(j.id)}
+                  // Rechtsklick wählt die Zeile (das Menü baut ContextMenuHost)
+                  onContextMenu={() => setSelectedId(j.id)}
                   onFocus={() => setSelectedId(j.id)}
                   onDoubleClick={() => void openJournal(dispatch, j.id)}
                   onKeyDown={(e) => onRowKey(e, j, i)}

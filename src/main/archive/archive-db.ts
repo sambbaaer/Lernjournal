@@ -34,6 +34,7 @@ import { sectionsFromLegacy } from '@shared/journal-templates';
 import { checkIntegrity, openDatabase, type Db } from '../db/connection';
 import { getSchemaVersion, LATEST_VERSION, MIGRATIONS } from '../db/migrations';
 import { EXT } from '../media/image-info';
+import { checkTemplateRows } from '../templates/template-service';
 import { ArchiveError, DAMAGED, MEDIA_ENTRY } from './archive-format';
 
 export type MediaRow = {
@@ -286,6 +287,16 @@ export function verifyImportedDatabase(file: string, expectedVersion: number): V
           'database',
           `${DAMAGED} (Journal «${j.title.slice(0, 80)}» enthält ungültigen Inhalt.)`,
         );
+      }
+    }
+
+    // Eigene Vorlagen (ab Version 7): gleiche Inhaltsregeln wie Journale
+    if (version >= 7) {
+      try {
+        checkTemplateRows(db);
+      } catch (err) {
+        console.error('[archiv] ungültige Vorlage:', (err as Error).message);
+        throw new ArchiveError('database', `${DAMAGED} (Eine eigene Vorlage enthält ungültigen Inhalt.)`);
       }
     }
 

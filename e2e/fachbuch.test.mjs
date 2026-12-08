@@ -23,7 +23,8 @@ const topics = () => page.getByRole('navigation', { name: 'Themen und Schlagwör
 const saved = () => page.getByTestId('statusbar-live').getByText('Gespeichert').waitFor();
 const editor = (name) => page.getByRole('textbox', { name, exact: true });
 const title = () => page.getByLabel('Titel des Journals');
-const searchBox = () => page.getByRole('searchbox', { name: 'Im Fachbuch suchen' });
+const searchBox = () => page.getByRole('combobox', { name: 'Journale durchsuchen' });
+const preview = () => page.getByRole('listbox', { name: 'Journaltreffer' });
 const hits = () => page.getByRole('list', { name: 'Treffer' });
 const hit = (name) => hits().getByRole('button', { name });
 
@@ -36,6 +37,7 @@ async function newJournal(name) {
 // Suchbegriff eingeben und warten, bis die Anzahl Treffer für GENAU diesen Begriff dasteht
 async function search(q) {
   await searchBox().fill(q);
+  await searchBox().press('Enter');
   await page
     .getByRole('status')
     .filter({ hasText: new RegExp(`^\\d+ Treffer für «${q}»`) })
@@ -83,11 +85,16 @@ test('Journale mit Text, Bildlegende, Schlagwort und Kategorie anlegen', async (
   });
 });
 
-test('Suche findet Titel, Text, Bildlegende und Schlagwort – Umlaute und Gross/Klein egal', async () => {
-  // Strg+Umschalt+F: Fachbuch mit Fokus im Suchfeld
+test('Globale Suche startet im Editor und findet Titel, Text, Bildlegende und Schlagwort', async () => {
+  await editor('Auftrag / Ausgangslage').fill('Rakelwinkel vor dem Probedruck prüfen.');
   await page.keyboard.press('Control+Shift+F');
   await searchBox().waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'fachbuch-search');
+  await page.waitForFunction(() => document.activeElement?.id === 'global-search');
+  assert.equal(await title().inputValue(), 'Papier lagern');
+  await searchBox().fill('Rakelw');
+  const newlySaved = preview().getByRole('option', { name: /Papier lagern/ });
+  await newlySaved.waitFor();
+  assert.match(await newlySaved.textContent(), /Rakelwinkel/);
 
   await search('kuehlung');
   await hit(/Kühlung der Druckmaschine/).waitFor();
@@ -119,10 +126,7 @@ test('Suche findet Titel, Text, Bildlegende und Schlagwort – Umlaute und Gross
 });
 
 test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema', async () => {
-  // Esc leert das Suchfeld → Übersicht des gewählten Ausschnitts
-  await searchBox().focus();
-  await page.keyboard.press('Escape');
-  assert.equal(await searchBox().inputValue(), '');
+  await page.getByRole('button', { name: /Suche zurücksetzen/ }).click();
 
   await topics()
     .getByRole('button', { name: /^e – Ausführen von Druckaufträgen/ })
@@ -140,11 +144,11 @@ test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema
   assert.match(await journalsList.textContent(), /Papier lagern/);
   assert.doesNotMatch(await journalsList.textContent(), /Kühlung/);
 
-  // Suche im Thema e: Treffer ausserhalb werden genannt
+  // Die globalen Treffer lassen sich auf das Thema e einschränken.
+  await search('luft');
   await topics()
     .getByRole('button', { name: /^e – Ausführen/ })
     .click();
-  await searchBox().fill('luft');
   await page.getByText(/1 weiterer Treffer ausserhalb von «e – Ausführen/).waitFor();
   await page.getByRole('button', { name: 'In allen Journalen suchen' }).click();
   await hit(/Papier lagern/).waitFor();
@@ -153,10 +157,20 @@ test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema
   assert.deepEqual(results, [], JSON.stringify(results, null, 2));
 });
 
-test('Tastatur: Pfeil runter zu den Treffern, Enter öffnet, Suche bleibt beim Zurückkehren', async () => {
-  await searchBox().focus();
+test('Globale Direktwahl öffnet mit Pfeiltaste und Enter ein Journal', async () => {
+  await nav('Einstellungen').click();
+  await page.keyboard.press('Control+k');
+  await searchBox().fill('luft');
+  await preview()
+    .getByRole('option', { name: /Papier lagern/ })
+    .waitFor();
   await page.keyboard.press('ArrowDown');
-  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /Papier lagern/);
+  assert.equal(
+    await preview()
+      .getByRole('option', { name: /Papier lagern/ })
+      .getAttribute('aria-selected'),
+    'true',
+  );
   await page.keyboard.press('Enter');
   await title().waitFor();
   assert.equal(await title().inputValue(), 'Papier lagern');

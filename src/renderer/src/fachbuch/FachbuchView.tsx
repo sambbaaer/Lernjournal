@@ -5,18 +5,10 @@
 // markiertem Textausschnitt. Alles sind nur Verweise auf die Journale – ein
 // Klick öffnet das Journal selbst (SPEC: keine Kopien).
 //
-// Tastatur: Strg+Umschalt+F springt ins Suchfeld, Pfeil runter zu den
-// Treffern, Pfeiltasten wandern darin, Enter öffnet, Esc leert das Suchfeld.
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { BookOpen, Search, SearchX } from 'lucide-react';
-import {
-  MIN_WORD_LENGTH,
-  SEARCH_FIELD_LABELS,
-  parseMarked,
-  searchableWords,
-  type SearchHit,
-  type SearchResult,
-} from '@shared/search';
+// Die Titelleiste übergibt den Suchbegriff für die vollständige Trefferliste.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Search, SearchX, X } from 'lucide-react';
+import { MIN_WORD_LENGTH, SEARCH_FIELD_LABELS, type SearchHit } from '@shared/search';
 import { useApp } from '../state/AppContext';
 import { displayTitle, formatDate, openJournal } from '../journal/actions';
 import { StatusBadge } from '../journal/StatusBadge';
@@ -25,6 +17,10 @@ import { EmptyState } from '../views/EmptyState';
 import { ViewFrame } from '../views/Views';
 import type { Merkstelle } from '@shared/merkstellen';
 import { MerkstellenList } from './MerkstellenList';
+import { Marked, useJournalSearch } from './JournalSearch';
+import { fachbegriff } from '@shared/fachwissen/erkennen';
+import { useFachbegriffe } from '../fachwissen/useFachbegriffe';
+import { TermCard } from '../fachwissen/TermCard';
 import {
   countLabel,
   fachbuchItems,
@@ -39,27 +35,7 @@ import {
   type FachbuchScope,
 } from './fachbuch-logic';
 
-// Kurze Pause nach dem letzten Tastendruck, bevor gesucht wird
-const SEARCH_DELAY_MS = 150;
 const NO_HITS: SearchHit[] = [];
-
-// Text mit markierten Treffern. Die Markierung kommt als Steuerzeichen aus
-// dem Hauptprozess und wird hier zu <mark> – nie als HTML eingesetzt.
-function Marked({ text }: { text: string }) {
-  return (
-    <>
-      {parseMarked(text).map((s, i) =>
-        s.hit ? (
-          <mark key={i} className="rounded-sm bg-highlight text-ink">
-            {s.text}
-          </mark>
-        ) : (
-          <span key={i}>{s.text}</span>
-        ),
-      )}
-    </>
-  );
-}
 
 function TopicButton({
   scope,
@@ -120,6 +96,7 @@ function ResultEntry({
       <button
         type="button"
         data-result
+        data-journal-id={j.id}
         tabIndex={tabbable ? 0 : -1}
         onFocus={onFocus}
         onClick={() => void openJournal(dispatch, j.id)}
@@ -159,16 +136,19 @@ export function FachbuchView() {
   const { state, dispatch } = useApp();
   const { query, includeArchived } = state.fachbuch;
   const { taxonomy } = state;
-  const scope = sanitizeScope(state.fachbuch.scope, taxonomy);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
+  const termIndex = useFachbegriffe();
+  // Fachbegriff-Ansicht ohne Erkennung (ausgeschaltet) → alle Journale
+  const scope = useMemo<FachbuchScope>(() => {
+    const raw = sanitizeScope(state.fachbuch.scope, taxonomy);
+    return raw.kind === 'term' && !state.autoTerms ? { kind: 'all' } : raw;
+  }, [state.fachbuch.scope, taxonomy, state.autoTerms]);
+  const [allTerms, setAllTerms] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const change = (c: Partial<typeof state.fachbuch>) => dispatch({ type: 'fachbuchChanged', change: c });
 
-  // Strg+Umschalt+F: Fokus ins Suchfeld, sobald die Ansicht da ist
   useEffect(() => {
-    if (state.focusRequest === 'fachbuch-search') {
-      searchRef.current?.focus();
-      searchRef.current?.select();
+    if (state.focusRequest === 'fachbuch-results') {
+      (headingRef.current ?? document.getElementById('document'))?.focus();
       dispatch({ type: 'requestFocus', target: null });
     }
   }, [state.focusRequest, dispatch]);
@@ -199,41 +179,41 @@ export function FachbuchView() {
   // Nur Wörter mit mind. 3 Zeichen sind suchbar (Trigramm-Index). Solange
   // keines dabei ist, bleibt die Übersicht stehen, statt «0 Treffer» zu zeigen.
   // In den Merkstellen filtert die Eingabe die Liste (keine Volltextsuche)
-  const trimmed = !showMerkstellen && searchableWords(query).length > 0 ? query.trim() : '';
+  const search = useJournalSearch(query, includeArchived, !showMerkstellen);
+  const trimmed = showMerkstellen ? '' : search.term;
   const tooShort = trimmed === '' && query.trim() !== '';
-  const [result, setResult] = useState<{ key: string; data: SearchResult } | null>(null);
-  const [failed, setFailed] = useState(false);
-  const searchKey = `${includeArchived ? 1 : 0}:${trimmed}`;
-  useEffect(() => {
-    if (!trimmed) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const res = await window.lernjournal.search
-        .query({ query: trimmed, includeArchived })
-        .catch(() => null);
-      if (cancelled) return;
-      if (res?.ok) {
-        setResult({ key: searchKey, data: res.data });
-        setFailed(false);
-      } else {
-        setFailed(true);
-      }
-    }, SEARCH_DELAY_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [trimmed, includeArchived, searchKey]);
+  const result = showMerkstellen ? null : search.result;
+  const pending = !showMerkstellen && search.pending;
+  const failed = !showMerkstellen && search.failed;
   // Bis die Antwort da ist, bleiben die bisherigen Treffer stehen (kein Flackern)
-  const hits = trimmed ? (result?.data.hits ?? NO_HITS) : null;
-  const pending = trimmed !== '' && result?.key !== searchKey && !failed;
+  const hits = trimmed ? (result?.hits ?? NO_HITS) : null;
 
   const visible = useMemo(
     () => visibleJournals(state.journals, includeArchived),
     [state.journals, includeArchived],
   );
   const overview = useMemo(() => topicOverview(visible, taxonomy), [visible, taxonomy]);
-  const { items, outsideScope } = useMemo(() => fachbuchItems(visible, scope, hits), [visible, scope, hits]);
+  const termJournals = termIndex?.nachBegriff;
+  const { items, outsideScope } = useMemo(
+    () => fachbuchItems(visible, scope, hits, termJournals),
+    [visible, scope, hits, termJournals],
+  );
+  // Erkannte Fachbegriffe der sichtbaren Journale, häufigste zuerst
+  const termOverview = useMemo(() => {
+    if (!termIndex) return [];
+    const visibleIds = new Set(visible.map((j) => j.id));
+    return [...termIndex.nachBegriff.entries()]
+      .map(([id, journalIds]) => ({
+        id,
+        name: fachbegriff(id)?.name ?? id,
+        count: journalIds.filter((j) => visibleIds.has(j)).length,
+      }))
+      .filter((t) => t.count > 0)
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'de-CH'));
+  }, [termIndex, visible]);
+  const detectedTerms = useMemo(() => new Set(termOverview.map((t) => t.id)), [termOverview]);
+  const TERM_PREVIEW = 10;
+  const shownTerms = allTerms ? termOverview : termOverview.slice(0, TERM_PREVIEW);
   const related = useMemo(
     () =>
       hits
@@ -257,17 +237,6 @@ export function FachbuchView() {
   const [active, setActive] = useState(0);
   const activeIndex = active < items.length ? active : 0;
 
-  function onSearchKey(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown' && items.length > 0) {
-      e.preventDefault();
-      setActive(0);
-      listRef.current?.querySelector<HTMLElement>('[data-result]')?.focus();
-    } else if (e.key === 'Escape' && query) {
-      e.preventDefault();
-      change({ query: '' });
-    }
-  }
-
   const selectScope = (s: FachbuchScope) => {
     change({ scope: s });
     setActive(0);
@@ -286,33 +255,24 @@ export function FachbuchView() {
 
   return (
     <ViewFrame title="Fachbuch">
-      <div className="flex flex-wrap items-center gap-4">
-        <div role="search" className="relative w-full max-w-xl">
-          <label htmlFor="fachbuch-search" className="sr-only">
-            Im Fachbuch suchen
-          </label>
-          <Search
-            aria-hidden="true"
-            size={18}
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted"
-          />
-          <input
-            ref={searchRef}
-            id="fachbuch-search"
-            type="search"
-            value={query}
-            maxLength={200}
-            onChange={(e) => change({ query: e.target.value })}
-            onKeyDown={onSearchKey}
-            placeholder="Im Fachbuch suchen, z. B. «Farbmessung»"
-            aria-describedby="fachbuch-search-hint"
-            className="w-full rounded-sm border border-border-strong bg-surface py-2 pl-10 pr-3 text-sm placeholder:text-ink-muted"
-          />
-          <span id="fachbuch-search-hint" className="sr-only">
-            Sucht in Titeln, Texten, Bildlegenden, Schlagwörtern und Kategorien, auch nach Wortteilen ab 3
-            Zeichen. Pfeil nach unten springt zu den Treffern.
-          </span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {trimmed ? (
+          <button
+            type="button"
+            onClick={() => {
+              change({ query: '' });
+              headingRef.current?.focus();
+            }}
+            className="flex max-w-full items-center gap-2 rounded-md border border-border bg-selected px-3 py-1.5 text-sm hover:bg-hover"
+          >
+            <Search aria-hidden="true" size={15} className="shrink-0" />
+            <span className="truncate">{trimmed}</span>
+            <X aria-hidden="true" size={15} className="shrink-0" />
+            <span className="sr-only"> – Suche zurücksetzen</span>
+          </button>
+        ) : (
+          <span />
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -330,7 +290,7 @@ export function FachbuchView() {
           Während der IPA darfst du deine Lerndokumentation als Hilfsmittel verwenden.
         </EmptyState>
       ) : (
-        <div className="grid grid-cols-[14rem_minmax(0,1fr)] items-start gap-6">
+        <div className="grid items-start gap-6 min-[680px]:grid-cols-[minmax(9rem,14rem)_minmax(0,1fr)]">
           <nav aria-label="Themen und Schlagwörter" className="space-y-5">
             <div>
               <h2 id="fachbuch-topics" className="mb-1 px-2 text-sm font-semibold">
@@ -386,6 +346,36 @@ export function FachbuchView() {
                 </li>
               </ul>
             </div>
+            {termOverview.length > 0 && (
+              <div>
+                <h2 id="fachbuch-terms" className="mb-1 px-2 text-sm font-semibold">
+                  Fachbegriffe
+                </h2>
+                <ul aria-labelledby="fachbuch-terms">
+                  {shownTerms.map((t) => (
+                    <li key={t.id}>
+                      <TopicButton
+                        scope={{ kind: 'term', id: t.id }}
+                        current={scope}
+                        label={t.name}
+                        count={t.count}
+                        onSelect={selectScope}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {termOverview.length > TERM_PREVIEW && (
+                  <button
+                    type="button"
+                    aria-expanded={allTerms}
+                    onClick={() => setAllTerms(!allTerms)}
+                    className="mt-1 px-2 text-sm text-accent underline hover:bg-hover"
+                  >
+                    {allTerms ? 'Weniger anzeigen' : `Alle ${termOverview.length} anzeigen`}
+                  </button>
+                )}
+              </div>
+            )}
             {overview.tags.length > 0 && (
               <div>
                 <h2 id="fachbuch-tags" className="mb-1 px-2 text-sm font-semibold">
@@ -410,13 +400,13 @@ export function FachbuchView() {
 
           <section aria-labelledby="fachbuch-heading" className="min-w-0 space-y-3">
             <div>
-              <h2 id="fachbuch-heading" className="text-lg font-semibold">
+              <h2 ref={headingRef} tabIndex={-1} id="fachbuch-heading" className="text-lg font-semibold">
                 {heading}
               </h2>
               {/* Anzahl wird Screenreadern angesagt, sobald die Suche fertig ist */}
               <p role="status" className="text-sm text-ink-muted" aria-busy={pending || undefined}>
                 {failed ? 'Suche fehlgeschlagen. Bitte erneut versuchen.' : summary}
-                {hits && result?.data.truncated && ' (nur die besten werden angezeigt)'}
+                {hits && result?.truncated && ' (nur die besten werden angezeigt)'}
               </p>
             </div>
 
@@ -424,6 +414,13 @@ export function FachbuchView() {
               <MerkstellenList items={shownMerkstellen} query={query} />
             ) : (
               <>
+                {scope.kind === 'term' && (
+                  <TermCard
+                    id={scope.id}
+                    detected={detectedTerms}
+                    onSelect={(id) => selectScope({ kind: 'term', id })}
+                  />
+                )}
                 {related.length > 0 && (
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="text-ink-muted">
@@ -444,7 +441,6 @@ export function FachbuchView() {
 
                 {items.length > 0 ? (
                   <ul
-                    ref={listRef}
                     aria-label={hits ? 'Treffer' : 'Journale'}
                     onKeyDown={(e) => handleRovingKeys(e, 'vertical', '[data-result]')}
                     className="divide-y divide-border-subtle rounded-md border border-border bg-surface"
@@ -471,7 +467,9 @@ export function FachbuchView() {
                   <p className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-sm text-ink-muted">
                     {scope.kind === 'uncategorized'
                       ? 'Alle Journale sind einer Kategorie zugeordnet.'
-                      : 'Noch keine Journale hier. Kategorien und Schlagwörter ordnest du im Journal zu (Register «Journal»).'}
+                      : scope.kind === 'term'
+                        ? 'Kein sichtbares Journal enthält diesen Begriff (archivierte einbeziehen?).'
+                        : 'Noch keine Journale hier. Kategorien und Schlagwörter ordnest du im Journal zu (Register «Journal»).'}
                   </p>
                 )}
 

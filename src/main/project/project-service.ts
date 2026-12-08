@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FolderKind, OpenResult, Profile, ProjectInfo } from '@shared/ipc';
 import { checkIntegrity, openDatabase, transaction, type Db } from '../db/connection';
+import { UnknownContentError } from '../db/content-check';
 import { migrate, NewerSchemaError } from '../db/migrations';
 import { BIPLA_CATEGORIES } from '@shared/bipla';
 import { backupBeforeMigration } from '../backup/backup-store';
@@ -178,7 +179,8 @@ export class ProjectService {
     } catch (err) {
       db?.close();
       lockResult.lock.release();
-      if (err instanceof NewerSchemaError) return { status: 'newer-version', message: err.message };
+      if (err instanceof NewerSchemaError || err instanceof UnknownContentError)
+        return { status: 'newer-version', message: err.message };
       // Keine SQLite-Datei oder unlesbar
       if (
         err instanceof Error &&

@@ -57,6 +57,7 @@ export function createIpcDispatcher(handlers: Handlers, isTrustedUrl: (url: stri
             'ArchiveError',
             'BackupError',
             'McpError',
+            'TemplateError',
           ].includes(err.name))
       ) {
         return { ok: false, error: { code: 'INVALID_REQUEST', message: err.message } };

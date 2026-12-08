@@ -1,6 +1,6 @@
 // E2E Paket A: Startseite ohne Doppelungen mit Fortschritt (AJ-24),
 // Menüband mit Suche und Filtern ausserhalb des Editors (AJ-25),
-// Schnellsuche Strg+K (AJ-26) und Störungstabelle (AJ-30).
+// Schnellsuche Strg+Umschalt+K (AJ-26) und Störungstabelle (AJ-30).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { launchApp, runAxe, waitForNewSave } from './helpers.mjs';
@@ -30,8 +30,13 @@ after(async () => {
 
 test('Startseite: jedes Journal nur einmal, Fortschritt rechts', async () => {
   await nav('Start').click();
-  const recent = page.getByRole('region', { name: 'Zuletzt bearbeitet' });
-  await recent.getByText('Plattenwechsel Speedmaster').waitFor();
+  // 0.3.0-Startseite: neuester Entwurf als «Letzter Entwurf», die übrigen unter
+  // «Zuletzt bearbeitet» – jedes Journal erscheint genau einmal
+  await page
+    .getByRole('region', { name: 'Letzter Entwurf' })
+    .getByText('Plattenwechsel Speedmaster')
+    .waitFor();
+  assert.equal(await page.getByText('Plattenwechsel Speedmaster').count(), 1);
   assert.equal(await page.getByText('Farbmessung am Druckbogen').count(), 1);
   const progress = page.getByRole('complementary', { name: 'Fortschritt' });
   await progress.getByText('Für das QV vorgemerkt').waitFor();
@@ -39,21 +44,20 @@ test('Startseite: jedes Journal nur einmal, Fortschritt rechts', async () => {
   assert.deepEqual(await runAxe(page), []);
 });
 
-test('Menüband ausserhalb des Editors: Filter zeigen die Journalliste', async () => {
+test('Startseite: Menüband ohne zweite Zeile (Suche in der Titelleiste, Filter über der Liste)', async () => {
   await nav('Start').click();
-  const filters = ribbon().getByRole('group', { name: 'Journale filtern' });
-  await filters.getByLabel('Lernort').selectOption('schule');
-  await page.getByRole('heading', { level: 1, name: 'Journale' }).waitFor();
-  await page.getByText('Keine Journale für diese Auswahl.').waitFor();
-  // In der Ansicht «Journale» stehen die Filter (und «Filter zurücksetzen») über der Liste
+  assert.equal(await ribbon().getByRole('tabpanel').count(), 0);
   assert.equal(await ribbon().getByRole('group', { name: 'Journale filtern' }).count(), 0);
+  await nav('Journale').click();
+  await page.getByRole('main').getByLabel('Lernort').selectOption('schule');
+  await page.getByText('Keine Journale für diese Auswahl.').waitFor();
   await page.getByRole('main').getByRole('button', { name: 'Filter zurücksetzen' }).click();
   await page.getByRole('row', { name: /Farbmessung am Druckbogen/ }).waitFor();
 });
 
-test('Strg+K findet Journale und öffnet sie mit Enter', async () => {
+test('Strg+Umschalt+K (Schnellsuche) findet Journale und öffnet sie mit Enter', async () => {
   await nav('Start').click();
-  await page.keyboard.press('Control+K');
+  await page.keyboard.press('Control+Shift+K');
   const dialog = page.getByRole('dialog', { name: 'Schnellsuche' });
   await dialog.waitFor();
   await dialog.getByRole('combobox', { name: 'Suchen' }).fill('farbmess');

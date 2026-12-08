@@ -1,6 +1,6 @@
 // Electron-Hauptprozess: startet die App, erstellt das Fenster und ist der
 // einzige Teil mit Zugriff auf Dateien (später auch auf die Datenbank).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
@@ -20,20 +20,23 @@ import {
   type WebContents,
 } from 'electron';
 import windowIcon from '../../build/icon.png?asset';
-import { ipcContract } from '@shared/ipc';
+import { ipcContract, TitleBarColorSchema, type TitleBarColor } from '@shared/ipc';
 import { BACKUP_POLICY } from '@shared/backup';
 import { createArchiveHandlers } from './archive/archive-handlers';
 import { ArchiveService } from './archive/archive-service';
 import { createBackupHandlers } from './backup/backup-handlers';
 import { BackupService } from './backup/backup-service';
 import { createCloseGuard } from './close-guard';
+import { applySpelling, installContextMenu, runEditCommand } from './context-menu';
 import { detectDistribution } from './distribution';
 import { createExportHandlers } from './export/export-handlers';
 import { ExportService } from './export/export-service';
-import { convertWebpToPng, renderAnnotatedImage } from './export/image-convert';
+import { convertWebpToPng, rasterizeSvg, renderAnnotatedImage } from './export/image-convert';
 import { printPdf } from './export/pdf-print';
 import { createIpcDispatcher } from './ipc-handler';
 import { createJournalHandlers } from './journal/journal-handlers';
+import { createTemplateHandlers } from './templates/template-handlers';
+import { TemplateService } from './templates/template-service';
 import { JournalService } from './journal/journal-service';
 import { createLinkHandlers } from './links/link-handlers';
 import { LinkService } from './links/link-service';
@@ -42,6 +45,7 @@ import { McpAccessStore } from './mcp/access';
 import { claudeCodeCommand, httpClientJson, writeMcpb } from './mcp/client-config';
 import { LocalMcpServer } from './mcp/local-server';
 import { MerkstellenService } from './merkstellen/merkstellen-service';
+import { FachwissenService } from './fachwissen/fachwissen-service';
 import { createProjectHandlers, OpenedProjects } from './project/project-handlers';
 import { createTaxonomyHandlers } from './taxonomy/taxonomy-handlers';
 import { TaxonomyService } from './taxonomy/taxonomy-service';
@@ -123,13 +127,20 @@ const projects: ProjectService = new ProjectService({
     const r = media.collectGarbage();
     if (r.rows || r.files) console.log(`[medien] aufgeräumt: ${r.rows} Einträge, ${r.files} Dateien`);
     if (search.ensureComplete()) console.log('[suche] Suchindex war unvollständig und wurde neu aufgebaut');
+    // Neue Journale, an denen nie etwas geändert wurde (z. B. nach einem Absturz)
+    const untouched = journals.purgeUntouched();
+    if (untouched) console.log(`[journale] ${untouched} unberührte neue Journale verworfen`);
     backups.afterOpen();
     // Opt-in «automatisch aktivieren»: eingerichtete MCP-Clients verbinden sich
     // sofort, ohne dass die Freigabe nach jedem Start neu geklickt werden muss.
     if (mcpAccess.autoStart)
       void mcp.start().catch((err: Error) => console.error(`[mcp] Autostart: ${err.message}`));
   },
-  beforeClose: () => backups.beforeClose(),
+  beforeClose: () => {
+    // Unberührtes neues Journal nicht als leeren Entwurf zurücklassen
+    journals.purgeUntouched();
+    return backups.beforeClose();
+  },
   afterClose: () => {
     mcp.stop();
   },
@@ -142,6 +153,8 @@ const media = new MediaService(
 const links = new LinkService(() => projects.db);
 // Merkstellen (AJ-33): frisch aus den Journalen gelesen, ohne eigene Tabelle
 const merkstellen = new MerkstellenService(() => projects.db);
+// Automatische Fachbegriff-Erkennung (ADR 0014)
+const fachwissen = new FachwissenService(() => projects.db);
 const journals = new JournalService(
   () => projects.db,
   () => projects.dir,
@@ -150,6 +163,7 @@ const journals = new JournalService(
   links,
   search,
 );
+const templates = new TemplateService(() => projects.db);
 const taxonomy = new TaxonomyService(
   () => projects.db,
   () => new Date(),
@@ -178,6 +192,7 @@ const exporter = new ExportService(
   convertWebpToPng,
   () => new Date(),
   renderAnnotatedImage,
+  rasterizeSvg,
 );
 // Sicherungen im Projektordner (AJ-15)
 const backups = new BackupService({ projects, appVersion: app.getVersion() });
@@ -421,6 +436,19 @@ function registerIpc() {
         else win.webContents.paste();
         return true;
       },
+      'app:editCommand': ({ command }) => {
+        const win = BrowserWindow.getFocusedWindow() ?? mainWindow();
+        if (!win) return false;
+        return runEditCommand(win.webContents, command);
+      },
+      'app:spelling': (req) => applySpelling(req),
+      'app:setTitleBarColor': (colors) => {
+        rememberTitleBarColor(colors);
+        const win = mainWindow();
+        if (process.platform !== 'win32' || !win || win.isDestroyed()) return { applied: false };
+        win.setTitleBarOverlay(titleBarOverlay());
+        return { applied: !nativeTheme.shouldUseHighContrastColors };
+      },
       'app:notifyJournalReminder': ({ body }) => {
         if (selfTest || !projects.isOpen || !Notification.isSupported()) return { shown: false };
         try {
@@ -464,11 +492,13 @@ function registerIpc() {
           return { shown: false };
         }
       },
-      ...createJournalHandlers(journals),
+      ...createJournalHandlers(journals, templates),
+      ...createTemplateHandlers(templates),
       ...createTaxonomyHandlers(taxonomy, journals),
       ...createLinkHandlers(links, journals),
       ...createSearchHandlers(search),
       'merkstellen:list': () => merkstellen.list(),
+      'fachwissen:scan': () => fachwissen.scan(),
       'mcp:status': () => mcp.status(),
       'mcp:setActive': ({ enabled }) => (enabled ? mcp.start() : mcp.stop()),
       'mcp:setDrafts': ({ allowed }) => mcp.setDrafts(allowed),
@@ -584,91 +614,57 @@ function hardenWebContents(contents: WebContents) {
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // Kein <webview>
   contents.on('will-attach-webview', (event) => event.preventDefault());
-  // Natives Rechtsklick-Kontextmenü für Textfelder und Abschnitts-Editoren
-  // (vertraut wie in Word/Windows: Ausschneiden, Kopieren, Einfügen, Nur Text übernehmen).
-  contents.on('context-menu', (_event, params) => {
-    const hasSelection = params.selectionText.trim().length > 0;
-    if (!params.isEditable && !hasSelection) return;
-    const win = BrowserWindow.fromWebContents(contents);
-    const items: Electron.MenuItemConstructorOptions[] = [];
-    if (params.isEditable) {
-      items.push(
-        {
-          label: 'Rückgängig',
-          accelerator: 'CmdOrCtrl+Z',
-          enabled: params.editFlags.canUndo,
-          click: () => contents.undo(),
-        },
-        {
-          label: 'Wiederholen',
-          accelerator: 'CmdOrCtrl+Y',
-          enabled: params.editFlags.canRedo,
-          click: () => contents.redo(),
-        },
-        { type: 'separator' },
-        {
-          label: 'Ausschneiden',
-          accelerator: 'CmdOrCtrl+X',
-          enabled: params.editFlags.canCut,
-          click: () => contents.cut(),
-        },
-      );
-    }
-    items.push({
-      label: 'Kopieren',
-      accelerator: 'CmdOrCtrl+C',
-      enabled: params.editFlags.canCopy,
-      click: () => contents.copy(),
-    });
-    if (params.isEditable) {
-      items.push(
-        {
-          label: 'Einfügen',
-          accelerator: 'CmdOrCtrl+V',
-          enabled: params.editFlags.canPaste,
-          click: () => contents.paste(),
-        },
-        {
-          label: 'Nur Text übernehmen',
-          accelerator: 'CmdOrCtrl+Shift+V',
-          enabled: params.editFlags.canPaste,
-          click: () => contents.pasteAndMatchStyle(),
-        },
-      );
-      // Nativer Windows-11-Emoji- und Symbol-Picker (Win+.)
-      if (process.platform === 'win32') {
-        items.push({
-          label: 'Emoji und Symbole (Win+.)',
-          click: () => {
-            if (typeof (app as unknown as { showEmojiPanel?: () => void }).showEmojiPanel === 'function') {
-              (app as unknown as { showEmojiPanel: () => void }).showEmojiPanel();
-            }
-          },
-        });
-      }
-    }
-    if (params.editFlags.canSelectAll) {
-      items.push(
-        { type: 'separator' },
-        {
-          label: 'Alles markieren',
-          accelerator: 'CmdOrCtrl+A',
-          click: () => contents.selectAll(),
-        },
-      );
-    }
-    Menu.buildFromTemplate(items).popup(win ? { window: win } : undefined);
-  });
+  // Rechtsklick: In der eigenen Oberfläche zeichnet der Renderer ein Menü mit
+  // den Lernjournal-Funktionen (Rechtschreibvorschläge kommen von hier).
+  installContextMenu(contents, trusted);
 }
 
 app.on('web-contents-created', (_e, contents) => hardenWebContents(contents));
 
+// Farbe der Titelleiste: Die Oberfläche berechnet sie aus der Akzentfarbe und
+// dem Hell/Dunkel-Modus (accent-color.ts) und meldet sie über
+// «app:setTitleBarColor». Die zuletzt gemeldete Farbe wird im userData-Ordner
+// gemerkt (nur ein Zwischenspeicher), damit das Fenster beim nächsten Start
+// gleich in ihr erscheint – ohne Aufblitzen der Standardfarbe.
+const DEFAULT_TITLE_BAR: TitleBarColor = { color: '#2a2828', symbolColor: '#f6efeb' };
+let titleBarColor: TitleBarColor | null = null;
+
+function titleBarColorFile() {
+  return path.join(app.getPath('userData'), 'title-bar.json');
+}
+
+function currentTitleBarColor(): TitleBarColor {
+  if (!titleBarColor) {
+    try {
+      const parsed = TitleBarColorSchema.safeParse(JSON.parse(readFileSync(titleBarColorFile(), 'utf8')));
+      titleBarColor = parsed.success ? parsed.data : DEFAULT_TITLE_BAR;
+    } catch {
+      titleBarColor = DEFAULT_TITLE_BAR;
+    }
+  }
+  return titleBarColor;
+}
+
+function rememberTitleBarColor(colors: TitleBarColor) {
+  const previous = currentTitleBarColor();
+  titleBarColor = colors;
+  if (previous.color === colors.color && previous.symbolColor === colors.symbolColor) return;
+  try {
+    mkdirSync(path.dirname(titleBarColorFile()), { recursive: true });
+    writeFileSync(titleBarColorFile(), JSON.stringify(colors));
+  } catch {
+    // Nur ein Zwischenspeicher: Ohne ihn startet die Titelleiste in der Standardfarbe.
+  }
+}
+
+// Im Windows-Kontrastdesign gelten die Systemfarben, die Akzentfarbe wird ignoriert.
 function titleBarOverlay() {
   const contrast = nativeTheme.shouldUseHighContrastColors;
+  const { color, symbolColor } = currentTitleBarColor();
   return {
-    height: 40,
-    color: contrast ? systemPreferences.getColor('window') : '#4e4e5e',
-    symbolColor: contrast ? systemPreferences.getColor('window-text') : '#eae2d6',
+    height: 44,
+    color: contrast ? systemPreferences.getColor('window') : color,
+    symbolColor: contrast ? systemPreferences.getColor('window-text') : symbolColor,
   };
 }
 
@@ -695,7 +691,7 @@ function createMainWindow() {
     titleBarOverlay: windows ? titleBarOverlay() : false,
     ...(windows ? { backgroundMaterial: 'mica' as const } : {}),
     show: false, // erst zeigen, wenn fertig gezeichnet → kein weisses Aufblitzen
-    backgroundColor: '#f4f3f6',
+    backgroundColor: '#f3efe9',
     webPreferences: secureWebPreferences(preloadPath),
   });
   if (windows) {

@@ -318,6 +318,75 @@ export class JournalService {
     }
     return true;
   }
+  // Neues Journal, an dem noch nichts geändert wurde (SPEC «Neues Journal»):
+  // Es wird erst zum Entwurf, wenn Lernende etwas schreiben oder einstellen.
+  // Bleibt es unberührt, verwirft die Oberfläche es beim Verlassen. Geprüft
+  // wird hier, im Hauptprozess: nie ein Journal löschen, das jemand bearbeitet hat.
+  private untouchedSql(alias = 'j'): string {
+    return `${alias}.status = 'draft' AND ${alias}.title = '' AND ${alias}.updated_at = ${alias}.created_at
+      AND ${alias}.qv_selected = 0 AND ${alias}.completed_at IS NULL AND ${alias}.school_year_override IS NULL
+      AND NOT EXISTS (SELECT 1 FROM journal_category c WHERE c.journal_id = ${alias}.id)
+      AND NOT EXISTS (SELECT 1 FROM journal_tag t WHERE t.journal_id = ${alias}.id)
+      AND NOT EXISTS (SELECT 1 FROM media m WHERE m.journal_id = ${alias}.id)
+      AND NOT EXISTS (SELECT 1 FROM journal_link l
+                      WHERE l.source_journal_id = ${alias}.id OR l.target_journal_id = ${alias}.id)`;
+  }
+
+  // Ein eben angelegtes, unberührtes Journal verwerfen. false = es wurde
+  // inzwischen bearbeitet (oder gibt es nicht mehr) – dann bleibt es.
+  discardIfUntouched(id: string): boolean {
+    const row = this.db
+      .prepare(`SELECT j.id FROM journal j WHERE j.id = ? AND ${this.untouchedSql()}`)
+      .get(id);
+    if (!row) return false;
+    return this.delete(id);
+  }
+
+  // Beim Öffnen eines Projekts: unberührte, leere Journale entfernen, die nach
+  // einem Absturz oder Stromausfall liegen geblieben sind. Zusätzlich zum
+  // unberührten Zustand muss der Inhalt leer sein (nur Abschnitte ohne Text).
+  purgeUntouched(): number {
+    const rows = this.db
+      .prepare(`SELECT j.id, j.sections_json FROM journal j WHERE ${this.untouchedSql()}`)
+      .all() as { id: string; sections_json: string }[];
+    let removed = 0;
+    for (const r of rows) {
+      if (!isBlankSectionsJson(r.sections_json)) continue;
+      this.delete(r.id);
+      removed++;
+    }
+    return removed;
+  }
+}
+
+// Inhalt ohne Text, Bilder oder Bausteine? Nur Absätze, Überschriften und
+// Listen ohne Text gelten als leer – alles andere (Bild, Tabelle, Hinweisbox,
+// Zeichnung …) ist Inhalt.
+const BLANK_CONTAINERS = new Set([
+  'doc',
+  'paragraph',
+  'heading',
+  'bulletList',
+  'orderedList',
+  'listItem',
+  'hardBreak',
+]);
+export function isBlankSectionsJson(json: string): boolean {
+  let sections: unknown;
+  try {
+    sections = JSON.parse(json);
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(sections)) return false;
+  const blank = (node: unknown): boolean => {
+    if (!node || typeof node !== 'object') return true;
+    const n = node as { type?: unknown; text?: unknown; content?: unknown };
+    if (n.type === 'text') return typeof n.text !== 'string' || n.text.trim() === '';
+    if (typeof n.type !== 'string' || !BLANK_CONTAINERS.has(n.type)) return false;
+    return !Array.isArray(n.content) || n.content.every(blank);
+  };
+  return sections.every((s) => blank((s as { doc?: unknown } | null)?.doc));
 }
 
 export function copyTitle(title: string): string {

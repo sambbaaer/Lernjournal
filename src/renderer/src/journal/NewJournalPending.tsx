@@ -14,12 +14,12 @@ export function NewJournalPending() {
   useLayoutEffect(() => ref.current?.focus(), []);
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-6" aria-busy="true">
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:py-8" aria-busy="true">
       <p role="status" className="mb-3 text-sm text-ink-muted">
         Neues Journal wird angelegt …
       </p>
       <article
-        className="rounded-lg border border-border bg-surface px-6 py-8 shadow-sm lg:px-12 lg:py-10"
+        className="document-paper border border-border bg-surface px-5 py-6 sm:px-8 sm:py-8 lg:px-11"
         aria-label="Journal"
       >
         <label htmlFor="journal-title" className="sr-only">
@@ -32,7 +32,7 @@ export function NewJournalPending() {
           maxLength={200}
           placeholder="Titel des Journals"
           onChange={(e) => dispatch({ type: 'journalCreatingTitle', title: e.target.value })}
-          className="w-full border-0 border-b border-transparent bg-transparent pb-1 text-3xl font-semibold placeholder:text-ink-muted focus:border-accent"
+          className="workspace-heading w-full border-0 border-b border-transparent bg-transparent pb-1 text-[clamp(1.75rem,3.2vw,2.4rem)] leading-tight placeholder:text-ink-muted focus:border-accent"
         />
       </article>
     </div>

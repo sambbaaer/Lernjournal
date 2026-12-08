@@ -4,9 +4,11 @@ import type { SettingsTab } from '../state/app-state';
 import { handleRovingKeys } from '../shell/roving';
 import { McpSettings } from './McpSettings';
 import { SettingsPanel } from './SettingsPanel';
+import { TemplateManager } from '../templates/TemplateManager';
 
 const tabs: { id: SettingsTab; title: string }[] = [
   { id: 'general', title: 'Allgemein' },
+  { id: 'templates', title: 'Vorlagen' },
   { id: 'mcp', title: 'MCP' },
 ];
 
@@ -56,6 +58,20 @@ export function SettingsTabs() {
         hidden={state.settingsTab !== 'general'}
       >
         <SettingsPanel />
+      </div>
+      <div
+        role="tabpanel"
+        id={`${id}-panel-templates`}
+        aria-labelledby={`${id}-tab-templates`}
+        hidden={state.settingsTab !== 'templates'}
+      >
+        {state.project ? (
+          <TemplateManager />
+        ) : (
+          <p className="mt-6 text-sm text-ink-muted">
+            Vorlagen gehören zu einem Projekt. Zuerst ein Projekt öffnen.
+          </p>
+        )}
       </div>
       <div
         role="tabpanel"

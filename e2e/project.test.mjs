@@ -1,9 +1,9 @@
 // E2E: Projekt anlegen, öffnen, Profil, Neustart (AJ-03).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { launchApp, runAxe } from './helpers.mjs';
+import { launchApp, openJournalDetails, runAxe, waitForNewSave } from './helpers.mjs';
 
 test('Erster Start: Startbildschirm mit Hinweis «inoffizielles Hilfsmittel», barrierefrei', async () => {
   const { app, page } = await launchApp({ withProject: false });
@@ -26,6 +26,80 @@ test('Erster Start: Startbildschirm mit Hinweis «inoffizielles Hilfsmittel», b
   }
 });
 
+test('Erkannter OneDrive-Ordner zeigt einen neutralen Hinweis am Speicherort', async () => {
+  const { app, page, dir } = await launchApp({ withProject: false });
+  const location = path.join(dir, 'OneDrive', 'Lernjournal');
+  mkdirSync(location, { recursive: true });
+  try {
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
+    }, location);
+    await page.getByRole('button', { name: /Neues Lernjournal anlegen/ }).click();
+    await page.getByRole('button', { name: /Anderen Ordner wählen/ }).click();
+    const hint = page.getByText('Ordner in OneDrive.', { exact: true });
+    await hint.waitFor();
+    assert.equal(await hint.locator('xpath=ancestor::*[@role="alert" or @role="status"]').count(), 0);
+    await page.getByRole('button', { name: 'Weiter' }).click();
+    await page.getByLabel('Dein Name').fill('Lea Muster');
+    await page.getByRole('button', { name: 'Weiter' }).click();
+    await page.getByRole('button', { name: 'Lernjournal anlegen' }).click();
+    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    assert.ok(existsSync(path.join(location, 'journal.sqlite')));
+    assert.equal(await hint.count(), 0);
+    await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    await page
+      .getByRole('region', { name: 'Projekt' })
+      .getByText('Ordner in OneDrive.', { exact: true })
+      .waitFor();
+  } finally {
+    await app.close();
+  }
+});
+
+test('Startseite spricht Lea an und zeigt Journale nach Monat, Entwurf und Erinnerung', async () => {
+  const { app, page } = await launchApp();
+  const months = page.getByRole('region', { name: 'Letzte 12 Monate' });
+  const currentMonth = months.locator('[aria-current="date"]');
+  const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  try {
+    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    await page.getByRole('heading', { name: 'Drei Fragen für deinen Lernbericht' }).waitFor();
+    await currentMonth.getByText(/0 Einträge/).waitFor({ state: 'attached' });
+    assert.equal(await months.getByRole('listitem').count(), 12);
+    await page.getByRole('button', { name: 'Neues Journal', exact: true }).click();
+    await page.getByLabel('Titel des Journals').fill('Erster Andruck');
+    await page.getByTestId('statusbar-live').getByText('Gespeichert', { exact: true }).waitFor();
+    await nav.getByRole('button', { name: 'Start', exact: true }).click();
+    await currentMonth.getByText(/1 Eintrag/).waitFor({ state: 'attached' });
+    const draft = page.getByRole('region', { name: 'Letzter Entwurf' });
+    await draft.getByText('Erster Andruck').waitFor();
+    assert.deepEqual(await runAxe(page), []);
+    await draft.getByRole('button', { name: 'Weiterschreiben' }).click();
+    await page.getByLabel('Titel des Journals').waitFor();
+    assert.equal(await page.getByLabel('Titel des Journals').inputValue(), 'Erster Andruck');
+    const today = new Date();
+    const previous = new Date(today.getFullYear(), today.getMonth() - 1, 10, 12);
+    const workDate = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short' }).format(previous);
+    await openJournalDetails(page);
+    await waitForNewSave(page, () => page.getByLabel('Arbeitsdatum', { exact: true }).fill(workDate));
+    await nav.getByRole('button', { name: 'Start', exact: true }).click();
+    await currentMonth.getByText(/0 Einträge/).waitFor({ state: 'attached' });
+    const filledMonths = months.locator('[data-filled="true"]');
+    assert.equal(await filledMonths.count(), 1);
+    const expectedMonth = new Intl.DateTimeFormat('de-CH', { month: 'long', year: 'numeric' }).format(
+      previous,
+    );
+    assert.equal(await filledMonths.getAttribute('title'), `${expectedMonth} · 1 Eintrag`);
+    await months.getByRole('button', { name: 'Erinnerung einstellen' }).click();
+    const reminder = page.getByRole('checkbox', { name: /Windows-Erinnerung für neue Journale/ });
+    await reminder.waitFor();
+    assert.equal(await reminder.evaluate((input) => input === document.activeElement), true);
+    assert.equal(await reminder.isChecked(), false);
+  } finally {
+    await app.close();
+  }
+});
+
 test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt automatisch', async () => {
   const { app, page, dir } = await launchApp({ withProject: false });
   let projectPath;
@@ -41,6 +115,16 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
     await page.getByLabel('Dein Name').fill('Lea Muster');
     await page.getByLabel(/Lehrbetrieb/).fill('Druckerei Beispiel AG');
     await page.getByLabel(/Lehrbeginn/).fill('2025-08-04');
+    const colors = page.getByRole('group', { name: 'Lieblingsfarbe (optional)' });
+    assert.equal(await colors.getByRole('radio', { name: 'PMS 7609 C – Ziegelrot' }).isChecked(), true);
+    // Assistent und Einstellungen zeigen denselben Farbfächer
+    assert.equal(await colors.getByRole('radio').count(), 22);
+    for (const name of ['PMS 032 C – Signalrot', 'PMS Rhodamine Red C – Rhodamin', 'PMS Green C – Grün']) {
+      await colors.getByRole('radio', { name, exact: true }).waitFor();
+    }
+    await colors.getByRole('radio', { name: 'PMS 7715 C – Petrol' }).check();
+    assert.equal(await page.locator('main').getAttribute('data-accent'), 'petrol');
+    assert.equal(await page.locator('html').getAttribute('data-accent'), 'brick');
     assert.deepEqual(await runAxe(page), [], 'Schritt 2');
     await page.getByRole('button', { name: 'Weiter' }).click();
     // Schritt 3: Kategorien a–g vorgeschlagen
@@ -48,7 +132,8 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
     assert.deepEqual(await runAxe(page), [], 'Schritt 3');
     await page.getByRole('button', { name: 'Lernjournal anlegen' }).click();
 
-    await page.getByRole('heading', { level: 1, name: 'Willkommen, Lea' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    assert.equal(await page.locator('html').getAttribute('data-accent'), 'petrol');
     for (const f of ['journal.sqlite', 'media', 'backups', 'exports', 'project.lock']) {
       assert.ok(existsSync(path.join(projectPath, f)), `${f} fehlt`);
     }
@@ -61,7 +146,12 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
   // Neustart mit denselben Benutzerdaten: Projekt wird automatisch geöffnet
   const second = await launchApp({ withProject: false, dir });
   try {
-    await second.page.getByRole('heading', { level: 1, name: 'Willkommen, Lea' }).waitFor();
+    await second.page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    const newJournal = second.page.getByRole('button', { name: 'Neues Journal', exact: true });
+    assert.equal(
+      await newJournal.evaluate((button) => getComputedStyle(button).backgroundColor),
+      'rgb(47, 112, 120)',
+    );
     await second.page
       .getByRole('navigation', { name: 'Hauptnavigation' })
       .getByRole('button', { name: 'Einstellungen' })
@@ -69,6 +159,23 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
     assert.equal(await second.page.getByLabel(/Lehrbetrieb/).inputValue(), 'Druckerei Beispiel AG');
     assert.equal(await second.page.getByLabel(/Lehrbeginn/).inputValue(), '2025-08-04');
     assert.equal(await second.page.getByTestId('project-path').textContent(), projectPath);
+    const accents = second.page.getByRole('group', { name: 'Akzentfarbe' });
+    assert.equal(await accents.getByRole('radio').count(), 22);
+    assert.equal(
+      await accents.getByRole('radio', { name: 'PMS 7715 C – Petrol', exact: true }).isChecked(),
+      true,
+    );
+    await accents.getByRole('radio', { name: 'PMS 286 C – Königsblau', exact: true }).check();
+    assert.equal(await second.page.locator('html').getAttribute('data-accent'), 'royal-blue');
+
+    await second.page.getByRole('button', { name: 'Projekt schliessen', exact: true }).click();
+    await second.page.getByRole('button', { name: /Neues Lernjournal anlegen/ }).click();
+    await second.page.getByRole('button', { name: 'Weiter', exact: true }).click();
+    // Der Assistent zeigt dieselben Farben und übernimmt die aktuelle Wahl
+    assert.equal(
+      await second.page.getByRole('radio', { name: 'PMS 286 C – Königsblau', exact: true }).isChecked(),
+      true,
+    );
   } finally {
     await second.app.close();
   }

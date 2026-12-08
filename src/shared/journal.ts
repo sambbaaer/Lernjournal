@@ -115,6 +115,8 @@ export function plainTextOf(node: unknown): string {
       : [];
     own = [caption, ...notes].filter(Boolean).join('\n');
   }
+  // Zeichnungen: Legende wie bei Bildern
+  if (n.type === 'drawing' && typeof n.attrs?.['caption'] === 'string') own = n.attrs['caption'];
   if (n.type === 'callout') own = `${CALLOUT_TEXT[String(n.attrs?.['kind'])] ?? 'Hinweis'}:`;
   const children = Array.isArray(n.content) ? n.content.map(plainTextOf) : [];
   const inline = n.type === 'paragraph' || n.type === 'heading' || n.type === 'calcLine';

@@ -28,7 +28,7 @@ function WelcomeAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-start gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-sm hover:border-accent hover:bg-paper/40 disabled:opacity-60 sm:flex-col lg:gap-4 lg:p-5"
+      className="flex items-start gap-3 rounded-lg border border-border bg-surface p-4 text-left hover:border-accent hover:bg-hover disabled:opacity-60 sm:flex-col lg:gap-4 lg:p-5"
     >
       <img src={icon} alt="" width="64" height="64" className="size-14 shrink-0 object-contain lg:size-16" />
       <span>
@@ -51,14 +51,14 @@ export function Welcome() {
       className="min-h-0 flex-1 relative overflow-auto bg-canvas"
       aria-labelledby="welcome-title"
     >
-      <div className="mx-auto max-w-4xl space-y-5 px-5 py-6 sm:px-8 lg:space-y-6 lg:py-10">
-        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-paper p-5 lg:gap-5 lg:p-6">
+      <div className="mx-auto max-w-5xl space-y-5 px-5 py-7 sm:px-8 lg:space-y-6 lg:py-12">
+        <div className="workspace-intro flex flex-wrap items-center gap-5 p-5 lg:gap-7 lg:p-8">
           <img src={appIcon} alt="" width="80" height="80" className="size-16 shrink-0 lg:size-20" />
           <div className="min-w-0 flex-1 basis-64">
-            <h1 id="welcome-title" className="text-2xl font-semibold text-accent-strong lg:text-3xl">
+            <h1 id="welcome-title" className="workspace-heading text-4xl leading-none lg:text-5xl">
               Lernjournal
             </h1>
-            <p className="mt-2 text-ink-muted">
+            <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-ink-muted lg:text-base">
               Halte deine Arbeiten aus Lehrbetrieb, üK und Schule als Lernberichte fest – daraus entsteht dein
               persönliches Fachbuch.
             </p>

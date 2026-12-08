@@ -73,7 +73,7 @@ export function StatusBar({ version }: { version: string | null }) {
       data-region="statusbar"
       aria-label="Statusleiste"
       tabIndex={-1}
-      className="flex min-h-7 shrink-0 items-center gap-3 border-t border-border bg-surface px-3 text-xs text-ink-muted"
+      className="flex min-h-8 shrink-0 items-center gap-3 border-t border-border bg-ribbon px-3 text-xs text-ink-muted"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3" data-testid="statusbar-live">
         <span className="min-w-0 flex-1 truncate" aria-live="polite">
@@ -83,7 +83,7 @@ export function StatusBar({ version }: { version: string | null }) {
           <button
             type="button"
             onClick={() => void window.lernjournal.project.showFolder()}
-            className="max-w-64 truncate rounded-sm px-1.5 py-0.5 hover:bg-selected"
+            className="max-w-[min(18vw,16rem)] truncate rounded-md px-1.5 py-0.5 hover:bg-selected"
             title={`${project.path} · Im Explorer öffnen`}
           >
             {project.title}
@@ -144,7 +144,7 @@ export function StatusBar({ version }: { version: string | null }) {
           </button>
         </div>
       )}
-      {version && <span className="shrink-0">Version {version}</span>}
+      {version && <span className="shrink-0 whitespace-nowrap tabular-nums">Version {version}</span>}
     </footer>
   );
 }

@@ -6,7 +6,8 @@ import { JOURNAL_REMINDER } from '@shared/backup';
 import { BIPLA_CATEGORIES } from '@shared/bipla';
 import type { FolderKind, Profile } from '@shared/ipc';
 import { useApp } from '../state/AppContext';
-import { ErrorMessage, SyncWarning, UnofficialHint } from './Notices';
+import { AccentColorField } from './AccentColorField';
+import { ErrorMessage, SyncFolderHint, UnofficialHint } from './Notices';
 import { ProfileFields } from './ProfileFields';
 import { useProjectActions } from './useProjectActions';
 
@@ -33,11 +34,12 @@ export function NewProjectWizard() {
     specialization: 'print',
   });
   const [seed, setSeed] = useState(true);
+  const [accentColor, setAccentColor] = useState(state.accentColor);
   const [reminderOptIn, setReminderOptIn] = useState(state.journalReminderEnabled);
   const [reminderDays, setReminderDays] = useState(state.journalReminderDays);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
-  // Ordner prüfen, sobald er feststeht (leer? schon Projekt? Cloud?)
+  // Ordner prüfen, sobald er feststeht, und einen Synchronisationsanbieter erkennen.
   useEffect(() => {
     if (!location) return;
     let cancelled = false;
@@ -70,19 +72,22 @@ export function NewProjectWizard() {
     e.preventDefault();
     if (!canContinue) return;
     if (step < STEPS.length - 1) return setStep(step + 1);
-    dispatch({
-      type: 'setJournalReminder',
-      enabled: reminderOptIn,
-      days: reminderDays,
-      snoozedUntil: null,
+    void actions.create({ path: location, title: title.trim(), profile, seedCategories: seed }, () => {
+      dispatch({ type: 'setAccentColor', accentColor });
+      dispatch({
+        type: 'setJournalReminder',
+        enabled: reminderOptIn,
+        days: reminderDays,
+        snoozedUntil: null,
+      });
     });
-    void actions.create({ path: location, title: title.trim(), profile, seedCategories: seed });
   }
 
   return (
     <main
       id="document"
       data-region="document"
+      data-accent={accentColor}
       tabIndex={-1}
       className="min-h-0 flex-1 relative overflow-auto bg-canvas"
     >
@@ -155,11 +160,20 @@ export function NewProjectWizard() {
               </p>
             </div>
             {folderProblem && <ErrorMessage>{folderProblem}</ErrorMessage>}
-            {folder?.syncProvider && <SyncWarning provider={folder.syncProvider} />}
+            {folder?.syncProvider && <SyncFolderHint provider={folder.syncProvider} />}
           </div>
         )}
 
-        {step === 1 && <ProfileFields value={profile} onChange={setProfile} />}
+        {step === 1 && (
+          <div className="space-y-5">
+            <ProfileFields value={profile} onChange={setProfile} />
+            <AccentColorField
+              label="Lieblingsfarbe (optional)"
+              value={accentColor}
+              onChange={setAccentColor}
+            />
+          </div>
+        )}
 
         {step === 2 && (
           <div className="space-y-3">

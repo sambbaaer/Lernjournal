@@ -56,6 +56,8 @@ src/main/project/
   lock.ts         Projektsperre (project.lock)
 ```
 - **Neue Spalte/Tabelle?** Nie `schema-v1.ts` ändern, sondern eine neue Migration `{ version: 2, name, up }` in `MIGRATIONS` anhängen und testen (alte Datei → neue Version, Daten bleiben).
+- **Veröffentlichte Versionsnummern sind fest.** Bevor eine Migration angehängt wird, `git fetch` und `origin/main` prüfen: Hat ein anderer Zweig dieselbe Nummer schon ausgeliefert (so geschehen mit v7 in 0.2.0), die eigene Migration dahinter einreihen und idempotent schreiben (`CREATE TABLE IF NOT EXISTS`, Spalten nur ergänzen, wenn sie fehlen – siehe `schema-v8.ts`). Tests in `db.test.ts` («Projekte aus früheren Versionen») decken jede bekannte Ausgangslage ab.
+- **Unbekannte Inhalte** (`content-check.ts`): `migrate()` weist ein Projekt ab, bevor es etwas umbaut, wenn ein Journal Knoten, Auszeichnungen oder Verweisziele enthält, die `editorSchema` nicht kennt – sonst würde der Editor sie beim Laden verwerfen und das nächste Speichern sie löschen.
 - `migrate()` ruft **vor** dem Umbau den Hook `backup` auf (im Projekt: gewöhnliche Sicherung mit Anlass «vor-update», `backupBeforeMigration`, AJ-15), führt jede Migration in einer eigenen Transaktion aus und verweigert Dateien aus neueren Programmversionen.
 - `openDatabase(file, { journalMode: 'delete' })` für eigenständige Kopien ohne `-wal`/`-shm` (z. B. in der .ajournal-Datei), `{ readOnly: true, untrusted: true }` für Dateien von aussen (`trusted_schema = OFF`, `cell_size_check`).
 - **Regeln, die immer gelten müssen**, gehören als `CHECK`/`UNIQUE`/Fremdschlüssel ins Schema, nicht nur in den Code. Achtung SQLite: Ein `CHECK`, der `NULL` ergibt, gilt als erfüllt – darum `IS` statt `=` bei Funktionen wie `date()`.
@@ -170,6 +172,20 @@ src/renderer/src/fachbuch/FachbuchView.tsx   Ansicht: Suchfeld, Themen links, Tr
 - **Fachbuch-Zustand** (Suchbegriff, Thema, Archiv) liegt im zentralen Zustand (`state.fachbuch`), damit die Suche beim Zurückkehren aus einem Journal erhalten bleibt; Projektwechsel setzt ihn zurück.
 - **Tests:** `src/main/search/search.test.ts` (Abfrage, Projektion, Index, Neuaufbau, Migration v1 → v2), `fachbuch-logic.test.ts`, `e2e/fachbuch.test.mjs`.
 
+## Fachbegriffe (AJ-39, ADR 0014)
+
+```
+scripts/fachwissen/glossar.txt, lexikon.txt   Quelldaten (id|Name|Formen|Kurz|siehe|Ziele|Dossiers)
+scripts/fachwissen/generate.mjs               erzeugt src/shared/fachwissen/begriffe.ts
+src/shared/fachwissen/bildungsplan.ts         Leistungsziele (wörtlich aus BiPla) für die verwiesenen Kennungen
+src/shared/fachwissen/erkennen.ts             erkenneBegriffe, begriffsIndex, verwandteJournale (rein, getestet)
+src/main/fachwissen/fachwissen-service.ts     scan(): alle Journale, Cache je id/updated_at → IPC fachwissen:scan
+src/renderer/src/fachwissen/                  useFachbegriffe, TermCard (Fachbuch), JournalTerms (Journalende)
+```
+- **Neuer Begriff:** Zeile in `glossar.txt`/`lexikon.txt`, `node scripts/fachwissen/generate.mjs src/shared/fachwissen/begriffe.ts`, verwiesene Leistungsziele in `bildungsplan.ts` ergänzen (Test prüft, dass jede Kennung existiert), `erkennen.test.ts` um einen Treffer und einen Nicht-Treffer erweitern. Mehrdeutige Wortformen weglassen.
+- **Nichts speichern:** Treffer sind abgeleitet und nur im Speicher. Die Oberfläche zeigt nie das ganze Verzeichnis, nur gefundene Begriffe.
+- **Neue Journale:** `pristineJournalId` im Zustand; `AppShell` verwirft ein unverändertes neues Journal beim Verlassen (`journal:discardUntouched`, nach `saveIfNeeded`). Der Hauptprozess prüft selbst, ob es wirklich unverändert ist.
+
 ## Word-Export (AJ-12, AJ-13)
 ```
 src/shared/export.ts                       Exporthinweis R-10 (Texte), Ergebnis-Schema, formatFileSize
@@ -276,6 +292,8 @@ src/renderer/src/
 4. **Test** in `src/main/*.test.ts`: gültige und ungültige Daten.
 
 Der Rahmen (`src/main/ipc-handler.ts`) prüft automatisch Absender, Kanal und Daten und liefert immer `{ ok, data }` oder `{ ok: false, error }`.
+
+**Beispiel `app:setTitleBarColor` (Titelleiste in Akzentfarbe):** `WindowTitleBar.tsx` berechnet mit `titleBarOverlayColors()` (`state/accent-color.ts`) die Farbe für den aktiven Modus (Hell, Dunkel oder Systemeinstellung über `prefers-color-scheme`) und meldet sie bei jeder Änderung. Der Vertrag nimmt nur `{ color, symbolColor }` im Format `#rrggbb` an (`TitleBarColorSchema`, strikt). Der Hauptprozess ruft `setTitleBarOverlay({ color, symbolColor, height: 44 })` auf, merkt die Farbe in `userData/title-bar.json` (Zwischenspeicher für einen Start ohne Aufblitzen) und verwendet im Windows-Kontrastdesign (`nativeTheme.shouldUseHighContrastColors`) weiterhin die Systemfarben. Die CSS-Seite nutzt `--lj-titlebar*`; Kontraste aller 22 Farben in hell und dunkel prüft `accent-color.test.ts`.
 
 ## Paketierung, Release und Code-Signing (AJ-16, AJ-16b)
 Verteilung ([ADR 0008](adr/0008-microsoft-store-und-portable.md)): **Microsoft Store (MSIX)** als Hauptweg, **portable EXE** als Release ohne Store, **NSIS-Installer** als Testinstaller/Alternative (lokale Tests, Schul-IT ohne Store).

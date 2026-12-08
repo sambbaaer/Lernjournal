@@ -21,6 +21,8 @@ import { JournalNotFoundError, type JournalService } from '../journal/journal-se
 import { sniffImage } from '../media/image-info';
 import { referencedMediaIds, type MediaService } from '../media/media-service';
 import type { DocxImage, TiptapNode } from './docx-content';
+import { referencedDrawings } from './drawing-export';
+import { drawingToSvg } from '@shared/drawing';
 import { buildCollectionDocument, collectionTitle } from './docx-collection';
 import { buildJournalDocument, packDocx, type DocxDesign } from './docx-document';
 import { displayTitle, type ExportAuthor, type ExportJournal } from './docx-journal';
@@ -39,6 +41,8 @@ export type ImageConverter = (data: Uint8Array) => Promise<Uint8Array>;
 // Rechnet Foto + Beschriftung (SVG) zu einem Bild zusammen (AJ-32, für Word).
 // In der App: verborgenes Fenster (image-convert.ts); in Tests: Attrappe.
 export type ImageAnnotator = (image: DocxImage, svg: string) => Promise<Uint8Array>;
+// Rastert ein SVG (Zeichnung) für Word als PNG; Breite/Höhe = logische Grösse
+export type SvgRasterizer = (svg: string, width: number, height: number) => Promise<Uint8Array>;
 export type PdfPrinter = (document: PdfDocument) => Promise<Uint8Array>;
 
 // Vorschlag für den Dateinamen: «2026-03-14 Farbmessung am Druckbogen.docx».
@@ -101,6 +105,8 @@ export class ExportService {
     private readonly now: () => Date = () => new Date(),
     // Beschriftete Bilder für Word zusammenrechnen; ohne: Originalfoto
     private readonly annotate: ImageAnnotator | null = null,
+    // Zeichnungen für Word rastern (fehlt er, erscheint «[Zeichnung fehlt]»)
+    private readonly rasterizeSvg?: SvgRasterizer,
   ) {}
 
   private get db() {
@@ -230,6 +236,17 @@ export class ExportService {
         widthPx: info.width,
         heightPx: info.height,
       });
+    }
+    // Zeichnungen: als Vektor beschrieben, für Word als PNG in doppelter Auflösung
+    for (const [key, scene] of referencedDrawings(journal.sections)) {
+      if (!this.rasterizeSvg) continue;
+      try {
+        const png = await this.rasterizeSvg(drawingToSvg(scene), scene.w, scene.h);
+        if (sniffImage(png)?.mime !== 'image/png') continue;
+        out.set(key, { data: png, type: 'png', widthPx: scene.w, heightPx: scene.h });
+      } catch (err) {
+        console.error('[export] Zeichnung konnte nicht gerastert werden:', err);
+      }
     }
     return out;
   }

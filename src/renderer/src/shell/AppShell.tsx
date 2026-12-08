@@ -3,6 +3,7 @@
 //   │ Navigation │ Dokumentfläche (aktuelle Ansicht)        │
 //   └ Statusleiste ────────────────────────────────────────┘
 // Ausserdem: globale Tastenkürzel und F6-Bereichswechsel.
+import { ContextMenuHost } from '../contextmenu/ContextMenuHost';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useApp } from '../state/AppContext';
 import { VIEW_LABELS, ZOOM_STEPS, type AppState } from '../state/app-state';
@@ -10,7 +11,8 @@ import { commands } from '../state/commands';
 import { nextRegion, REGIONS, type Region } from '../state/regions';
 import { matchesShortcut } from '../state/shortcuts';
 import { FachbuchView } from '../fachbuch/FachbuchView';
-import { EinstellungenView, ExportView, JournaleView, StartView } from '../views/Views';
+import { EinstellungenView, ExportView, JournaleView } from '../views/Views';
+import { StartView } from '../views/StartView';
 import { EditorProvider } from '../editor/EditorContext';
 import { ArchiveDialog } from '../archive/ArchiveDialog';
 import { ExportReminderBar } from '../backup/ExportReminderBar';
@@ -18,12 +20,12 @@ import { RestoreDialog } from '../backup/RestoreDialog';
 import { ExportDialog } from '../export/ExportDialog';
 import { saveIfNeeded } from '../editor/save-registry';
 import { loadJournals, loadTaxonomy } from '../journal/actions';
+import { loadTemplates } from '../templates/template-actions';
 import { JournalDocument } from '../journal/JournalDocument';
 import { JournalReminderBar } from '../journal/JournalReminderBar';
 import { JournalTemplateDialog } from '../journal/JournalTemplateDialog';
 import { NewJournalPending } from '../journal/NewJournalPending';
 import { NewProjectWizard } from '../project/NewProjectWizard';
-import { SyncWarning } from '../project/Notices';
 import { Welcome } from '../project/Welcome';
 import { Backstage } from './Backstage';
 import { NavigationPane } from './NavigationPane';
@@ -72,6 +74,13 @@ export function AppShell({ version, variant = null }: { version: string | null; 
 
   const windowContext = windowContextOf(state);
 
+  useEffect(() => {
+    if (state.focusRequest === 'document') {
+      focusRegion('document');
+      dispatch({ type: 'requestFocus', target: null });
+    }
+  }, [state.focusRequest, dispatch]);
+
   // Auch der System-Fenstertitel (z. B. Alt+Tab) folgt dem aktuellen Inhalt.
   useEffect(() => {
     document.title = windowContext ? `${windowContext} – Lernjournal` : 'Lernjournal';
@@ -80,7 +89,19 @@ export function AppShell({ version, variant = null }: { version: string | null; 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const s = stateRef.current;
-      if (s.journalTemplatesOpen || s.journalSectionForm) return;
+      if (e.defaultPrevented || s.journalTemplatesOpen || s.journalSectionForm) return;
+      const search = commands['global.search'];
+      if (matchesShortcut(e, search.shortcut!) || matchesShortcut(e, 'Ctrl+Shift+F')) {
+        if (
+          s.wizardOpen ||
+          search.disabledReason(s) ||
+          document.querySelector('dialog[open], [aria-modal="true"]')
+        )
+          return;
+        e.preventDefault();
+        search.run(s, dispatch);
+        return;
+      }
       // Esc schliesst das Datei-Menü, egal wo der Fokus gerade ist
       if (e.key === 'Escape' && s.backstage) {
         e.preventDefault();
@@ -89,6 +110,10 @@ export function AppShell({ version, variant = null }: { version: string | null; 
       }
       // Ohne geöffnetes Projekt (Startbildschirm/Assistent) keine App-Kürzel
       if (!s.project || s.wizardOpen) return;
+      // Ein modaler Dialog (Zeichen-Editor, Vorlage, Export …) ist offen: keine
+      // App-Kürzel, sonst schliesst z. B. Strg+N den Dialog samt ungespeicherter
+      // Zeichnung und legt ein neues Journal an.
+      if (document.querySelector('dialog:modal, [aria-modal="true"]')) return;
       // F6 / Umschalt+F6: zwischen Bereichen springen (nicht im Datei-Menü)
       if (e.key === 'F6' && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
@@ -117,7 +142,7 @@ export function AppShell({ version, variant = null }: { version: string | null; 
         }
       }
       for (const cmd of Object.values(commands)) {
-        if (!cmd.shortcut || cmd.id.startsWith('region.')) continue;
+        if (!cmd.shortcut || cmd.id === 'global.search' || cmd.id.startsWith('region.')) continue;
         if (matchesShortcut(e, cmd.shortcut)) {
           e.preventDefault(); // auch bei nicht verfügbaren Befehlen: kein Browser-Standardverhalten
           if (!cmd.disabledReason(s)) cmd.run(s, dispatch);
@@ -150,7 +175,28 @@ export function AppShell({ version, variant = null }: { version: string | null; 
     if (!projectKey) return;
     void loadJournals(dispatch);
     void loadTaxonomy(dispatch);
+    void loadTemplates(dispatch);
   }, [projectKey, dispatch]);
+
+  // Neues Journal, an dem nichts geändert wurde, beim Verlassen verwerfen –
+  // es wird erst durch eine Änderung zum Entwurf. Zuerst Ausstehendes
+  // speichern; der Hauptprozess löscht nur, was wirklich unberührt ist.
+  const discarding = useRef(new Set<string>());
+  const pristine = state.pristineJournalId;
+  const showingPristine = state.view === 'journal' && state.openJournal?.id === pristine;
+  useEffect(() => {
+    if (!pristine || showingPristine || discarding.current.has(pristine)) return;
+    const id = pristine;
+    discarding.current.add(id);
+    void (async () => {
+      await saveIfNeeded().catch(() => false);
+      const res = await window.lernjournal.journal.discardUntouched({ id }).catch(() => null);
+      discarding.current.delete(id);
+      dispatch({ type: 'pristineDiscarded', journalId: id });
+      // Doch bearbeitet (z. B. Speichern kam zuerst an): Liste neu laden
+      if (!res?.ok || !res.data.discarded) void loadJournals(dispatch);
+    })();
+  }, [pristine, showingPristine, dispatch]);
 
   // Ohne neues Fokusziel kehrt der Fokus nach dem Datei-Menü zu «Datei» zurück.
   const wasOpen = useRef(false);
@@ -176,8 +222,9 @@ export function AppShell({ version, variant = null }: { version: string | null; 
 
   return (
     <EditorProvider>
+      <ContextMenuHost />
       <div className="flex h-full flex-col">
-        <WindowTitleBar context={windowContext} />
+        <WindowTitleBar context={windowContext} projectKey={state.wizardOpen ? null : projectKey} />
         {/* «Zum Inhalt springen» für Tastatur und Screenreader */}
         <a
           href="#document"
@@ -206,12 +253,6 @@ export function AppShell({ version, variant = null }: { version: string | null; 
         ) : (
           <>
             <Ribbon fileButtonRef={fileButtonRef} />
-            {state.project.syncProvider && !state.syncWarningDismissed && (
-              <SyncWarning
-                provider={state.project.syncProvider}
-                onDismiss={() => dispatch({ type: 'dismissSyncWarning' })}
-              />
-            )}
             {/* Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) und Opt-in Journal-Erinnerung */}
             <ExportReminderBar />
             <JournalReminderBar />
@@ -234,7 +275,7 @@ export function AppShell({ version, variant = null }: { version: string | null; 
                   const next = e.deltaY < 0 ? ZOOM_STEPS[idx + 1] : ZOOM_STEPS[idx - 1];
                   if (next) dispatch({ type: 'setZoomPercent', zoomPercent: next });
                 }}
-                className="min-w-0 flex-1 relative overflow-auto bg-canvas"
+                className="workspace-canvas relative min-w-0 flex-1 overflow-auto bg-canvas"
               >
                 {views[state.view]}
               </main>

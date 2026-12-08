@@ -12,6 +12,7 @@ import { Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { AnnotationsSchema } from './annotations';
+import { DrawingSceneSchema } from './drawing';
 import type { Sections } from './journal';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -50,6 +51,40 @@ export const Figure = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ['figure', mergeAttributes(HTMLAttributes, { 'data-media-id': HTMLAttributes['mediaId'] })];
+  },
+});
+
+// Zeichnung + Legende: Vektorbeschreibung direkt im Knoten (siehe drawing.ts).
+// Beim Einfügen aus der Zwischenablage nur gültige Beschreibungen übernehmen.
+export const Drawing = Node.create({
+  name: 'drawing',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      scene: {
+        default: null,
+        parseHTML: (el) => {
+          try {
+            const parsed = DrawingSceneSchema.safeParse(JSON.parse(el.getAttribute('data-scene') ?? ''));
+            return parsed.success ? parsed.data : null;
+          } catch {
+            return null;
+          }
+        },
+        renderHTML: (attrs) => ({ 'data-scene': JSON.stringify(attrs['scene']) }),
+      },
+      caption: { default: '' },
+    };
+  },
+  parseHTML() {
+    return [
+      { tag: 'figure[data-drawing]', getAttrs: (el) => (el.getAttribute('data-scene') ? null : false) },
+    ];
+  },
+  renderHTML({ HTMLAttributes }) {
+    return ['figure', mergeAttributes(HTMLAttributes, { 'data-drawing': '' })];
   },
 });
 
@@ -259,6 +294,7 @@ export function baseExtensions() {
     Calculation,
     CalcLine,
     Merkstelle,
+    Drawing,
   ];
 }
 
@@ -307,8 +343,16 @@ export function validateSections(sections: Sections): void {
       if (n.type.name === 'figure' && !AnnotationsSchema.safeParse(n.attrs['annotations'] ?? []).success) {
         throw new InvalidContentError('Ungültige Bildbeschriftung.');
       }
+      // Zeichnungen: nur gültige Vektorbeschreibungen (Formen, Zahlen, Farben)
+      if (n.type.name === 'drawing') {
+        if (!DrawingSceneSchema.safeParse(n.attrs['scene']).success)
+          throw new InvalidContentError('Ungültige Zeichnung.');
+        const caption = n.attrs['caption'];
+        if (typeof caption !== 'string' || caption.length > 500)
+          throw new InvalidContentError('Ungültige Legende einer Zeichnung.');
+      }
+      // Links prüfen (das Schema selbst kennt keine erlaubten Protokolle)
       for (const mark of n.marks) {
-        // Links prüfen (das Schema selbst kennt keine erlaubten Protokolle)
         if (mark.type.name === 'link' && !ALLOWED_LINK.test(String(mark.attrs['href'] ?? ''))) {
           throw new InvalidContentError('Unzulässiges Link-Ziel.');
         }

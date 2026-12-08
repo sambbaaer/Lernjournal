@@ -1,6 +1,7 @@
 // Journal-Aktionen der Oberfläche: rufen den Hauptprozess auf und aktualisieren
 // den Zustand. Von Menüband, Tastatur, Listen und Dokumentansicht gemeinsam genutzt.
-import type { JournalSummary, JournalTemplateId } from '@shared/journal';
+import type { TemplateRef } from '@shared/custom-templates';
+import type { JournalSummary } from '@shared/journal';
 import type { IpcResult } from '@shared/ipc';
 import type { JournalLinks } from '@shared/links';
 import type { Taxonomy, TaxonomyKind } from '@shared/taxonomy';
@@ -20,14 +21,30 @@ export async function loadJournals(d: Dispatch): Promise<void> {
 // bisherige Journal aus und nimmt Tastatureingaben an), dann im Hauptprozess
 // anlegen. So kann, wer gleich lostippt, nie das vorherige Journal ändern –
 // auch wenn das Anlegen auf einem langsamen Datenträger etwas dauert.
-export async function createJournal(d: Dispatch, template?: JournalTemplateId): Promise<void> {
-  d({ type: 'journalCreating' });
-  const res = await window.lernjournal.journal.create(template ? { template } : undefined).catch(() => null);
-  if (!res?.ok) {
-    d({ type: 'journalCreateFailed' });
-    return fail(d, 'Journal konnte nicht angelegt werden.');
+// Ohne Vorlage gilt die Standardvorlage des Projekts (löst der Hauptprozess
+// auf) – Startseite, Menüband, Strg+N und Erinnerung verhalten sich gleich.
+// Doppelklick/Taste doppelt: Solange ein Anlegen läuft, kein zweites starten.
+let creating = false;
+export async function createJournal(d: Dispatch, template?: TemplateRef): Promise<void> {
+  if (creating) return;
+  creating = true;
+  try {
+    d({ type: 'journalCreating' });
+    const res = await window.lernjournal.journal
+      .create(template ? { template } : undefined)
+      .catch(() => null);
+    if (!res?.ok) {
+      d({ type: 'journalCreateFailed' });
+      // Meldungen des Dienstes («Diese Vorlage gibt es nicht mehr.») sind für Lernende formuliert
+      return fail(
+        d,
+        `Journal konnte nicht angelegt werden. ${taxonomyErrorText(res, 'Bitte nochmals versuchen.')}`,
+      );
+    }
+    d({ type: 'journalCreated', journal: res.data });
+  } finally {
+    creating = false;
   }
-  d({ type: 'journalCreated', journal: res.data });
 }
 
 export async function openJournal(d: Dispatch, id: string): Promise<void> {
@@ -67,6 +84,21 @@ export async function deleteJournal(d: Dispatch, id: string): Promise<void> {
   d({ type: 'journalRemoved', id });
   d({ type: 'notice', text: 'Journal gelöscht.' });
   void loadTaxonomy(d); // Schlagwörter nur dieses Journals sind mit entfernt
+}
+
+// Für das QV vormerken / Vormerkung aufheben (Knopf, Kontextmenü)
+export async function setQvSelected(d: Dispatch, id: string, selected: boolean): Promise<boolean> {
+  d({ type: 'journalDetailWriteStarted', journalId: id });
+  const result = await window.lernjournal.journal.setQvSelected({ id, selected }).catch(() => null);
+  if (result?.ok) {
+    d({ type: 'journalUpserted', journal: result.data });
+    d({ type: 'journalDetailWriteFinished', journalId: id });
+    return true;
+  }
+  const error = 'Die QV-Markierung konnte nicht gespeichert werden.';
+  d({ type: 'journalDetailWriteFinished', journalId: id, error });
+  d({ type: 'notice', text: error });
+  return false;
 }
 
 // --- Kategorien und Schlagwörter (AJ-09) -------------------------------------

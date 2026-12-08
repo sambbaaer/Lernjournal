@@ -21,17 +21,19 @@ export function NavigationPane() {
         <button
           type="button"
           data-roving
+          aria-label={VIEW_LABELS[view]}
+          title={VIEW_LABELS[view]}
           aria-current={current ? 'page' : undefined}
           tabIndex={current ? 0 : -1}
           onClick={() => dispatch({ type: 'navigate', view })}
-          // Auswahl zusätzlich mit Balken links markiert – bleibt auch im
-          // Windows-Kontrastmodus sichtbar (nicht nur über Hintergrundfarbe)
-          className={`flex w-full items-center gap-3 border-l-[3px] px-3 py-2 text-left text-sm ${
-            current ? 'border-accent bg-selected font-semibold' : 'border-transparent hover:bg-hover'
+          className={`workspace-nav-item flex w-full items-center gap-2.5 rounded-md border border-transparent px-2 text-left text-sm ${
+            current
+              ? 'bg-selected font-semibold text-accent-strong'
+              : 'text-ink-muted hover:bg-hover hover:text-ink'
           }`}
         >
-          <Icon aria-hidden="true" size={18} strokeWidth={1.75} />
-          {VIEW_LABELS[view]}
+          <Icon aria-hidden="true" size={18} className="shrink-0" strokeWidth={1.75} />
+          <span>{VIEW_LABELS[view]}</span>
         </button>
       </li>
     );
@@ -40,11 +42,11 @@ export function NavigationPane() {
     <nav
       data-region="navigation"
       aria-label="Hauptnavigation"
-      className="flex w-40 shrink-0 flex-col justify-between border-r border-border bg-surface py-2 lg:w-52"
+      className="flex w-14 shrink-0 flex-col justify-between border-r border-border bg-ribbon px-1.5 py-3 min-[901px]:w-40 min-[901px]:px-2.5 lg:w-44"
       onKeyDown={(e) => handleRovingKeys(e, 'vertical')}
     >
-      <ul>{ITEMS.map((i) => button(i.view, i.icon))}</ul>
-      <ul>{button('einstellungen', Settings)}</ul>
+      <ul className="space-y-1">{ITEMS.map((i) => button(i.view, i.icon))}</ul>
+      <ul className="border-t border-border-subtle pt-2">{button('einstellungen', Settings)}</ul>
     </nav>
   );
 }

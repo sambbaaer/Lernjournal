@@ -4,7 +4,18 @@
 // beim Verlassen der Ansicht und mit Strg+S sofort (SPEC «Autosave»).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/react';
-import { Archive, ChevronDown, CircleCheck, Copy, PencilLine, Plus, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  ChevronDown,
+  CircleCheck,
+  Copy,
+  LayoutTemplate,
+  PencilLine,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { templateSectionsFromJournal, templateSignature, type TemplateRef } from '@shared/custom-templates';
 import {
   EMPTY_DOCUMENT,
   LEARNING_PLACE_LABELS,
@@ -12,10 +23,9 @@ import {
   type JournalDetail,
   type JournalMeta,
   type JournalSection,
-  type JournalTemplateId,
   type Sections,
 } from '@shared/journal';
-import { newJournalSections, sectionHint } from '@shared/journal-templates';
+import { sectionHint } from '@shared/journal-templates';
 import { effectiveSchoolYear } from '@shared/school-year';
 import { useApp } from '../state/AppContext';
 import { SectionEditor } from '../editor/SectionEditor';
@@ -28,6 +38,10 @@ import { JournalInsertMenu } from './JournalInsertMenu';
 import { JournalSectionActions } from './JournalSectionActions';
 import { JournalSectionForm } from './JournalSectionForm';
 import { QvMarkButton } from './QvMarkButton';
+import { loadTemplates, templateLabel, templateSectionsToAppend } from '../templates/template-actions';
+import { TemplateEditorDialog } from '../templates/TemplateEditorDialog';
+import { TemplateSuggestionBar } from '../templates/TemplateSuggestionBar';
+import { JournalTerms } from '../fachwissen/JournalTerms';
 
 const SAVE_DELAY_MS = 800; // SPEC: speichern nach kurzer Ruhephase
 const MAX_WAIT_MS = 10_000; // SPEC: bei Dauertippen spätestens alle 10 s
@@ -62,6 +76,11 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
   const [sectionLayout, setSectionLayout] = useState(journal.sections);
   const [confirmRemove, setConfirmRemove] = useState<JournalSection | null>(null);
   const [addedSection, setAddedSection] = useState<string | null>(null);
+  // Abschnitte im Moment von «Als Vorlage speichern» (null = Dialog zu)
+  const [savingTemplate, setSavingTemplate] = useState<Sections | null>(null);
+  // Abschnittsfolge zuletzt an den Hauptprozess gemeldet: Ändert sie sich,
+  // Vorlagen-Vorschlag neu berechnen lassen
+  const savedSignature = useRef(templateSignature(journal.sections.map((s) => s.heading)));
   // Ausstehende Änderungen, getrennt nach Metadaten und Inhalt
   const pending = useRef<{ meta?: JournalMeta; sections?: Sections }>({});
   const sectionsRef = useRef<Sections>(journal.sections);
@@ -102,8 +121,14 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             id: journal.id,
             sections: todo.sections,
           });
-          if (res.ok) dispatch({ type: 'journalUpserted', journal: res.data });
-          else ok = false;
+          if (res.ok) {
+            dispatch({ type: 'journalUpserted', journal: res.data });
+            const signature = templateSignature(todo.sections.map((section) => section.heading));
+            if (signature !== savedSignature.current) {
+              savedSignature.current = signature;
+              void loadTemplates(dispatch);
+            }
+          } else ok = false;
         }
       } catch {
         ok = false; // z. B. Hauptprozess nicht erreichbar
@@ -156,6 +181,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
 
   function schedule() {
     const now = currentTime();
+    // Erste Änderung an einem neuen Journal: Ab jetzt ist es ein Entwurf
+    if (state.pristineJournalId === journal.id) dispatch({ type: 'journalTouched', journalId: journal.id });
     // Erste ungespeicherte Änderung: ein «Gespeichert» von vorhin trifft nicht
     // mehr zu (ein Fehler bleibt dagegen sichtbar, bis erneut gespeichert ist)
     if (firstPendingAt.current === null && !saving.current && state.saveStatus.kind !== 'error')
@@ -210,8 +237,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     dispatch({ type: 'closeJournalSectionForm' });
   }
 
-  function appendTemplate(template: JournalTemplateId) {
-    const sections = newJournalSections(template).map((section) => ({ ...section, id: crypto.randomUUID() }));
+  function appendTemplate(ref: TemplateRef) {
+    const sections = templateSectionsToAppend(ref, state.templates);
     changeLayout([...sectionsRef.current, ...sections]);
     setAddedSection(sections[0]?.id ?? null);
     dispatch({ type: 'closeJournalSectionForm' });
@@ -257,12 +284,13 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     meta.schoolYearOverride,
   );
   const isCompleted = journal.status === 'completed';
+  const isPristine = state.pristineJournalId === journal.id;
   const editingSection = sectionLayout.find(({ id }) => id === state.journalSectionForm?.sectionId);
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-4 sm:px-6">
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:py-8">
       <article
-        className="rounded-lg border border-border bg-surface px-5 py-5 shadow-sm lg:px-10 lg:py-6"
+        className="document-paper border border-border bg-surface px-5 py-6 sm:px-8 sm:py-8 lg:px-11"
         aria-label="Journal"
       >
         <label htmlFor="journal-title" className="sr-only">
@@ -276,88 +304,113 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           placeholder="Titel des Journals"
           onChange={(e) => change({ ...meta, title: e.target.value })}
           onBlur={() => void flush()}
-          className="w-full border-0 border-b border-transparent bg-transparent pb-1 text-3xl font-semibold placeholder:text-ink-muted focus:border-accent"
+          className="workspace-heading w-full border-0 border-b border-transparent bg-transparent pb-1 text-[clamp(1.75rem,3.2vw,2.4rem)] leading-tight placeholder:text-ink-muted focus:border-accent"
         />
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-            <StatusBadge status={journal.status} />
-            <QvMarkButton journal={journal} />
-            <span>
-              {formatDate(meta.workDate)} · {LEARNING_PLACE_LABELS[meta.learningPlace]}
-              {year ? ` · ${year}. Lehrjahr` : ''}
+        {/* Zeile 1: Stand und Eckdaten. Zeile 2: alle Aktionen in EINER
+            linksbündigen Reihe – bricht sie um, läuft sie einfach weiter
+            (statt zwei Gruppen, die von links und rechts umbrechen). */}
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+          {isPristine ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-accent px-2 py-0.5 text-xs text-accent-strong">
+              <Sparkles aria-hidden="true" size={12} /> Neu
             </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-2">
+          ) : (
+            <StatusBadge status={journal.status} />
+          )}
+          <span>
+            {formatDate(meta.workDate)} · {LEARNING_PLACE_LABELS[meta.learningPlace]}
+            {year ? ` · ${year}. Lehrjahr` : ''}
+          </span>
+          {isPristine && <span>· Wird zum Entwurf, sobald du etwas schreibst.</span>}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+          <button
+            type="button"
+            className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold ${
+              journal.status === 'draft'
+                ? 'border-transparent bg-action text-white hover:bg-action-hover'
+                : 'border-border-strong bg-surface text-ink-muted hover:bg-hover'
+            }`}
+            onClick={async () => {
+              if (await flush())
+                void setJournalStatus(dispatch, journal.id, isCompleted ? 'draft' : 'completed');
+            }}
+          >
+            {isCompleted ? (
+              <>
+                <PencilLine aria-hidden="true" size={17} className="shrink-0" /> Wieder als Entwurf
+              </>
+            ) : (
+              <>
+                <CircleCheck aria-hidden="true" size={17} className="shrink-0" /> Als abgeschlossen markieren
+              </>
+            )}
+          </button>
+          <QvMarkButton journal={journal} />
+          <button
+            type="button"
+            aria-expanded={state.journalDetailsOpen}
+            aria-controls="journal-details"
+            onClick={() => dispatch({ type: 'toggleJournalDetails' })}
+            className="flex min-h-8 items-center gap-1 rounded-md px-2 text-sm font-medium text-accent-strong hover:bg-hover"
+          >
+            Journaldetails{' '}
+            <ChevronDown
+              aria-hidden="true"
+              size={14}
+              className={state.journalDetailsOpen ? 'rotate-180' : ''}
+            />
+          </button>
+          <div
+            role="toolbar"
+            aria-label="Journal-Aktionen"
+            className="flex items-center border-l border-border-subtle pl-1"
+          >
             <button
               type="button"
-              aria-expanded={state.journalDetailsOpen}
-              aria-controls="journal-details"
-              onClick={() => dispatch({ type: 'toggleJournalDetails' })}
-              className="flex min-h-8 items-center gap-1 rounded-md px-2 text-sm font-medium text-accent-strong hover:bg-hover"
+              className={actionButton}
+              aria-label="Als Vorlage speichern"
+              data-command="save-template"
+              title="Als Vorlage speichern"
+              aria-haspopup="dialog"
+              onClick={() => setSavingTemplate(sectionsRef.current)}
             >
-              Journaldetails{' '}
-              <ChevronDown
-                aria-hidden="true"
-                size={14}
-                className={state.journalDetailsOpen ? 'rotate-180' : ''}
-              />
+              <LayoutTemplate aria-hidden="true" size={16} />
             </button>
-            <div
-              role="toolbar"
-              aria-label="Journal-Aktionen"
-              className="flex items-center border-l border-border-subtle pl-1"
+            <button
+              type="button"
+              className={actionButton}
+              aria-label="Duplizieren"
+              title="Duplizieren"
+              onClick={async () => {
+                if (await flush()) void duplicateJournal(dispatch, journal.id);
+              }}
             >
+              <Copy aria-hidden="true" size={16} />
+            </button>
+            {journal.status !== 'archived' && (
               <button
                 type="button"
                 className={actionButton}
-                aria-label={isCompleted ? 'Wieder als Entwurf' : 'Als abgeschlossen markieren'}
-                title={isCompleted ? 'Wieder als Entwurf' : 'Als abgeschlossen markieren'}
+                aria-label="Archivieren"
+                title="Archivieren"
                 onClick={async () => {
-                  if (await flush())
-                    void setJournalStatus(dispatch, journal.id, isCompleted ? 'draft' : 'completed');
+                  if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
                 }}
               >
-                {isCompleted ? (
-                  <PencilLine aria-hidden="true" size={16} />
-                ) : (
-                  <CircleCheck aria-hidden="true" size={16} />
-                )}
+                <Archive aria-hidden="true" size={16} />
               </button>
-              <button
-                type="button"
-                className={actionButton}
-                aria-label="Duplizieren"
-                title="Duplizieren"
-                onClick={async () => {
-                  if (await flush()) void duplicateJournal(dispatch, journal.id);
-                }}
-              >
-                <Copy aria-hidden="true" size={16} />
-              </button>
-              {journal.status !== 'archived' && (
-                <button
-                  type="button"
-                  className={actionButton}
-                  aria-label="Archivieren"
-                  title="Archivieren"
-                  onClick={async () => {
-                    if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
-                  }}
-                >
-                  <Archive aria-hidden="true" size={16} />
-                </button>
-              )}
-              <button
-                type="button"
-                className={actionButton}
-                aria-label="Löschen"
-                title="Löschen"
-                onClick={() => setConfirmDelete(true)}
-              >
-                <Trash2 aria-hidden="true" size={16} />
-              </button>
-            </div>
+            )}
+            <button
+              type="button"
+              className={actionButton}
+              aria-label="Löschen"
+              title="Löschen"
+              onClick={() => setConfirmDelete(true)}
+            >
+              <Trash2 aria-hidden="true" size={16} />
+            </button>
           </div>
         </div>
         <JournalDetails
@@ -367,7 +420,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           onCommit={() => void flush()}
         />
 
-        <div className="mt-3 border-t border-border-subtle">
+        <div className="mt-4 border-t border-border">
           {sectionLayout.map(({ id, heading, doc }, index) => (
             <section
               key={id}
@@ -376,7 +429,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             >
               <div className="mb-1 flex items-center justify-between gap-2">
                 {heading && (
-                  <h2 id={`sec-${id}`} className="text-xl font-semibold text-accent-strong">
+                  <h2 id={`sec-${id}`} className="workspace-heading text-xl text-ink">
                     {heading}
                   </h2>
                 )}
@@ -413,7 +466,30 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           </button>
           <JournalInsertMenu journalId={journal.id} />
         </div>
+        {state.templates.suggestion?.signature ===
+          templateSignature(sectionLayout.map((section) => section.heading)) && (
+          <TemplateSuggestionBar className="mt-5" />
+        )}
       </article>
+      {/* Hinweise unter dem Blatt: nicht Teil des Journals, nicht im Export */}
+      <JournalTerms journalId={journal.id} />
+
+      {savingTemplate && (
+        <TemplateEditorDialog
+          title="Als Vorlage speichern"
+          intro="Speichert den Aufbau dieses Journals als eigene Vorlage."
+          draft={{
+            name:
+              meta.title.trim().slice(0, 60) ||
+              `${templateLabel(journal.template, state.templates)} (eigene)`,
+            description: '',
+            baseTemplate: journal.template,
+            sections: templateSectionsFromJournal(savingTemplate, false),
+          }}
+          contentVariant={templateSectionsFromJournal(savingTemplate, true)}
+          onClose={() => setSavingTemplate(null)}
+        />
+      )}
 
       {state.journalSectionForm && (
         <JournalSectionForm

@@ -42,7 +42,6 @@ export function Backstage({
   variant?: string | null;
 }) {
   const { dispatch } = useApp();
-  const dialogRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLButtonElement>(null);
 
   // Beim Öffnen den Fokus auf den aktiven Menüpunkt setzen
@@ -50,51 +49,31 @@ export function Backstage({
     currentRef.current?.focus();
   }, []);
 
-  // Fokus im Datei-Menü halten (Tab am Ende springt zum Anfang) + Esc schliesst
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
-      return;
-    }
-    if (e.key !== 'Tab') return;
-    // Nur Elemente, die per Tab tatsächlich erreichbar sind (tabIndex >= 0).
-    // Menüpunkte mit tabindex=-1 (Pfeiltasten-Gruppe) zählen nicht mit.
-    const focusables = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>('button, [href], input, [tabindex]') ?? [],
-    ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute('disabled'));
-    if (focusables.length === 0) return;
-    const first = focusables[0]!;
-    const last = focusables[focusables.length - 1]!;
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
     }
   }
 
   return (
     <div
-      ref={dialogRef}
       role="dialog"
-      aria-modal="true"
       aria-label="Datei"
       data-region="backstage"
       className="flex min-h-0 flex-1"
       onKeyDown={onKeyDown}
     >
-      <div className="flex w-56 shrink-0 flex-col bg-action-hover py-2 text-white">
+      <div className="flex w-40 shrink-0 flex-col border-r border-border bg-ribbon p-2.5 sm:w-52">
         <button
           type="button"
           onClick={onClose}
-          className="mx-2 mb-3 flex items-center gap-2 rounded-sm px-3 py-2 text-sm hover:bg-white/15"
+          className="mb-3 flex items-center gap-2 rounded-md px-3 py-2 text-sm text-ink-muted hover:bg-hover"
           title="Zurück (Esc)"
         >
           <ArrowLeft aria-hidden="true" size={18} /> Zurück
         </button>
-        <ul onKeyDown={(e) => handleRovingKeys(e, 'vertical')}>
+        <ul className="space-y-1" onKeyDown={(e) => handleRovingKeys(e, 'vertical')}>
           {PAGES.map((p) => {
             const current = p.id === page;
             const Icon = p.icon;
@@ -107,10 +86,8 @@ export function Backstage({
                   aria-current={current ? 'page' : undefined}
                   tabIndex={current ? 0 : -1}
                   onClick={() => dispatch({ type: 'openBackstage', page: p.id })}
-                  className={`flex w-full items-center gap-3 border-l-[3px] px-4 py-2.5 text-left text-sm ${
-                    current
-                      ? 'border-white bg-white/20 font-semibold'
-                      : 'border-transparent hover:bg-white/10'
+                  className={`flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left text-sm ${
+                    current ? 'border-border bg-selected font-semibold' : 'border-transparent hover:bg-hover'
                   }`}
                 >
                   <Icon aria-hidden="true" size={18} />
@@ -122,7 +99,7 @@ export function Backstage({
         </ul>
       </div>
       <section
-        className="min-w-0 flex-1 overflow-auto bg-surface p-10"
+        className="min-w-0 flex-1 overflow-auto bg-canvas p-6 lg:p-10"
         aria-label={PAGES.find((p) => p.id === page)?.label}
       >
         <BackstageContent page={page} version={version} variant={variant} />

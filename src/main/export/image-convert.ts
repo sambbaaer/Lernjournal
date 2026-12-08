@@ -30,9 +30,46 @@ const PAGE_SCRIPT = `(async () => {
   return btoa(s);
 })()`;
 
-export async function convertWebpToPng(data: Uint8Array): Promise<Uint8Array> {
+// Zeichnung (SVG aus drawing.ts) → PNG in doppelter Auflösung. Das SVG
+// entsteht immer aus geprüften Daten; es enthält weder Skripte noch Verweise.
+const SVG_SCRIPT = `(async () => {
+  const svg = __SVG__;
+  const w = __W__, h = __H__, scale = 2;
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  await img.decode();
+  const canvas = new OffscreenCanvas(w * scale, h * scale);
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, w * scale, h * scale);
+  g.drawImage(img, 0, 0, w * scale, h * scale);
+  const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+  let s = '';
+  for (let i = 0; i < png.length; i += 0x8000) s += String.fromCharCode(...png.subarray(i, i + 0x8000));
+  return btoa(s);
+})()`;
+
+// Platzhalter ersetzen: als Funktion, damit «$&», «$'» usw. im eingesetzten
+// Text (z. B. «Preis 5$'» in einer Zeichnung) nicht als Ersetzungsmuster
+// gelten, und in einem Durchgang, damit eingesetzter Text keine weiteren
+// Platzhalter enthalten kann.
+export function fillScript(template: string, values: Record<string, string>): string {
+  return template.replace(/__([A-Z0-9]+)__/g, (all, name: string) => values[name] ?? all);
+}
+
+export function svgRasterScript(svg: string, width: number, height: number): string {
+  const w = Math.max(1, Math.min(1600, Math.round(width)));
+  const h = Math.max(1, Math.min(1200, Math.round(height)));
+  return fillScript(SVG_SCRIPT, { SVG: JSON.stringify(svg), W: String(w), H: String(h) });
+}
+
+export function rasterizeSvg(svg: string, width: number, height: number): Promise<Uint8Array> {
+  return runInHiddenWindow(svgRasterScript(svg, width, height));
+}
+
+export function convertWebpToPng(data: Uint8Array): Promise<Uint8Array> {
   return runInHiddenWindow(
-    PAGE_SCRIPT.replace('__B64__', JSON.stringify(Buffer.from(data).toString('base64'))),
+    fillScript(PAGE_SCRIPT, { B64: JSON.stringify(Buffer.from(data).toString('base64')) }),
   );
 }
 
@@ -93,12 +130,11 @@ export async function renderAnnotatedImage(
   image: { data: Uint8Array; type: 'png' | 'jpg' },
   svg: string,
 ): Promise<Uint8Array> {
-  const script = ANNOTATE_SCRIPT.replace(
-    '__B64__',
-    JSON.stringify(Buffer.from(image.data).toString('base64')),
-  )
-    .replaceAll('__MIME__', JSON.stringify(image.type === 'jpg' ? 'image/jpeg' : 'image/png'))
-    // Funktion als Ersatz: «$» im Beschriftungstext darf nicht als Ersetzungsmuster wirken
-    .replace('__SVG__', () => JSON.stringify(svg));
+  // fillScript: «$» im Beschriftungstext wirkt nicht als Ersetzungsmuster
+  const script = fillScript(ANNOTATE_SCRIPT, {
+    B64: JSON.stringify(Buffer.from(image.data).toString('base64')),
+    MIME: JSON.stringify(image.type === 'jpg' ? 'image/jpeg' : 'image/png'),
+    SVG: JSON.stringify(svg),
+  });
   return runInHiddenWindow(script);
 }

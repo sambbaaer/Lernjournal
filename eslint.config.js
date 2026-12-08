@@ -5,8 +5,8 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 
 export default tseslint.config(
-  // Nicht prüfen: Build-Ausgaben, Abhängigkeiten, Wegwerf-Spikes
-  { ignores: ['out/**', 'dist/**', 'node_modules/**', 'spikes/**'] },
+  // Nicht prüfen: Build-Ausgaben, Testartefakte, Abhängigkeiten, Wegwerf-Spikes
+  { ignores: ['out/**', 'dist/**', 'test-results/**', 'node_modules/**', 'spikes/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -14,8 +14,8 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    // E2E-Tests laufen in Node, die page.evaluate-Funktionen aber im Fenster
-    files: ['e2e/**'],
+    // E2E-Tests (und Store-Screenshots) laufen in Node, die page.evaluate-Funktionen aber im Fenster
+    files: ['e2e/**', 'scripts/store-screenshots.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

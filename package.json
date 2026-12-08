@@ -1,7 +1,7 @@
 {
   "name": "lernjournal",
   "productName": "Lernjournal",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Offline-Lernjournal für Lernende Medientechnolog*innen EFZ (inoffizielles Hilfsmittel)",
   "author": "Lernjournal",
@@ -26,6 +26,7 @@
     "dist:exe": "npm run build && electron-builder --win portable nsis --x64 --publish never",
     "dist:store": "node scripts/dist-store.mjs",
     "store:identity": "node scripts/store-identity.mjs",
+    "store:screenshots": "npm run build && node scripts/store-screenshots.mjs",
     "dist:dir": "npm run build && electron-builder --dir --publish never",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
     "verify:package": "node scripts/verify-package.mjs",

@@ -6,8 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { launchApp } from './helpers.mjs';
 
-// Version aus package.json (nicht fest im Test, sonst bricht er bei jedem Update)
-const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 
 let app;
 let page;
@@ -23,7 +22,7 @@ after(async () => {
 test('Fenster zeigt Lernjournal und lädt über das eigene Protokoll', async () => {
   assert.match(await page.title(), /– Lernjournal$/);
   assert.match(page.url(), /^app:\/\/lernjournal\//);
-  await page.getByText(`Version ${version}`).waitFor();
+  await page.getByText(`Version ${version}`, { exact: true }).waitFor();
 });
 
 test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
@@ -45,6 +44,7 @@ test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
       'project',
       'profile',
       'media',
+      'template',
       'journal',
       'search',
       'mcp',

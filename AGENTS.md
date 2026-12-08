@@ -19,17 +19,15 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Update 1 nach Store-Veröffentlichung (AJ-24–AJ-33)
-## Status: Completed
+## Current Focus: 0.4.0 (Store-Update 2): Startseite ohne Filterzeile, «Neu»-Journale, Journalkopf, Speichern-Symbol, automatische Fachbegriffe
+## Status: Umgesetzt und getestet; Store-Paket gebaut, Einreichung im Partner Center durch die Projektleitung offen
 ## Last Actions:
-- Paket A: Startseite ohne Doppelungen mit Fortschritt (Semester, QV), Menüband ausserhalb des Editors mit Schnellsuche und Filtern (zentraler Filter), Schnellsuche Strg+K, Störungstabelle.
-- Paket B: Hinweisbox Merke/Achtung/Tipp, Checkliste, Rechenblock (ohne LaTeX), Querverweise «[[…]]» auf Journale, Schlagwörter (`lernjournal://tag/<uuid>`) und Merkstellen.
-- Paket C: Bild-Schnellbeschriftung (nicht destruktiv, SVG für Editor/PDF, im Word zusammengerechnet), Merkstellen statt Wiki-Kopie (Fachbuch-Register A–Z, Sprung zur Stelle).
-- Datenformat v7 (leere Migration als Schutz vor älteren Programmen), ADR 0012, SPEC v1.16, ENTWICKLUNG «Neue Editor-Bausteine».
-- Menüband einzeilig wie im vereinfachten Office-Menüband: Aufklapp-Menü «Bausteine», Beschriftungen von rechts weg, dann «Weitere Befehle» (`RibbonToolbar.tsx`, `ribbon-layout.ts`). CI-Job `store` baut das Store-MSIX als Artefakt `lernjournal-store-msix`.
-- Davor: MCP repariert (fester Schlüssel, Claude-Desktop-Erweiterung `.mcpb`, docs/MCP.md, Nachtrag ADR 0011).
+- AJ-35–AJ-39 (BACKLOG «Update 0.4.0»), SPEC v1.27, ADR 0014 (Fachbegriffe: `src/shared/fachwissen/`, `src/main/fachwissen/`, `src/renderer/src/fachwissen/`, Daten `scripts/fachwissen/*.txt` → `generate.mjs`).
+- Neues Journal: `pristineJournalId` im Zustand, `journal:discardUntouched`, `purgeUntouched()` beim Öffnen/Schliessen; untouched = nie gespeichert, keine Beziehungen.
+- Store-Texte und Screenshots für 0.4.0: `docs/store/`.
 ## Next Steps:
-- Version für das Store-Update erhöhen und Release bauen; Erweiterung und neue Bausteine in Word 365 und Claude Desktop unter Windows prüfen.
-- Manuelle Prüfungen und Pilot gemäss `docs/PILOT.md`; danach AJ-21/22 (Kompetenzkatalog, Abdeckung) inkl. Filter «Kompetenz».
+- 0.4.0 im Partner Center einreichen (Paket, Screenshots, Texte aus `docs/store/`).
+- Sichtprüfung in Word 365, Pilot gemäss `docs/PILOT.md`.
+- AJ-21/22 (Kompetenzkatalog, Abdeckung) – kann auf den Leistungszielen aus ADR 0014 aufbauen.
 ## Active Plans:
-- `docs/SPEC.md`, `docs/BACKLOG.md`, `docs/ABNAHME.md`
+- `docs/SPEC.md` (v1.27), `docs/BACKLOG.md`, `docs/adr/0014-fachbegriffe-automatisch.md`

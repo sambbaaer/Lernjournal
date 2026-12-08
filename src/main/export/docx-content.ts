@@ -55,6 +55,7 @@ import {
 import { annotatedMediaKey } from '@shared/annotation-key';
 import { CALC_LABELS, CALLOUT_LABELS, type CalcRole, type CalloutKind } from '@shared/editor-schema';
 import { journalIdFromHref, tagIdFromHref } from '@shared/links';
+import { drawingKey } from './drawing-export';
 
 // --- Eingaben ---------------------------------------------------------------
 
@@ -395,21 +396,27 @@ function tableBlock(node: TiptapNode, ctx: ContentContext): Table {
 }
 
 function figureBlocks(node: TiptapNode, ctx: ContentContext, scope: Scope): Block[] {
-  const mediaId = String(node.attrs?.['mediaId'] ?? '');
+  const drawing = node.type === 'drawing';
+  const key = drawing ? drawingKey(node.attrs?.['scene']) : String(node.attrs?.['mediaId'] ?? '');
   const caption = cleanText(String(node.attrs?.['caption'] ?? '').trim());
-  const alt = cleanText(String(node.attrs?.['alt'] ?? '').trim());
+  const alt = drawing ? caption : cleanText(String(node.attrs?.['alt'] ?? '').trim());
   // Beschriftetes Bild (AJ-32): der Exportdienst hat Foto + Formen vorab zu
   // einem Bild zusammengerechnet; fehlt es, das Originalfoto verwenden.
-  const annotated = annotatedMediaKey(mediaId, node.attrs?.['annotations']);
-  const image = (annotated && ctx.media(annotated)) || ctx.media(mediaId);
+  const annotated = drawing ? null : annotatedMediaKey(key, node.attrs?.['annotations']);
+  const image = (annotated && ctx.media(annotated)) || ctx.media(key);
   ctx.figureNo++;
   const out: Block[] = [];
   if (!image) {
-    ctx.warnings.add('Ein Bild wurde nicht gefunden und ist im Dokument als «[Bild fehlt]» markiert.');
+    const missing = drawing ? '[Zeichnung fehlt]' : '[Bild fehlt]';
+    ctx.warnings.add(
+      drawing
+        ? 'Eine Zeichnung konnte nicht umgewandelt werden und ist als «[Zeichnung fehlt]» markiert.'
+        : 'Ein Bild wurde nicht gefunden und ist im Dokument als «[Bild fehlt]» markiert.',
+    );
     out.push(
       new Paragraph({
         keepNext: true,
-        children: [new TextRun({ text: '[Bild fehlt]', italics: true, color: '808080' })],
+        children: [new TextRun({ text: missing, italics: true, color: '808080' })],
       }),
     );
   } else {
@@ -606,6 +613,7 @@ function blocks(nodes: TiptapNode[] | undefined, ctx: ContentContext, scope: Sco
         out.push(new Paragraph({}));
         break;
       case 'figure':
+      case 'drawing':
         out.push(...figureBlocks(node, ctx, scope));
         break;
       case 'callout':
@@ -636,6 +644,7 @@ export function hasContent(doc: TiptapNode): boolean {
   const walk = (n: TiptapNode): boolean =>
     (n.type === 'text' && (n.text ?? '').trim().length > 0) ||
     n.type === 'figure' ||
+    n.type === 'drawing' ||
     n.type === 'table' ||
     n.type === 'calculation' ||
     (n.content ?? []).some(walk);

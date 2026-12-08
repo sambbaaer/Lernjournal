@@ -14,6 +14,8 @@ import { SCHEMA_V3 } from './schema-v3';
 import { SCHEMA_V4 } from './schema-v4';
 import { migrateJournalSections } from './schema-v5';
 import { SCHEMA_V6 } from './schema-v6';
+import { migrateOwnTemplates } from './schema-v8';
+import { assertKnownContent } from './content-check';
 import { transaction, type Db } from './connection';
 import { fillSearchIndex } from '../search/search-index';
 
@@ -41,6 +43,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 6, name: 'Journale für das QV vormerken', up: (db) => db.exec(SCHEMA_V6) },
   {
     version: 7,
+    // Ausgeliefert mit Lernjournal 0.2.0 – Nummer und Bedeutung nie ändern.
     // Keine Tabellenänderung: Neue Editor-Bausteine (Hinweisbox, Checkliste,
     // Rechenblock, Merkstelle, Bildbeschriftung, Schlagwort-Querverweis) stehen
     // im Journal-JSON. Die höhere Version schützt Projekte davor, mit einer
@@ -49,6 +52,9 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'Neue Editor-Bausteine (AJ-27 bis AJ-33)',
     up: () => {},
   },
+  // Ergänzt nur Fehlendes: Testversionen von 0.3.0 führten dieselben Tabellen
+  // schon als Version 7 (siehe schema-v8.ts)
+  { version: 8, name: 'Eigene Journalvorlagen', up: migrateOwnTemplates },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
@@ -87,6 +93,9 @@ export async function migrate(db: Db, options: MigrateOptions = {}): Promise<Mig
   const from = getSchemaVersion(db);
   if (from > latest) throw new NewerSchemaError(from, latest);
   if (from === latest) return { from, to: from, backup: null };
+  // Inhalte, die dieses Programm nicht kennt, würden beim Bearbeiten verloren
+  // gehen: dann gar nicht erst umbauen (wirft UnknownContentError)
+  assertKnownContent(db, from);
 
   // Vorhandene Daten vor dem Umbau sichern (neue, leere Datenbanken nicht)
   let backup: string | null = null;

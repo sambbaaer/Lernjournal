@@ -2,6 +2,7 @@
 import { createContext, useContext, useLayoutEffect, useReducer, type ReactNode } from 'react';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
+import { isAccentColor } from './accent-color';
 import { initialState, reducer, ZOOM_STEPS, type Action, type AppState } from './app-state';
 
 type Ctx = { state: AppState; dispatch: (a: Action) => void };
@@ -18,9 +19,11 @@ function withPreferences(state: AppState): AppState {
     const journalReminderEnabled = stored.journalReminderEnabled;
     const journalReminderDays = stored.journalReminderDays;
     const journalReminderSnoozedUntil = stored.journalReminderSnoozedUntil;
+    const autoTerms = stored.autoTerms;
     return {
       ...state,
       appearance: appearance === 'dark' || appearance === 'system' ? appearance : state.appearance,
+      accentColor: isAccentColor(stored.accentColor) ? stored.accentColor : state.accentColor,
       qvMinimum:
         Number.isInteger(qvMinimum) && qvMinimum >= 1 && qvMinimum <= COLLECTION_LIMITS.maxJournals
           ? qvMinimum
@@ -39,6 +42,7 @@ function withPreferences(state: AppState): AppState {
           : state.journalReminderDays,
       journalReminderSnoozedUntil:
         typeof journalReminderSnoozedUntil === 'string' ? journalReminderSnoozedUntil : null,
+      autoTerms: typeof autoTerms === 'boolean' ? autoTerms : state.autoTerms,
     };
   } catch {
     return state;
@@ -49,24 +53,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState, withPreferences);
   const {
     appearance,
+    accentColor,
     qvMinimum,
     zoomPercent,
     journalReminderEnabled,
     journalReminderDays,
     journalReminderSnoozedUntil,
+    autoTerms,
   } = state;
   useLayoutEffect(() => {
     document.documentElement.dataset['theme'] = appearance;
+    document.documentElement.dataset['accent'] = accentColor;
     try {
       localStorage.setItem(
         PREFERENCES_KEY,
         JSON.stringify({
           appearance,
+          accentColor,
           qvMinimum,
           zoomPercent,
           journalReminderEnabled,
           journalReminderDays,
           journalReminderSnoozedUntil,
+          autoTerms,
         }),
       );
     } catch {
@@ -74,11 +83,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [
     appearance,
+    accentColor,
     qvMinimum,
     zoomPercent,
     journalReminderEnabled,
     journalReminderDays,
     journalReminderSnoozedUntil,
+    autoTerms,
   ]);
   return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
 }

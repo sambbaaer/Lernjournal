@@ -6,6 +6,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { EMPTY_LEGACY_SECTIONS, newJournalSections } from '@shared/journal-templates';
 import { checkIntegrity, openDatabase, transaction, type Db } from './connection';
+import { validateSections } from '@shared/editor-schema';
+import { UnknownContentError, unknownContent } from './content-check';
+import { migrateOwnTemplates } from './schema-v8';
 import {
   getSchemaVersion,
   LATEST_VERSION,
@@ -245,6 +248,163 @@ describe('Migrationen', () => {
     const cols = (db.prepare('PRAGMA table_info(journal)').all() as { name: string }[]).map((c) => c.name);
     expect(cols).not.toContain('halb');
     expect(db.prepare('SELECT count(*) n FROM journal').get()).toEqual({ n: 1 });
+  });
+
+  // Alte Projekte müssen sich immer öffnen lassen – egal mit welcher
+  // veröffentlichten Version oder Testversion sie zuletzt gespeichert wurden.
+  describe('Projekte aus früheren Versionen', () => {
+    let legacy: Db;
+    const legacyAt = async (version: number) => {
+      legacy = openDatabase(path.join(dir, `alt-${version}.sqlite`));
+      await migrate(legacy, { migrations: MIGRATIONS.filter((m) => m.version <= version) });
+    };
+    afterEach(() => legacy?.close());
+    const columns = (d: Db, table: string) =>
+      (d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    const tables = (d: Db) =>
+      (d.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]).map(
+        (t) => t.name,
+      );
+    const journalRow = (sections: unknown) =>
+      legacy
+        .prepare(
+          `INSERT INTO journal (id, title, work_date, sections_json, created_at, updated_at)
+           VALUES ('j1', 'Farbwerk', '2026-03-14', ?, ?, ?)`,
+        )
+        .run(JSON.stringify(sections), now, now);
+    const paragraph = (text: string) => ({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+    });
+    const section = (doc: unknown) => [{ id: 'auftrag', heading: 'Auftrag', doc }];
+
+    it('0.1.x (Datenformat 1): Journal bleibt erhalten, Datei erreicht den neuesten Stand', async () => {
+      await legacyAt(1);
+      journalRow({ ...EMPTY_LEGACY_SECTIONS, auftrag: paragraph('Platte belichten') });
+      expect(await migrate(legacy)).toMatchObject({ from: 1, to: LATEST_VERSION });
+      const row = legacy.prepare('SELECT title, sections_json FROM journal').get() as {
+        title: string;
+        sections_json: string;
+      };
+      expect(row.title).toBe('Farbwerk');
+      expect(row.sections_json).toContain('Platte belichten');
+      expect(tables(legacy)).toContain('journal_template');
+      expect(checkIntegrity(legacy)).toEqual([]);
+    });
+
+    it('0.2.0 (Datenformat 7 ohne Vorlagen-Tabellen): Vorlagen-Tabellen werden ergänzt', async () => {
+      // Fehler: 0.3.0-Testversionen hielten «7» für ihre eigene Version 7 und
+      // liessen die Tabellen weg → «Neues Journal» scheiterte immer
+      await legacyAt(7);
+      journalRow(section(paragraph('Rakel prüfen')));
+      expect(tables(legacy)).not.toContain('journal_template');
+      expect(await migrate(legacy)).toMatchObject({ from: 7, to: LATEST_VERSION });
+      expect(tables(legacy)).toContain('journal_template');
+      expect(columns(legacy, 'project')).toEqual(
+        expect.arrayContaining(['default_template', 'dismissed_template_suggestions']),
+      );
+      expect(legacy.prepare('SELECT count(*) n FROM journal').get()).toEqual({ n: 1 });
+    });
+
+    it('0.3.0-Testversion (Datenformat 7 mit Vorlagen-Tabellen): eigene Vorlagen bleiben erhalten', async () => {
+      await legacyAt(7);
+      migrateOwnTemplates(legacy); // so sah «7» in den Testversionen aus
+      legacy
+        .prepare(
+          `INSERT INTO journal_template (id, name, base_template, sections_json, created_at, updated_at)
+           VALUES ('t1', 'Maschinenpflege', 'machine', '[]', ?, ?)`,
+        )
+        .run(now, now);
+      legacy.exec("UPDATE project SET default_template = 't1'");
+      expect(await migrate(legacy)).toMatchObject({ from: 7, to: LATEST_VERSION });
+      expect(legacy.prepare('SELECT name FROM journal_template').all()).toEqual([
+        { name: 'Maschinenpflege' },
+      ]);
+    });
+
+    it('0.2.0 mit neuen Bausteinen (Hinweisbox, Checkliste, Rechenblock, Merkstelle, Querverweis): öffnet und bleibt gültig', async () => {
+      await legacyAt(7);
+      const tag = 'lernjournal://tag/11111111-2222-4333-8444-555555555555';
+      const doc = {
+        type: 'doc',
+        content: [
+          { type: 'callout', attrs: { kind: 'achtung' }, content: [paragraph('Schutzbrille').content[0]] },
+          {
+            type: 'taskList',
+            content: [
+              { type: 'taskItem', attrs: { checked: true }, content: [paragraph('Rakel').content[0]] },
+            ],
+          },
+          {
+            type: 'calculation',
+            content: ['given', 'formula', 'steps', 'result'].map((role) => ({
+              type: 'calcLine',
+              attrs: { role },
+              content: [{ type: 'text', text: role }],
+            })),
+          },
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'text',
+                text: 'Densitometrie',
+                marks: [
+                  {
+                    type: 'merkstelle',
+                    attrs: { id: '11111111-2222-4333-8444-666666666666', term: 'Dichte' },
+                  },
+                  { type: 'link', attrs: { href: tag } },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      journalRow(section(doc));
+      expect(await migrate(legacy)).toMatchObject({ from: 7, to: LATEST_VERSION });
+      const row = legacy.prepare('SELECT sections_json FROM journal').get() as { sections_json: string };
+      expect(() => validateSections(JSON.parse(row.sections_json))).not.toThrow();
+      expect(JSON.parse(row.sections_json)[0].doc).toEqual(doc);
+    });
+
+    it('unbekannte Bausteine (aus einer künftigen Version): Projekt wird abgewiesen und nicht verändert', async () => {
+      await legacyAt(7);
+      journalRow(
+        section({
+          type: 'doc',
+          content: [{ type: 'zeitstrahl', content: [paragraph('x').content[0]] }],
+        }),
+      );
+      const err = await migrate(legacy).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(UnknownContentError);
+      expect((err as UnknownContentError).unknown).toEqual(['Baustein «zeitstrahl»']);
+      expect(getSchemaVersion(legacy)).toBe(7);
+      expect(tables(legacy)).not.toContain('journal_template');
+    });
+  });
+
+  it('unknownContent erkennt fremde Knoten, Auszeichnungen und Verweisziele', () => {
+    const doc = {
+      type: 'doc',
+      content: [
+        { type: 'zeitstrahl', content: [] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'a', marks: [{ type: 'farbverlauf' }] },
+            { type: 'text', text: 'b', marks: [{ type: 'link', attrs: { href: 'file:///C:/geheim.txt' } }] },
+            { type: 'text', text: 'c', marks: [{ type: 'bold' }] },
+          ],
+        },
+      ],
+    };
+    expect(unknownContent(JSON.stringify([{ id: 'a', heading: 'A', doc }])).sort()).toEqual([
+      'Auszeichnung «farbverlauf»',
+      'Baustein «zeitstrahl»',
+      'Verweisziel',
+    ]);
+    expect(unknownContent('kein json')).toEqual([]);
   });
 
   it('Versionsnummern sind lückenlos aufsteigend', () => {

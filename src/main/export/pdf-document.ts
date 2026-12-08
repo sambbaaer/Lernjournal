@@ -1,5 +1,6 @@
 // Gemeinsame aufbereitete Journaldaten, eigenes Drucklayout für PDF (AJ-18).
 import { annotationSvg, describeAnnotations, parseAnnotations } from '@shared/annotations';
+import { DrawingSceneSchema, drawingToSvg } from '@shared/drawing';
 import { CALC_LABELS, CALLOUT_LABELS, type CalcRole, type CalloutKind } from '@shared/editor-schema';
 import { journalIdFromHref } from '@shared/links';
 import {
@@ -65,6 +66,7 @@ th { background: #eeedf4; }
 th > :last-child, td > :last-child { margin-bottom: 0; }
 figure { break-inside: avoid; text-align: center; margin: 4mm 0; }
 img { display: block; margin: 0 auto; max-width: 100%; max-height: 120mm; object-fit: contain; }
+figure svg { display: block; margin: 0 auto; width: 100%; max-width: 100%; height: auto; max-height: 120mm; }
 figcaption { margin-top: 1.6mm; color: #4e4d60; font-size: 9pt; }
 .annotated { position: relative; display: inline-block; max-width: 100%; }
 .annotated img { max-height: 120mm; }
@@ -178,6 +180,14 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
             ? `<span class="annotated">${img}${annotationSvg(notes, image.widthPx, image.heightPx).replace('<svg ', '<svg aria-hidden="true" ')}</span>`
             : img
           : '<p>[Bild fehlt]</p>';
+        return `<figure>${picture}<figcaption>Abbildung ${++figureNumber}${caption ? `: ${html(caption)}` : ''}</figcaption></figure>`;
+      }
+      case 'drawing': {
+        const parsed = DrawingSceneSchema.safeParse(node.attrs?.['scene']);
+        const caption = String(node.attrs?.['caption'] ?? '').trim();
+        const picture = parsed.success
+          ? drawingToSvg(parsed.data, { title: caption || 'Zeichnung' })
+          : '<p>[Zeichnung fehlt]</p>';
         return `<figure>${picture}<figcaption>Abbildung ${++figureNumber}${caption ? `: ${html(caption)}` : ''}</figcaption></figure>`;
       }
       case 'callout': {

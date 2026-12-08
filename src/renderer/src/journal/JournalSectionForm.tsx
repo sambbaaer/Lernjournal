@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { SECTION_HEADING_MAX, type JournalTemplateId } from '@shared/journal';
+import type { TemplateRef } from '@shared/custom-templates';
+import { SECTION_HEADING_MAX } from '@shared/journal';
 import { JournalTemplateChoices } from './JournalTemplateDialog';
 
 export function JournalSectionForm({
@@ -10,7 +11,7 @@ export function JournalSectionForm({
 }: {
   current?: string | null;
   onSubmit: (heading: string | null) => void;
-  onChooseTemplate?: (id: JournalTemplateId) => void;
+  onChooseTemplate?: (ref: TemplateRef) => void;
   onCancel: () => void;
 }) {
   const [heading, setHeading] = useState(current ?? '');

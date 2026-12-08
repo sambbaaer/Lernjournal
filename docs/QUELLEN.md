@@ -21,8 +21,11 @@ Stand: 2026-11-23. Dieses Dokument trennt strikt zwischen **offiziellen Vorgaben
 | Q7 | Lerndokumentationen – Überblick | EHB | – | [edudoc.ch – EHB Lerndokumentationen](https://edudoc.ch/record/99550/files/EHB_Lerndokumentationen_Ueberblick.pdf) | ? (nicht benötigt) |
 | Q8 | Bundesgesetz über den Datenschutz (DSG), SR 235.1 | Bund | in Kraft 1.9.2023 | fedlex.admin.ch | ✔ |
 | Q9 | Web Content Accessibility Guidelines (WCAG) 2.2 | W3C | 2023 | w3.org | ✔ |
+| Q10 | Fachbegriffe Print (Glossar «Ben-Wiki» der BiPla-Datenbank, Dossierbegriffe des Lexikons von Lern mit Ben) | Lern mit Ben | Abruf 08.12.2026 | BiPla-/Lexikon-Zugang (MCP), Auszug in `scripts/fachwissen/*.txt` | ◐ Hilfsmittel, kein amtliches Dokument |
 
 Q1, Q3 und Q3a wurden am 2026-11-23 im Original gelesen (Ticket AJ-00c). Zitate unten sind wörtlich.
+
+Q10 liefert nur die Daten für die automatische Fachbegriff-Erkennung (ADR 0014). Kurzerklärungen und die Zuordnung Begriff → Leistungsziel sind **eigene Produktentscheide** und Hinweise, keine Vorgaben; Leistungsziele selbst sind wörtlich aus Q2 (BiPla) übernommen.
 
 ## 2. Was die Vorgaben sagen
 

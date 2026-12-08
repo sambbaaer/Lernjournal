@@ -2,6 +2,7 @@
 // Bewusst fachlich benannt (project.open), nicht technisch (invoke(channel)):
 // Die Oberfläche kann keine beliebigen Kanäle ansprechen.
 import type { ArchiveProgress } from './archive';
+import type { ContextMenuInfo } from './context-menu';
 import type { IpcChannel, IpcRequest, IpcResponse, IpcResult } from './ipc';
 
 type Call<C extends IpcChannel> =
@@ -15,6 +16,11 @@ export interface LernjournalApi {
     closeReady: Call<'app:closeReady'>;
     pasteInEditor: Call<'app:pasteInEditor'>;
     notifyJournalReminder: Call<'app:notifyJournalReminder'>;
+    editCommand: Call<'app:editCommand'>;
+    spelling: Call<'app:spelling'>;
+    setTitleBarColor: Call<'app:setTitleBarColor'>;
+    // Rechtsklick in der Oberfläche: Angaben von Chromium (Rechtschreibung, Bearbeiten)
+    onContextMenu(listener: (info: ContextMenuInfo) => void): () => void;
     // Der Hauptprozess meldet «Fenster wird geschlossen – bitte speichern».
     // Gibt eine Funktion zum Abmelden zurück.
     onBeforeClose(listener: () => void): () => void;
@@ -38,6 +44,13 @@ export interface LernjournalApi {
   media: {
     add: Call<'media:add'>;
   };
+  template: {
+    overview: Call<'template:overview'>;
+    save: Call<'template:save'>;
+    delete: Call<'template:delete'>;
+    setDefault: Call<'template:setDefault'>;
+    dismissSuggestion: Call<'template:dismissSuggestion'>;
+  };
   journal: {
     list: Call<'journal:list'>;
     get: Call<'journal:get'>;
@@ -48,6 +61,7 @@ export interface LernjournalApi {
     setQvSelected: Call<'journal:setQvSelected'>;
     duplicate: Call<'journal:duplicate'>;
     delete: Call<'journal:delete'>;
+    discardUntouched: Call<'journal:discardUntouched'>;
     setCategories: Call<'journal:setCategories'>;
     setTags: Call<'journal:setTags'>;
     // Verknüpfungen (AJ-10)
@@ -60,6 +74,7 @@ export interface LernjournalApi {
     query: Call<'search:query'>;
     rebuild: Call<'search:rebuild'>;
     merkstellen: Call<'merkstellen:list'>;
+    fachbegriffe: Call<'fachwissen:scan'>;
   };
   mcp: {
     status: Call<'mcp:status'>;

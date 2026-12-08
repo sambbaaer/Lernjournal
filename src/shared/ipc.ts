@@ -14,10 +14,15 @@ import {
   JournalId,
   JournalMetaSchema,
   JournalSummarySchema,
-  JournalTemplateIdSchema,
   SectionsSchema,
 } from './journal';
 import { ArchiveExportResultSchema, ArchivePreviewSchema } from './archive';
+import {
+  CustomTemplateInputSchema,
+  CustomTemplateSchema,
+  TemplateOverviewSchema,
+  TemplateRefSchema,
+} from './custom-templates';
 import {
   BackupCreateResultSchema,
   BackupEntrySchema,
@@ -26,9 +31,11 @@ import {
   BackupPreviewSchema,
   RESTORE_MODES,
 } from './backup';
+import { EDIT_COMMANDS, SPELLING_WORD_MAX } from './context-menu';
 import { COLLECTION_LIMITS, ExportResultSchema } from './export';
 import { JournalLinksSchema } from './links';
 import { MerkstellenSchema } from './merkstellen';
+import { FachwissenScanSchema } from './fachwissen/ipc';
 import { McpCopyFieldSchema, McpDecisionResultSchema, McpDecisionSchema, McpStatusSchema } from './mcp';
 import { SearchRequestSchema, SearchResultSchema } from './search';
 import { CategoryName, TAXONOMY_KINDS, TagName, TaxonomySchema } from './taxonomy';
@@ -136,6 +143,12 @@ const CollectionExportRequest = z.object({
   noticeAccepted: z.literal(true),
 });
 
+// Farbe der Titelleiste für die nativen Fensterknöpfe (aus der Akzentfarbe).
+// Nur «#rrggbb» – keine CSS-Ausdrücke, Namen oder Transparenz.
+export const HexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Farbe im Format #rrggbb erwartet');
+export const TitleBarColorSchema = z.strictObject({ color: HexColor, symbolColor: HexColor });
+export type TitleBarColor = z.infer<typeof TitleBarColorSchema>;
+
 export const ipcContract = {
   // Liefert App-Version und Laufzeit – erster, harmloser Befehl, an dem
   // das ganze Sicherheitsmuster getestet wird.
@@ -146,6 +159,26 @@ export const ipcContract = {
   'app:pasteInEditor': {
     request: z.strictObject({ plainText: z.boolean().optional() }).optional(),
     response: z.boolean(),
+  },
+  // Rechtsklick-Menü: Bearbeiten-Befehl im fokussierten Feld (Ausschneiden, Einfügen …)
+  'app:editCommand': {
+    request: z.strictObject({ command: z.enum(EDIT_COMMANDS) }),
+    response: z.boolean(),
+  },
+  // Rechtsklick-Menü: Vorschlag der Rechtschreibprüfung übernehmen oder Wort
+  // ins Wörterbuch aufnehmen (nur das zuletzt gemeldete Wort, siehe main/context-menu.ts)
+  'app:spelling': {
+    request: z.union([
+      z.strictObject({ replace: z.string().min(1).max(SPELLING_WORD_MAX) }),
+      z.strictObject({ learn: z.literal(true) }),
+    ]),
+    response: z.boolean(),
+  },
+  // Titelleiste: Farbe der nativen Fensterknöpfe an die Akzentfarbe angleichen.
+  // Im Windows-Kontrastdesign bleiben die Systemfarben (applied: false).
+  'app:setTitleBarColor': {
+    request: TitleBarColorSchema,
+    response: z.object({ applied: z.boolean() }),
   },
   // Nativer Windows-11-Toast für die monatliche Journal-Erinnerung (Opt-in)
   'app:notifyJournalReminder': {
@@ -201,9 +234,16 @@ export const ipcContract = {
     response: z.array(JournalSummarySchema),
   },
   'journal:get': { request: z.object({ id: JournalId }), response: JournalDetailSchema },
+  // Ohne Vorlage: Standardvorlage des Projekts (mitgeliefert oder eigene)
   'journal:create': {
-    request: z.strictObject({ template: JournalTemplateIdSchema }).optional(),
+    request: z.strictObject({ template: TemplateRefSchema.optional() }).optional(),
     response: JournalDetailSchema,
+  },
+  // Neues, noch unberührtes Journal beim Verlassen verwerfen (wird erst durch
+  // eine Änderung zum Entwurf). Bearbeitete Journale bleiben immer bestehen.
+  'journal:discardUntouched': {
+    request: z.object({ id: JournalId }),
+    response: z.object({ discarded: z.boolean() }),
   },
   'journal:updateMeta': {
     request: z.object({ id: JournalId, meta: JournalMetaSchema }),
@@ -236,6 +276,22 @@ export const ipcContract = {
   },
   'journal:duplicate': { request: z.object({ id: JournalId }), response: JournalDetailSchema },
   'journal:delete': { request: z.object({ id: JournalId }), response: z.object({ deleted: z.boolean() }) },
+
+  // --- Eigene Journalvorlagen ---
+  'template:overview': { request: z.undefined(), response: TemplateOverviewSchema },
+  'template:save': {
+    request: CustomTemplateInputSchema.extend({ id: z.uuid().optional() }),
+    response: CustomTemplateSchema,
+  },
+  'template:delete': { request: z.object({ id: z.uuid() }), response: z.object({ deleted: z.boolean() }) },
+  'template:setDefault': {
+    request: z.object({ ref: TemplateRefSchema }),
+    response: z.object({ defaultTemplate: TemplateRefSchema }),
+  },
+  'template:dismissSuggestion': {
+    request: z.object({ signature: z.string().min(1).max(20_000) }),
+    response: TemplateOverviewSchema,
+  },
 
   // --- Kategorien und Schlagwörter (AJ-09) ---
   // Jede Änderung liefert die vollständige, aktuelle Liste zurück (klein, und
@@ -293,6 +349,8 @@ export const ipcContract = {
   'search:rebuild': { request: z.undefined(), response: z.object({ journals: z.number().int() }) },
   // Merkstellen aller Journale (AJ-33) für Fachbuch und Querverweise
   'merkstellen:list': { request: z.undefined(), response: MerkstellenSchema },
+  // Automatisch erkannte Fachbegriffe je Journal (ADR 0014), nur Lesen
+  'fachwissen:scan': { request: z.undefined(), response: FachwissenScanSchema },
 
   // Lokale MCP-Freigabe und Prüfung. Der MCP-Client hat keinen IPC-Zugriff.
   'mcp:status': { request: z.undefined(), response: McpStatusSchema },

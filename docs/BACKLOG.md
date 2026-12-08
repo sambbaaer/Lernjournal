@@ -62,10 +62,15 @@ Grösse: S ≈ 1 Tag, M ≈ 2–4 Tage, L ≈ 1–2 Wochen (grobe Schätzung fü
 | AJ-18 ✔ | PDF-Export | Einzel- und Sammel-PDF offline via `printToPDF` mit eingebetteten Schriften, durchsuchbarem Text, Druckbildern und Dateigrösse. Sammlung mit Titelseite, verlinktem Inhaltsverzeichnis und Lesezeichen. | R-08 |
 | AJ-20 (Vormerkung und Export umgesetzt) | QV-Mappe | Dauerhafte Vormerkung je Journal (Schema v6), Vorauswahl im Sammelexport übernehmen, filtern und sortieren, konfigurierbare Mindestanzahl, Abgabehinweis und PDF. Kompetenzfilter gemäss R-15 bleibt beim späteren Kompetenzkatalog. | R-08, R-15 |
 | ✔ | Dunkelmodus | Hell, Dunkel und Systemeinstellung als lokale App-Einstellung. | Produktentscheid |
+| ✔ | Arbeitsoberfläche und globale Suche (0.1.1) | Papierfarben und Graphittöne durchgängig, konsistente Titelleiste, kompakte Navigation und überarbeitete Dokumentansicht. Projektsuche über Titelleiste mit Direkttreffern, Tastaturbedienung und vollständiger Trefferliste im Fachbuch. | Produktentscheid |
+| ✔ | Startansicht und Synchronisationshinweis (0.1.2) | Schreibimpuls, Wochenüberblick, letzter Entwurf und direkter Einstieg zur freiwilligen Erinnerung. Erkannte synchronisierte Ordner werden neutral am Speicherort erklärt. | Produktentscheid |
+| ✔ | Persönlicher Start und Akzentfarbe (0.1.3) | Kompakter Schreibimpuls mit Vornamen, Monatsüberblick und optionale Lieblingsfarbe aus vier zentralen Paletten im Setup und in den Einstellungen. | Produktentscheid |
 | ✔ | Lokaler MCP-Zugang | Pro geöffnetem Projekt freischaltbar (optional automatisch), fester Zugangsschlüssel, Claude-Desktop-Erweiterung `.mcpb`. Suche, Lesen, Vorschläge zur Überarbeitung und Verknüpfung, optional neue Entwürfe mit separater Freigabe. Änderungsprüfung in der App. | Produktentscheid, R-11 |
 | AJ-21 | Kompetenzkatalog | versionierter Katalog 34200 offline inkl. Wortlaut, freiwillige Zuordnung Journal ↔ Handlungskompetenz/Leistungsziel, Standardfilter Print + Betrieb | R-09 |
+| AJ-34 ✔ | Zeichnungen und Druck-Schemas | Editor-Knoten «drawing» mit geprüfter Vektorbeschreibung, Zeichen-Editor mit Druck-Bausteinen, Legende als Abbildung, PDF als Vektor, Word als PNG (ADR 0013) | Produktentscheid |
+| ✔ | Kontextmenü mit Lernjournal-Funktionen | Rechtsklick im Editor, in Listen und Feldern zeigt kontextabhängig Rechtschreibung, Zwischenablage, Link-, Tabellen- und Zeichnungsbefehle sowie hervorgehobene Lernjournal-Funktionen (Fachbuch-Suche, Schlagwort aus Markierung, Journal-Link, Druck-Schema, Fachsymbole, QV, Sammlung, Export). Tastaturbedienbar, axe-geprüft (e2e/contextmenu.test.mjs). | Produktentscheid |
 | AJ-22 | Abdeckungsübersicht | Matrix Bereiche a–g × Lehrjahr, Hinweis «Orientierung, keine amtliche Zuordnung» | R-09 |
-| AJ-23 (Vorlagen umgesetzt) | Qualitätshinweise und Vorlagen | Lernbericht, freier Eintrag, Maschinenwerte und Arbeitsablauf verfügbar. Offen sind nicht blockierende Hinweise, z. B. leere Reflexion oder Bild ohne Legende. | Bildungsplan und Produktentscheid |
+| AJ-23 (Vorlagen umgesetzt) | Qualitätshinweise und Vorlagen | Lernbericht, freier Eintrag, Maschinenwerte und Arbeitsablauf verfügbar; eigene Vorlagen, Standardvorlage und Vorschlag bei wiederkehrender Anpassung (Schema v8, ADR 0013). Offen sind nicht blockierende Hinweise, z. B. leere Reflexion oder Bild ohne Legende. | Bildungsplan und Produktentscheid |
 
 ## Update 1 nach Store-Veröffentlichung (AJ-24–AJ-33) ✔ umgesetzt 2026-11-25
 
@@ -75,7 +80,7 @@ Vorschläge des Besitzers nach der Store-Veröffentlichung, geprüft gegen SPEC 
 |---|---|---|---|
 | AJ-24 ✔ | Startseite ohne Doppelungen, Fortschritt rechts | Gut machbar, alle Daten vorhanden: «Zuletzt bearbeitet» ohne Wiederholung in «Entwürfe/Abgeschlossen» (z. B. nur «Weiter schreiben» + kompakte Liste), Fortschrittsbereich mit Journalen pro Semester (Lehrjahr/Semester liegen vor), QV-Vormerkungen x von `qvMinimum` (konfigurierbar, nie hart codiert), offene Entwürfe. «Abgedeckte Kompetenzen» erst nach AJ-21/22. | S–M |
 | AJ-25 ✔ | Kontextabhängiges Menüband | Machbar: Formatgruppe nur bei aktivem Editor (wie Office-Kontextregister), sonst Suchfeld und Filter Lernort/Zeitraum/Status. Filter «Kompetenz» erst nach AJ-21. Tastatur (F6, Pfeiltasten, Tastentipps) und axe-Prüfung bleiben Pflicht. | S–M |
-| AJ-26 ✔ | Schnellsuche Strg+K | Machbar ohne neuen Index: Befehlspalette über Titel, Schlagwörter, Kategorien und den bestehenden FTS5-Index (AJ-11), dazu Befehle («Neues Journal», «Exportieren …»). Strg+Umschalt+F bleibt. | M |
+| AJ-26 ✔ | Schnellsuche (heute Strg+Umschalt+K) | Machbar ohne neuen Index: Befehlspalette über Titel, Schlagwörter, Kategorien und den bestehenden FTS5-Index (AJ-11), dazu Befehle («Neues Journal», «Exportieren …»). Strg+Umschalt+F bleibt. | M |
 | AJ-27 ✔ | Querverweise mit `[[` | Machbar: `[[` öffnet die bestehende Journal-Link-Auswahl (AJ-10, inkl. «Erwähnt in»). Erweiterung: `[[Schlagwort]]` springt in die Fachbuch-Themenansicht; braucht eine Link-Variante im Schema, im Export als Text. Eigene «Fachbegriff-Seiten» gibt es nicht (siehe AJ-33). | S–M |
 | AJ-28 ✔ | Hinweisboxen «Merke», «Achtung», «Tipp» | Machbar als neuer Blockknoten mit Typ; DOCX als umrandeter Absatz mit Formatvorlage, PDF per CSS. | S–M |
 | AJ-29 ✔ | Abhakbare Checklisten | Machbar mit Tiptap TaskList; DOCX/PDF mit ☐/☑. | S |
@@ -87,3 +92,13 @@ Vorschläge des Besitzers nach der Store-Veröffentlichung, geprüft gegen SPEC 
 Umgesetzt in drei Paketen: A (AJ-24, AJ-25, AJ-26, AJ-30) ohne Datenformat-Änderung, B (AJ-27–AJ-29, AJ-31) und C (AJ-32, AJ-33) gemeinsam mit Datenformat v7. Abweichungen von der Bewertung: In der Ansicht «Journale» zeigt das Menüband nur die Suche (Filter stehen über der Liste); die Journalliste hat für die Aktionen eine eigene Zeile, damit sie bei Auswahlwechsel nicht umbricht. Offen nach Pilot: Filter «Kompetenz» und «abgedeckte Kompetenzen» mit AJ-21/22.
 
 **Definition of Done:** besteht das Leitprinzip «Einfachheit vor Vollständigkeit» (SPEC); offline ohne Anmeldung; sichere IPC; persistente Daten; Tests für Fehler und Normalfall; UI Schweizer Hochdeutsch, Office-vertraut, zugänglich (WCAG 2.2 AA sinngemäss); Dokumentation (SPEC/README/ADR) nachgeführt; keine vorgezogenen Funktionen aus späteren Prioritäten.
+
+## Update 0.4.0 (AJ-35–AJ-39) ✔ umgesetzt 2026-12-08
+
+| Ticket | Titel | Umsetzung | Quelle |
+|---|---|---|---|
+| AJ-35 ✔ | Startseite ohne Such-/Filterzeile | Das Menüband zeigt auf Start ohne offenes Journal nur die Registerreihe; Suche in der Titelleiste, Filter über der Journalliste (SPEC v1.27) | Rückmeldung |
+| AJ-36 ✔ | Neues Journal erst nach Änderung als Entwurf | Kennzeichen «Neu», unverändert verlassen → verworfen (`journal:discardUntouched`), Aufräumen beim Öffnen/Schliessen (`purgeUntouched`) | Rückmeldung |
+| AJ-37 ✔ | Journalkopf linksbündig | Angaben in Zeile 1, alle Aktionen in einer linksbündigen Zeile darunter | Rückmeldung |
+| AJ-38 ✔ | Speichern-Symbol oben links | Knopf in der Titelleiste (Strg+S), Statusleiste «Gespeichert» bzw. Hinweis «Keine offenen Änderungen» | Rückmeldung |
+| AJ-39 ✔ | Fachbegriffe automatisch erkennen | Mitgeliefertes Verzeichnis (BiPla-Glossar, Lexikon), Erkennung im Hauptprozess, Fachbuch-Bereich «Fachbegriffe», «Passt dazu» im Journal, abschaltbar (ADR 0014) | Rückmeldung |

@@ -73,12 +73,12 @@ test('Pfeiltasten wandern in der Navigation', async () => {
   await page.getByRole('heading', { level: 1, name: 'Fachbuch' }).waitFor();
 });
 
-test('Strg+Umschalt+F öffnet das Fachbuch mit Fokus im Suchfeld', async () => {
+test('Strg+Umschalt+F fokussiert die globale Suche in der Titelleiste', async () => {
   await reset();
   await page.keyboard.press('Control+Shift+F');
-  await page.getByRole('heading', { level: 1, name: 'Fachbuch' }).waitFor();
-  const focusedId = await page.evaluate(() => document.activeElement?.id);
-  assert.equal(focusedId, 'fachbuch-search');
+  await page.waitForFunction(() => document.activeElement?.id === 'global-search');
+  assert.equal(await page.title(), 'Start – Lernjournal');
+  await page.keyboard.press('Escape');
 });
 
 test('F6 springt zwischen Menüband, Navigation, Dokument und Statusleiste', async () => {
@@ -125,8 +125,9 @@ test('Datei-Menü: Alt+D öffnet, Esc schliesst, Fokus zurück auf «Datei»', a
   const dialog = page.getByRole('dialog', { name: 'Datei' });
   await dialog.waitFor();
   assert.equal(await page.title(), 'Datei – Lernjournal');
-  // Fokus liegt im Menü, Tab bleibt im Menü gefangen
-  for (let i = 0; i < 10; i++) await page.keyboard.press('Tab');
+  await page.keyboard.press('Control+k');
+  await page.waitForFunction(() => document.activeElement?.id === 'global-search');
+  await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), true);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
@@ -145,7 +146,10 @@ test('Barrierefreiheit (axe, WCAG 2.2 AA): Start, Fachbuch, Datei-Menü ohne Ver
   await reset();
   const results = {};
   results.start = await runAxe(page);
-  await page.keyboard.press('Control+Shift+F');
+  await page
+    .getByRole('navigation', { name: 'Hauptnavigation' })
+    .getByRole('button', { name: 'Fachbuch' })
+    .click();
   results.fachbuch = await runAxe(page);
   await page.keyboard.press('Alt+D');
   await page.getByRole('button', { name: 'Info' }).click();
@@ -153,6 +157,25 @@ test('Barrierefreiheit (axe, WCAG 2.2 AA): Start, Fachbuch, Datei-Menü ohne Ver
   await page.keyboard.press('Escape');
   for (const [view, violations] of Object.entries(results)) {
     assert.deepEqual(violations, [], `${view}: ${JSON.stringify(violations, null, 2)}`);
+  }
+});
+
+test('Dunkelmodus: Oberfläche und geöffnete globale Suche bestehen die axe-Prüfung', async () => {
+  await reset();
+  await page
+    .getByRole('navigation', { name: 'Hauptnavigation' })
+    .getByRole('button', { name: 'Einstellungen' })
+    .click();
+  const scheme = page.getByLabel('Farbschema');
+  await scheme.selectOption('dark');
+  await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  try {
+    await page.keyboard.press('Control+k');
+    await page.waitForFunction(() => document.activeElement?.id === 'global-search');
+    assert.deepEqual(await runAxe(page), []);
+  } finally {
+    await page.keyboard.press('Escape');
+    await scheme.selectOption('light');
   }
 });
 

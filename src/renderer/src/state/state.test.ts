@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ProjectInfo } from '@shared/ipc';
 import type { JournalDetail, JournalSummary } from '@shared/journal';
 import { initialState, journalCounts, reducer } from './app-state';
@@ -58,11 +58,10 @@ describe('Zustand', () => {
     );
     expect(s).toMatchObject({ view: 'fachbuch', backstage: null, notice: null });
   });
-  it('Strg+Umschalt+F öffnet das Fachbuch und fordert den Fokus aufs Suchfeld an', () => {
-    let s = initialState;
-    commands['fachbuch.search'].run(s, (a) => (s = reducer(s, a)));
-    expect(s.view).toBe('fachbuch');
-    expect(s.focusRequest).toBe('fachbuch-search');
+  it('globale Suche fordert den Fokus an und lässt die aktuelle Ansicht offen', () => {
+    let s = reducer(initialState, { type: 'openBackstage', page: 'info' });
+    commands['global.search'].run(s, (a) => (s = reducer(s, a)));
+    expect(s).toMatchObject({ view: 'start', backstage: 'info', focusRequest: 'global-search' });
   });
   it('Speichern ohne Änderungen behauptet nie «Gespeichert»', () => {
     let s = initialState;
@@ -180,7 +179,7 @@ describe('Neues Journal mit Strg+N ohne Wettlauf (AJ-17)', () => {
     s = reducer(s, { type: 'journalCreating' });
     // Das alte Journal ist nicht mehr da – Eingaben können es nicht mehr treffen
     expect(s.openJournal).toBeNull();
-    expect(s.creatingJournal).toEqual({ title: '' });
+    expect(s.creatingJournal).toEqual({ title: '', returnView: 'journale' });
     expect(s.view).toBe('journal');
     s = reducer(s, { type: 'journalCreatingTitle', title: 'Pap' });
     s = reducer(s, { type: 'journalCreated', journal: journal('neu') });
@@ -196,8 +195,17 @@ describe('Neues Journal mit Strg+N ohne Wettlauf (AJ-17)', () => {
     expect(reducer(s, { type: 'journalCreatingTitle', title: 'x' })).toBe(s);
   });
 
-  it('Fehler: zurück zur Liste; weggeklickt: Journal nur in der Liste, nicht geöffnet', () => {
+  it('Fehler: zurück, woher man kam; weggeklickt: Journal nur in der Liste, nicht geöffnet', () => {
+    // Regressionstest: «Neues Journal» auf der Startseite darf bei einem Fehler
+    // nicht still in die Journalliste wechseln, sondern bleibt auf Start
     let s = reducer(initialState, { type: 'journalCreating' });
+    expect(s.view).toBe('journal');
+    s = reducer(s, { type: 'journalCreateFailed' });
+    expect(s).toMatchObject({ creatingJournal: null, view: 'start', openJournal: null });
+
+    // Aus einem geöffneten Journal: das bisherige ist ausgeblendet → Liste
+    s = reducer(s, { type: 'journalOpened', journal: journal('alt') });
+    s = reducer(s, { type: 'journalCreating' });
     s = reducer(s, { type: 'journalCreateFailed' });
     expect(s).toMatchObject({ creatingJournal: null, view: 'journale', openJournal: null });
 
@@ -205,7 +213,34 @@ describe('Neues Journal mit Strg+N ohne Wettlauf (AJ-17)', () => {
     s = reducer(s, { type: 'navigate', view: 'fachbuch' });
     s = reducer(s, { type: 'journalCreated', journal: journal('neu') });
     expect(s).toMatchObject({ view: 'fachbuch', openJournal: null, newJournalTitle: null });
-    expect(s.journals.map((j) => j.id)).toEqual(['neu']);
+    // Unverändert und weggeklickt: kein Entwurf, AppShell verwirft es wieder
+    expect(s.journals).toEqual([]);
+    expect(s.pristineJournalId).toBe('neu');
+  });
+
+  it('«Neues Journal» auf der Startseite legt an und öffnet (wie Strg+N)', async () => {
+    const created = journal('neu');
+    const create = vi.fn(() => Promise.resolve({ ok: true as const, data: created }));
+    vi.stubGlobal('window', { lernjournal: { journal: { create } } });
+    try {
+      let s = initialState;
+      const d = (a: Parameters<typeof reducer>[1]) => (s = reducer(s, a));
+      commands['journal.new'].run(s, d);
+      // Doppelklick, bevor der Zustand neu gezeichnet ist: kein zweites Journal
+      commands['journal.new'].run(initialState, d);
+      expect(s.view).toBe('journal');
+      await vi.waitFor(() => expect(s.openJournal?.id).toBe('neu'));
+      expect(create).toHaveBeenCalledTimes(1);
+      // Ohne Vorlage: der Hauptprozess nimmt die Standardvorlage des Projekts
+      expect(create).toHaveBeenCalledWith(undefined);
+      expect(s).toMatchObject({ view: 'journal', creatingJournal: null, pristineJournalId: 'neu' });
+      // Erst eine Änderung macht das neue Journal zum Entwurf in der Liste
+      expect(s.journals).toEqual([]);
+      s = reducer(s, { type: 'journalTouched', journalId: 'neu' });
+      expect(s.pristineJournalId).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('Strg+N legt während des Anlegens kein zweites Journal an', () => {

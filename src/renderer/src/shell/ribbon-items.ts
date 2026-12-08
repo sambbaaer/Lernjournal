@@ -31,6 +31,7 @@ import {
   ListOrdered,
   PanelTop,
   PanelTopOpen,
+  PencilRuler,
   Pilcrow,
   Redo2,
   Rows2,
@@ -61,6 +62,7 @@ export type RibbonCtx = {
   editor: Editor | null;
   openLinkDialog: () => void;
   openJournalLinkDialog: () => void;
+  openDrawingDialog: () => void;
 };
 
 const calloutItem = (kind: 'merke' | 'achtung' | 'tipp', label: string, icon: LucideIcon) =>
@@ -268,6 +270,11 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
             if (!editor || !journalId) return;
             void pickImageFiles().then((files) => insertImages(editor, files, journalId, dispatch));
           },
+        },
+        {
+          // Eigene Zeichnung oder Druck-Schema (Zylinder, Passkreuze, Farbbalken …)
+          ...editorItem('drawing', 'Zeichnung', PencilRuler, () => {}, { iconOnly: false }),
+          run: (c) => c.openDrawingDialog(),
         },
       ],
     },

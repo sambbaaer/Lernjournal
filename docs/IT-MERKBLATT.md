@@ -13,7 +13,7 @@ Lernjournal wird über den **Microsoft Store** verteilt (Hauptweg). Ist der Stor
 
 | | Microsoft Store (MSIX) | Portable Version | Testinstaller (NSIS) |
 |---|---|---|---|
-| Bezug | Microsoft Store (sobald veröffentlicht) | `Lernjournal-Portable-<Version>.exe` (rund 100 MB) | `Lernjournal-Setup-<Version>.exe` (rund 100 MB) |
+| Bezug | Microsoft Store | `Lernjournal-Portable-<Version>.exe` (rund 100 MB) | `Lernjournal-Setup-<Version>.exe` (rund 100 MB) |
 | Adminrechte | nein (Installation pro Benutzer durch Windows) | nein (`asInvoker`) | nein (Manifest `asInvoker`, keine UAC-Abfrage) |
 | Programmordner | `C:\Program Files\WindowsApps\<Paketname>` – von Windows verwaltet, schreibgeschützt | entpackt sich bei jedem Start nach `%TEMP%\Lernjournal-Portable`, wird beim Beenden gelöscht | `%LOCALAPPDATA%\Programs\Lernjournal` |
 | Signatur | vom Microsoft Store signiert | derzeit unsigniert | derzeit unsigniert |
@@ -40,7 +40,7 @@ Lernjournal wird über den **Microsoft Store** verteilt (Hauptweg). Ist der Stor
 
 Bei allen Varianten liegt der **Projektordner** samt Sicherungen ausserhalb des Programms und der App-Daten; Windows leitet ihn auch bei der Store-Version nicht um. Die CI prüft bei jeder Version: Store-App installieren, App-Daten landen im Paketordner, Deinstallation entfernt Paket und Paketordner, der Projektordner samt Sicherungen bleibt.
 
-**Cloud-Ordner:** Liegt der Projektordner in OneDrive, Dropbox, Google Drive, iCloud Drive, Synology Drive oder Box, zeigt das Programm eine Warnung (Gefahr von Konflikten und beschädigten Dateien bei gleichzeitiger Synchronisation). Empfehlung: lokaler Ordner, nicht die OneDrive-Wurzel. **Achtung bei umgeleiteten Ordnern:** Wenn «Dokumente» per OneDrive-Ordnersicherung (Known Folder Move) in OneDrive liegt, liegt auch der Vorschlag `Dokumente\Lernjournal` dort – das Programm warnt dann; die Lernenden können einen anderen Ordner wählen. Gegen Geräteverlust empfiehlt das Programm regelmässig eine Projektübergabe (`.ajournal`) auf einen USB-Stick oder ein NAS (Erinnerung nach 30 Tagen).
+**Synchronisierte Ordner:** Erkennt Lernjournal OneDrive, Dropbox, Google Drive, iCloud Drive, Synology Drive oder Box, steht beim Speicherort ein Hinweis. Vor dem Gerätewechsel das Projekt schliessen und die Synchronisation abschliessen lassen. Wenn «Dokumente» per OneDrive-Ordnersicherung umgeleitet ist, liegt auch der Vorschlag `Dokumente\Lernjournal` in OneDrive. Im Assistenten lässt sich ein anderer Ordner wählen. Die regelmässige Projektübergabe als `.ajournal` auf einen USB-Stick oder ein NAS schützt vor Geräteverlust (Erinnerung nach 30 Tagen).
 
 ## Netzwerk, Telemetrie, Datenschutz
 - **Kein Internetzugriff.** Die Oberfläche lädt nur aus dem Programm selbst (eigenes Protokoll `app://`, strenge Content-Security-Policy); alle anderen Anfragen werden blockiert. Auch der Wörterbuch-Download der Chromium-Rechtschreibprüfung ist auf das Programm selbst umgeleitet, und das Programm verwendet keinen Proxy (keine Proxy-Suche über WPAD).
@@ -62,7 +62,7 @@ Bei allen Varianten liegt der **Projektordner** samt Sicherungen ausserhalb des 
 - Auf verwalteten Geräten (AppLocker, WDAC, Intune) sind unsignierte Programme oder Programme in Benutzerordnern (`%LOCALAPPDATA%`, `%TEMP%`) oft gesperrt.
 
 ## Freigabe auf verwalteten Geräten (Whitelisting)
-**Store-Version:** Freigabe der App im Microsoft Store bzw. in der Store-Richtlinie des Geräts genügt; AppLocker/WDAC können verpackte Apps über den Paket-Herausgeber regeln (Herausgeber laut Store-Eintrag, sobald veröffentlicht).
+**Store-Version:** Freigabe der App im Microsoft Store bzw. in der Store-Richtlinie des Geräts genügt; AppLocker/WDAC können verpackte Apps über den Paket-Herausgeber regeln (Herausgeber laut Store-Eintrag).
 
 Für portable Version und Testinstaller je nach Richtlinie eine der folgenden Regeln:
 - **Pfadregel** für die Installation: `%LOCALAPPDATA%\Programs\Lernjournal\*` (EXE und DLL) – und für den Installer selbst bzw. dessen Ablageort. Für die portable Version zusätzlich `%TEMP%\Lernjournal-Portable\*`. Pfadregeln in benutzerbeschreibbaren Ordnern sind weniger streng; bevorzugt die Store-Version oder den Testinstaller verwenden.

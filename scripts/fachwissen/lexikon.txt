@@ -1,0 +1,31 @@
+gummituch|Gummituch|Gummituch;Gummitücher;Drucktuch;Drucktücher||feuchtmittel;tonwertzunahme;offsetdruck|e2.2;g1.2|Druckübertragung, Abwicklung und Gummituch;Einrichten/Fortdruck
+passer|Passer|Passer;Passerdifferenz;Passergenauigkeit;Register||druckmarken;laufrichtung;einrichtung|g1.2;e4.6|Einrichten/Fortdruck
+gzd|Gut zum Druck|Gut zum Druck;GzD;Druckfreigabe;OK-Bogen;Kontraktproof;Proof||softproof;normlicht|d4.1;d4.2|Gut zum Druck
+makulatur|Makulatur|Makulatur;Makulaturbogen;Zuschuss;Ausschuss||einrichtung;fortdruck;auflage|e4.9;a1.4|Einrichten/Fortdruck;Störungen an Maschine und Materialmängel
+rillen|Rillen|Rillen;Rillung;Nuten;Ritzen||falzen;stanzen;laufrichtung|f1.5;e6.2|Weiterverarbeitung;Inline-Verarbeitung
+falzen|Falzen|Falzen;Falz;Falzart;Falzarten;Falzmaschine;Taschenfalz;Messerfalz;Wickelfalz;Kreuzbruch;Leporello;Zickzackfalz||rillen;laufrichtung;endformat|f1.4|Weiterverarbeitung
+stanzen|Stanzen und Prägen|Stanzen;Stanzform;Perforieren;Perforation;Prägen;Blindprägung;Heissfolienprägung||rillen;lackieren|f1.5;e5.1;e6.2|Weiterverarbeitung;Inline-Verarbeitung
+binden|Heften und Binden|Klebebindung;Klebebinden;Rückendrahtheftung;Drahtheftung;Heften;Fadenheftung;Ringösenheftung;Zusammentragen;Buchblock||falzen;papiervolumen|f1.6|Weiterverarbeitung
+schneiden|Schneiden|Schneiden;Planschneider;Schneidemaschine;Schneideauftrag;Beschnitt||anschnitt;endformat;zwischenschnitt|f1.3|Weiterverarbeitung
+lackieren|Lackieren und Veredeln|Lack;Lackieren;Lackierung;Dispersionslack;UV-Lack;Drucklack;Effektlack;Veredelung;Veredeln;Kaltfolie||trocknung;stanzen|e5.1;e6.3|Inline-Verarbeitung
+trocknung|Trocknung|Trocknung;UV-Trocknung;Trockner;Puder;Bestäubung;Ablegen;Wegschlagen;Abliegen||lackieren;gesamtfarbauftrag;druckfarbe|e4.6|Druckfarben im Druckprozess
+druckfarbe|Druckfarbe|Druckfarbe;Druckfarben;Pigment;Pigmente;Bindemittel;Farbannahme;Zügigkeit||sonderfarbe;trocknung;farbwerk|e1.1;a5.1|Druckfarben im Druckprozess
+farbwerk|Farbwerk|Farbwerk;Farbwerke;Farbkasten;Farbzonen;Farbwalzen;Einfärbung||feuchtwerk;optische-dichte;druckfarbe|e2.4;g1.1|Farbwerke und Einfärbung
+feuchtwerk|Feuchtwerk|Feuchtwerk;Feuchtwerke;Alkoholfeuchtwerk;Filmfeuchtwerk||feuchtmittel;farbwerk;isopropanol|e2.4;g1.1|Feuchtwerke;Feuchtwasser
+druckplatte|Druckplatte|Druckplatte;Druckplatten;CtP;Computer to Plate;Plattenbelichtung;Plattenwechsel;Druckform||druckkennlinie;rasterung;ausschiessen|d5.1;e2.4|Automatisierung im Produktionsprozess
+offsetdruck|Offsetdruck|Offsetdruck;Bogenoffset;Bogenoffsetdruck;Bogenoffsetmaschine;Offsetmaschine;Offsetdruckmaschine||feuchtmittel;gummituch;druckverfahren;rollenoffset|e4.3;e2.4;a7.2|Bogenoffsetmaschinen;Druckverfahren
+rollenoffset|Rollenoffset|Rollenoffset;Rollenoffsetdruck;Rollenoffsetmaschine;Heatset;Coldset;Zeitungsdruck||offsetdruck;druckverfahren|e2.2|Rollenoffsetdruckmaschinen
+digitaldruck|Digitaldruck|Digitaldruck;Digitaldruckmaschine;Toner;Inkjet;Tintenstrahldruck;Klickpreis||personalisierung;break-even;druckverfahren|d1.5;e2.3;e4.2|Einführung Digitaldruck
+tiefdruck|Tiefdruck|Tiefdruck;Tiefdruckzylinder;Rakel||druckverfahren|a7.2;d1.6|Druckverfahren
+siebdruck|Siebdruck|Siebdruck;Sieb;Siebdruckschablone||druckverfahren|a7.2|Druckverfahren
+flexodruck|Flexodruck|Flexodruck;Flexografie;Rasterwalze;Aniloxwalze||druckverfahren|a7.2|Druckverfahren
+grossformat|Grossformatdruck|Grossformat;Grossformatdruck;Large Format;Large-Format-Printer;Plakat;Plakate;Banner||digitaldruck|e7.3|Large Format Printer
+papiertransport|Papiertransport|Anleger;Saugkopf;Bogenanlage;Vordermarke;Vordermarken;Seitenmarke;Bogenauslage;Doppelbogenkontrolle;Papiertransport||greiferrand;druckbogen;bogenwendung|e2.2;g1.1|Papiertransport
+bedruckstoff|Bedruckstoff|Bedruckstoff;Bedruckstoffe;gestrichen;ungestrichen;Naturpapier;Bilderdruckpapier;Karton;Papiersorte||flaechengewicht;laufrichtung;papiervolumen|a5.2;a5.3|Bedruckstoffe und ihre Zusammensetzung;Bedruckstoffe, Eigenschaften und Anwendungen
+preflight|Preflight|Preflight;Datencheck;Datenprüfung;Druckdaten;Überfüllung;Trapping||pdf-x;gesamtfarbauftrag;icc-profil|d1.3;d1.9|Datenhandling
+lettershop|Lettershop|Lettershop;Kuvertieren;Mailing;Adressierung;Versandvorschriften||personalisierung;csv|f2.1;f2.2;f2.4|Lettershop
+arbeitssicherheit|Arbeitssicherheit|Arbeitssicherheit;Unfallverhütung;Gehörschutz;Schutzbrille;Sicherheitsstandards;Gefahrstoffe;Ergonomie||umweltschutz|a1.1;a1.2;a1.3;e2.1;g1.3|Arbeitssicherheit, Unfallgefahren und Umweltschutz
+umweltschutz|Umweltschutz|Umweltschutz;Entsorgung;Recycling;Lösemittel;Nachhaltigkeit;Energieeffizienz||isopropanol;makulatur|a1.4;a1.5;a1.6|Arbeitssicherheit, Unfallgefahren und Umweltschutz
+wartung|Wartung und Instandhaltung|Wartung;Instandhaltung;Schmierung;Schmierplan;Wartungsplan;Waschanlage;Walzenwaschanlage;Kalibrierung;Linearisierung||druckstoerung|g1.2;g1.4|Grundlagen Maschinentechnik, Wartung
+druckstoerung|Druckschwierigkeiten|Druckschwierigkeiten;Druckstörung;Druckstörungen;Tonen;Schmieren;Dublieren;Rupfen;Butzen;Schablonieren;Blanklaufen;Mottling;Materialmangel;Materialmängel||gummituch;feuchtmittel;tonwertzunahme|e4.5;e4.6;e4.9;g2.1|Störungen an Maschine und Materialmängel
+densitometrie|Densitometrie und Farbmessung|Densitometrie;Spektralfotometer;Farbmessung;Messstreifen;Farbkontrollstreifen;Druckkontrollstreifen||optische-dichte;cie-lab;tonwertzunahme|e4.1;e4.7;e4.8|Densitometrie;Farbmetrik
