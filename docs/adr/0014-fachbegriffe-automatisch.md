@@ -13,6 +13,7 @@ Das Fachbuch soll mehr sein als Kategorien, Schlagwörter und Volltext. Lernende
 - **Erkennung ohne Statistik.** `erkenneBegriffe()` sucht Wortformen mit Unicode-Wortgrenzen und deutschen Endungen. Abkürzungen und gemischte Schreibweise müssen exakt passen, sonst nur der Anfangsbuchstabe («Nutzen» ja, «nutzen» nein), ß gilt als ss. Mehrdeutige Formen (z. B. «Register», «Dichte») werden nicht aufgenommen – lieber ein Treffer weniger als ein falscher.
 - **Im Hauptprozess, nicht gespeichert.** `FachwissenService.scan()` liest Titel, Abschnitte und Bildlegenden und hält das Ergebnis je Journal und `updated_at` im Speicher. Kanal `fachwissen:scan` liefert nur `{id, terms[]}`. Nichts davon landet in der Datenbank, in `.ajournal` oder in Sicherungen; ein neues Verzeichnis wirkt ohne Migration.
 - **Nur Gefundenes sichtbar.** Fachbuch (Bereich «Fachbegriffe») und Journal («Fachbegriffe in diesem Journal», «Passt dazu») zeigen ausschliesslich Begriffe, die in eigenen Journalen vorkommen. «Siehe auch» ist nur anklickbar, wenn der Begriff ebenfalls vorkommt.
+- Die Fachbegriff-Karte zeigt Kurzerklärung, verwandte Begriffe und Bildungsplan-Hinweise innerhalb von Lernjournal. Die Herkunft des mitgelieferten Begriffsbestands ist in QUELLEN.md dokumentiert.
 - **Abschaltbar.** Einstellung «Fachbegriffe automatisch erkennen» (Gerätevorliebe, Standard an). Ausgeschaltet wird nicht gesucht und nichts angezeigt.
 
 ## Folgen

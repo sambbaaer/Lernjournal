@@ -7,8 +7,10 @@ import { annotationSvg, parseAnnotations, type Annotation } from '@shared/annota
 import { InvalidContentError, validateSections } from '@shared/editor-schema';
 import { plainTextOf, type Sections } from '@shared/journal';
 import { tagLinkHref } from '@shared/links';
+import { templateSectionsFromJournal } from '@shared/custom-templates';
 import { collectMerkstellen } from '@shared/merkstellen';
 import { projectSections } from '../search/projection';
+import { referencedMediaIds } from '../media/media-service';
 import type { DocxImage, TiptapNode } from './docx-content';
 import { buildJournalDocument, packDocx } from './docx-document';
 import type { ExportJournal } from './docx-journal';
@@ -113,6 +115,75 @@ describe('Klartext und Suche', () => {
         context: 'Siehe Farbmessung und die Tonwertzunahme am Bogen.',
       },
     ]);
+  });
+});
+
+describe('Weblink-Vorschau', () => {
+  const url = 'https://example.org/offset?druck=1&farbe=2';
+  const attrs = {
+    url,
+    title: 'Bogenoffset & Farbe',
+    description: 'Indirekter Druck über das Gummituch.',
+    mediaId: MEDIA,
+  };
+  const previewDoc = { type: 'doc' as const, content: [{ type: 'webPreview', attrs }] };
+  const previewSections: Sections = [{ id: 'auftrag', heading: null, doc: previewDoc }];
+  const image: DocxImage = {
+    data: new Uint8Array([137, 80, 78, 71]),
+    type: 'png',
+    widthPx: 800,
+    heightPx: 500,
+  };
+  const journal = { ...JOURNAL, sections: previewSections as ExportJournal['sections'] };
+
+  it('speichert und indexiert die Vorschau und bindet das Bild ans Journal', () => {
+    expect(() => validateSections(previewSections)).not.toThrow();
+    expect(projectSections(previewSections).body).toBe(`${attrs.title}\n${attrs.description}\n${url}`);
+    expect(referencedMediaIds(previewSections)).toEqual(new Set([MEDIA]));
+    const template = templateSectionsFromJournal(previewSections, true);
+    expect(template[0]?.doc).toMatchObject({ content: [{ attrs: { url, mediaId: null } }] });
+    expect(() =>
+      validateSections([
+        {
+          ...previewSections[0]!,
+          doc: {
+            type: 'doc',
+            content: [{ type: 'webPreview', attrs: { ...attrs, url: 'file:///dokument' } }],
+          },
+        },
+      ]),
+    ).toThrow(InvalidContentError);
+  });
+
+  it('druckt Adresse, Titel, Beschreibung und eingebettetes Bild in Word und PDF', async () => {
+    const images = new Map([[MEDIA, image]]);
+    const { doc: word, warnings } = buildJournalDocument({
+      journal,
+      author: AUTHOR,
+      media: (id) => images.get(id),
+    });
+    expect(warnings).toEqual([]);
+    const files = unzipSync(await packDocx(word));
+    const xml = strFromU8(files['word/document.xml']!);
+    const rels = strFromU8(files['word/_rels/document.xml.rels']!);
+    expect(xml).toContain('Bogenoffset &amp; Farbe');
+    expect(xml).toContain(attrs.description);
+    expect(xml).toContain('https://example.org/offset?druck=1&amp;farbe=2');
+    expect(xml).toContain('<w:cantSplit');
+    expect(rels).toContain('TargetMode="External"');
+    expect(Object.keys(files).some((name) => /^word\/media\/.+\.png$/.test(name))).toBe(true);
+    const { document } = buildPdfDocument({
+      journals: [journal],
+      author: AUTHOR,
+      images,
+      linkTitles: new Map(),
+    });
+    expect(document.html).toContain('Bogenoffset &amp; Farbe');
+    expect(document.html).toContain(attrs.description);
+    expect(document.html).toContain(
+      '<a href="https://example.org/offset?druck=1&amp;farbe=2">https://example.org/offset?druck=1&amp;farbe=2</a>',
+    );
+    expect(document.html).toContain(`src="./image/${MEDIA}"`);
   });
 });
 

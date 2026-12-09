@@ -2,7 +2,7 @@
 //
 // Ablage: <Projekt>/media/<uuid>.<ext>. In der Datenbank (Tabelle media) stehen
 // Verweis, Masse, Prüfsumme und Legende. Im Journal-Inhalt steht nur die
-// mediaId (Knoten «figure»). So bleibt die Datenbank klein, und Bilder lassen
+// mediaId (Abbildung oder Linkvorschau). So bleibt die Datenbank klein, und Bilder lassen
 // sich beim Export/Import per SHA-256 prüfen.
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -29,7 +29,8 @@ export function referencedMediaIds(sections: readonly { doc: unknown }[]): Set<s
   const walk = (n: unknown) => {
     if (!n || typeof n !== 'object') return;
     const node = n as { type?: string; attrs?: { mediaId?: unknown }; content?: unknown[] };
-    if (node.type === 'figure' && typeof node.attrs?.mediaId === 'string') ids.add(node.attrs.mediaId);
+    if ((node.type === 'figure' || node.type === 'webPreview') && typeof node.attrs?.mediaId === 'string')
+      ids.add(node.attrs.mediaId);
     node.content?.forEach(walk);
   };
   for (const { doc } of sections) walk(doc);

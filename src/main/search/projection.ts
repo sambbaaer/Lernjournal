@@ -4,7 +4,7 @@
 // Text und Bildlegenden kommen in getrennte Spalten. So kann die Suche
 // melden, WO ein Begriff vorkam («Gefunden in: Bildlegende»), und Treffer im
 // Titel höher gewichten als Treffer irgendwo im Fliesstext.
-import { LEGACY_SECTION_KEYS, type LegacySections, type Sections } from '@shared/journal';
+import { LEGACY_SECTION_KEYS, plainTextOf, type LegacySections, type Sections } from '@shared/journal';
 import { JOURNAL_TEMPLATES } from '@shared/journal-templates';
 import { annotationTexts, parseAnnotations } from '@shared/annotations';
 import { MARK_END, MARK_START } from '@shared/search';
@@ -37,6 +37,10 @@ function collect(node: unknown, body: string[], captions: string[]): void {
   }
   if (n.type === 'hardBreak') {
     body.push('\n');
+    return;
+  }
+  if (n.type === 'webPreview') {
+    body.push(plainTextOf(n), '\n');
     return;
   }
   if (n.type === 'figure' || n.type === 'drawing') {

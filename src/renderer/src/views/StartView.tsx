@@ -107,7 +107,7 @@ export function StartView() {
               : 'Halte einen konkreten Moment für dein Fachbuch fest.'}
           </p>
           <div className="home-new flex flex-wrap items-center gap-x-3 gap-y-1">
-            <NewJournalButton showShortcut />
+            <NewJournalButton />
             <button
               type="button"
               aria-haspopup="dialog"

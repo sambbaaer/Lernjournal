@@ -4,7 +4,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorContent, ReactNodeViewRenderer, useEditor, type JSONContent } from '@tiptap/react';
 import { Placeholder } from '@tiptap/extensions';
-import { baseExtensions, Drawing, Figure } from '@shared/editor-schema';
+import { baseExtensions, Drawing, Figure, WebPreviewCard } from '@shared/editor-schema';
 import { journalIdFromHref, tagIdFromHref } from '@shared/links';
 import type { Merkstelle } from '@shared/merkstellen';
 import { DrawingView } from '../drawing/DrawingView';
@@ -14,6 +14,7 @@ import { openLinkedJournal } from '../journal/actions';
 import { useApp } from '../state/AppContext';
 import { useActiveEditor } from './EditorContext';
 import { FigureView } from './FigureView';
+import { WebPreviewView } from './WebPreviewView';
 import { insertImages } from './insert-image';
 
 // Bild-Knoten mit eigener Darstellung (Legendenfeld). Eingaben im Legendenfeld
@@ -41,12 +42,28 @@ const DrawingWithView = Drawing.extend({
   },
 });
 
+const nodeViews = new Map([
+  ['figure', FigureWithView],
+  ['drawing', DrawingWithView],
+  [
+    'webPreview',
+    WebPreviewCard.extend({
+      addNodeView() {
+        return ReactNodeViewRenderer(WebPreviewView);
+      },
+    }),
+  ],
+]);
+
 export function SectionEditor({
   journalId,
   label,
   hint,
   content,
   autofocus = false,
+  readOnly = false,
+  onEditAttempt,
+  onReadJournal,
   onChange,
 }: {
   journalId: string;
@@ -54,7 +71,10 @@ export function SectionEditor({
   hint: string;
   content: JSONContent;
   autofocus?: boolean;
-  onChange: (doc: JSONContent) => void;
+  readOnly?: boolean;
+  onEditAttempt?: () => void;
+  onReadJournal?: (id: string) => void;
+  onChange?: (doc: JSONContent) => void;
 }) {
   const { setEditor, clearEditor, bump } = useActiveEditor();
   const { state, dispatch } = useApp();
@@ -72,30 +92,40 @@ export function SectionEditor({
 
   const editor = useEditor({
     extensions: [
-      ...baseExtensions().map((e) =>
-        e.name === 'figure' ? FigureWithView : e.name === 'drawing' ? DrawingWithView : e,
-      ),
+      ...baseExtensions().map((extension) => {
+        if (readOnly && extension.name === 'taskItem')
+          return extension.configure({
+            onReadOnlyChecked: () => {
+              onEditAttempt?.();
+              return false;
+            },
+          });
+        return nodeViews.get(extension.name) ?? extension;
+      }),
       // Hilfetext als Platzhalter: sichtbar im leeren Abschnitt, nie gespeichert/exportiert
       Placeholder.configure({ placeholder: hint, showOnlyWhenEditable: true }),
     ],
     content,
-    autofocus,
+    editable: !readOnly,
+    autofocus: !readOnly && autofocus,
     editorProps: {
       attributes: {
         class: 'lj-editor',
         role: 'textbox',
         'aria-multiline': 'true',
         'aria-label': label,
-        spellcheck: 'true',
+        ...(readOnly ? { 'aria-readonly': 'true', tabindex: '0' } : {}),
+        spellcheck: String(!readOnly),
         lang: 'de-CH',
       },
       // Strg+Klick auf einen Journal-Link öffnet das Journal (wie in Word).
       // Ein einfacher Klick setzt nur die Einfügemarke – Weblinks werden nie
       // automatisch geöffnet (SPEC).
       handleClick: (_view, _pos, event) => {
-        if (!(event.ctrlKey || event.metaKey)) return false;
+        if (!readOnly && !(event.ctrlKey || event.metaKey)) return false;
         const a = (event.target as HTMLElement | null)?.closest?.('a');
         const href = a?.getAttribute('href');
+        if (readOnly && href) event.preventDefault();
         // Querverweis auf ein Schlagwort (AJ-27): Themenansicht im Fachbuch
         const tagId = tagIdFromHref(href);
         if (tagId) {
@@ -107,9 +137,10 @@ export function SectionEditor({
           return true;
         }
         const id = journalIdFromHref(href);
-        if (!id) return false;
+        if (!id) return !!(readOnly && href);
         event.preventDefault();
-        void openLinkedJournal(dispatch, id);
+        if (onReadJournal) onReadJournal(id);
+        else void openLinkedJournal(dispatch, id);
         return true;
       },
       // Querverweise «[[…]]» (AJ-27):
@@ -153,6 +184,7 @@ export function SectionEditor({
       },
       // Bilder per Drag & Drop (aus dem Explorer) an der Drop-Position einfügen
       handleDrop: (view, event, _slice, moved) => {
+        if (readOnly) return true;
         const files = Array.from(event.dataTransfer?.files ?? []);
         if (moved || files.length === 0) return false;
         event.preventDefault();
@@ -162,6 +194,7 @@ export function SectionEditor({
       },
       // Bilder aus der Zwischenablage (z. B. Bildschirmfoto mit Win+Umschalt+S)
       handlePaste: (_view, event) => {
+        if (readOnly) return true;
         const files = Array.from(event.clipboardData?.files ?? []);
         if (files.length === 0) return false;
         event.preventDefault();
@@ -175,14 +208,22 @@ export function SectionEditor({
           .replace(/<\/?o:p>/gi, '')
           .replace(/<\/?(w|m|v|o):[^>]*>/gi, ''),
     },
-    onUpdate: ({ editor: e }) => onChange(e.getJSON()),
+    onUpdate: ({ editor: e }) => {
+      if (!readOnly) onChange?.(e.getJSON());
+    },
     onFocus: ({ editor: e }) => {
-      setEditor(e);
-      bump();
+      if (!readOnly) {
+        setEditor(e);
+        bump();
+      }
     },
     // Auswahl/Formatierung geändert → Menüband aktualisieren
-    onSelectionUpdate: () => bump(),
-    onTransaction: () => bump(),
+    onSelectionUpdate: () => {
+      if (!readOnly) bump();
+    },
+    onTransaction: () => {
+      if (!readOnly) bump();
+    },
   });
 
   // Editor für die Drop-/Paste-Handler (die vor dem ersten Rendern definiert werden)
@@ -197,6 +238,24 @@ export function SectionEditor({
   const reveal = state.revealMerkstelle;
   useEffect(() => {
     if (!editor || editor.isDestroyed || !reveal) return;
+    if (readOnly) {
+      // ProseMirror fokussiert seinen DOM-Knoten im Lesemodus nicht selbst.
+      const root = editor.view.dom;
+      const marks = root.querySelectorAll(`[data-merkstelle="${CSS.escape(reveal)}"]`);
+      const first = marks[0];
+      const last = marks[marks.length - 1];
+      if (!first || !last) return;
+      root.focus({ preventScroll: true });
+      const range = document.createRange();
+      range.setStartBefore(first);
+      range.setEndAfter(last);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      first.scrollIntoView({ block: 'center' });
+      dispatch({ type: 'revealMerkstelle', id: null });
+      return;
+    }
     let from = -1;
     let to = -1;
     editor.state.doc.descendants((node, pos) => {
@@ -209,7 +268,7 @@ export function SectionEditor({
     if (from < 0) return;
     editor.chain().focus().setTextSelection({ from, to }).scrollIntoView().run();
     dispatch({ type: 'revealMerkstelle', id: null });
-  }, [editor, reveal, dispatch]);
+  }, [editor, readOnly, reveal, dispatch]);
 
   // Beim Verlassen der Seite den Editor beim Menüband abmelden
   useEffect(
@@ -219,5 +278,27 @@ export function SectionEditor({
     [editor, clearEditor],
   );
 
-  return <EditorContent editor={editor} />;
+  return (
+    <EditorContent
+      editor={editor}
+      onDoubleClick={readOnly ? onEditAttempt : undefined}
+      onKeyDownCapture={
+        readOnly && onEditAttempt
+          ? (event) => {
+              if (event.target instanceof Element && event.target.closest('a, button, input')) return;
+              const key = event.key.toLowerCase();
+              const modifier = event.ctrlKey || event.metaKey;
+              if (
+                ['backspace', 'delete', 'enter'].includes(key) ||
+                (modifier && ['v', 'x', 'z', 'y', 'b', 'i', 'u'].includes(key)) ||
+                (!modifier && !event.altKey && key.length === 1)
+              ) {
+                event.preventDefault();
+                onEditAttempt();
+              }
+            }
+          : undefined
+      }
+    />
+  );
 }

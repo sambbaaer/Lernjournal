@@ -10,6 +10,7 @@ import {
   CircleCheck,
   Copy,
   LayoutTemplate,
+  LockKeyhole,
   PencilLine,
   Plus,
   Sparkles,
@@ -18,6 +19,8 @@ import {
 import { templateSectionsFromJournal, templateSignature, type TemplateRef } from '@shared/custom-templates';
 import {
   EMPTY_DOCUMENT,
+  isJournalReadOnly,
+  JOURNAL_READ_ONLY_NOTICE,
   LEARNING_PLACE_LABELS,
   withSectionDocument,
   type JournalDetail,
@@ -62,6 +65,10 @@ const actionButton =
 
 export function JournalDocument({ journal }: { journal: JournalDetail }) {
   const { state, dispatch } = useApp();
+  const isCompleted = isJournalReadOnly(journal);
+  const statusPending = state.journalStatusPending.includes(journal.id);
+  const readOnly = isCompleted || statusPending;
+  const explainReadOnly = () => dispatch({ type: 'notice', text: JOURNAL_READ_ONLY_NOTICE });
   // Im Platzhalter getippter Titel (Strg+N, AJ-17) – nur beim ersten Anzeigen
   // dieses Journals übernommen, danach gilt das eigene Titelfeld
   const [typedTitle] = useState(() =>
@@ -101,8 +108,9 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     if (retryTimer.current) clearTimeout(retryTimer.current);
     timer.current = null;
     retryTimer.current = null;
-    // Läuft schon ein Speichervorgang, zuerst diesen abwarten (Reihenfolge wahren)
-    if (saving.current) await saving.current;
+    // Ein anderer Aufruf kann nach dem Warten bereits den nächsten Stapel
+    // gestartet haben. Auch diesen abwarten, bevor ein Abschluss möglich ist.
+    while (saving.current) await saving.current;
     const todo = pending.current;
     if (!todo.meta && !todo.sections) return true;
     pending.current = {};
@@ -164,7 +172,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     saving.current = run;
     await run;
     saving.current = null;
-    return ok;
+    return ok && !pending.current.meta && !pending.current.sections;
   }, [dispatch, journal.id]);
 
   useEffect(() => {
@@ -194,22 +202,25 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
   }
 
   function change(next: JournalMeta) {
+    if (readOnly) return;
     setMeta(next);
     pending.current.meta = next;
     schedule();
   }
 
   function queueSections(sections: Sections) {
+    if (readOnly) return;
     sectionsRef.current = sections;
     pending.current.sections = sections;
     schedule();
   }
 
   function changeSection(id: string, doc: JSONContent) {
-    queueSections(withSectionDocument(sectionsRef.current, id, doc as JournalSection['doc']));
+    changeLayout(withSectionDocument(sectionsRef.current, id, doc as JournalSection['doc']));
   }
 
   function changeLayout(sections: Sections) {
+    if (readOnly) return;
     queueSections(sections);
     setSectionLayout(sections);
   }
@@ -283,7 +294,6 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     meta.workDate,
     meta.schoolYearOverride,
   );
-  const isCompleted = journal.status === 'completed';
   const isPristine = state.pristineJournalId === journal.id;
   const editingSection = sectionLayout.find(({ id }) => id === state.journalSectionForm?.sectionId);
 
@@ -302,6 +312,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           value={meta.title}
           maxLength={200}
           placeholder="Titel des Journals"
+          readOnly={readOnly}
+          onDoubleClick={isCompleted ? explainReadOnly : undefined}
           onChange={(e) => change({ ...meta, title: e.target.value })}
           onBlur={() => void flush()}
           className="workspace-heading w-full border-0 border-b border-transparent bg-transparent pb-1 text-[clamp(1.75rem,3.2vw,2.4rem)] leading-tight placeholder:text-ink-muted focus:border-accent"
@@ -332,10 +344,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
                 ? 'border-transparent bg-action text-white hover:bg-action-hover'
                 : 'border-border-strong bg-surface text-ink-muted hover:bg-hover'
             }`}
-            onClick={async () => {
-              if (await flush())
-                void setJournalStatus(dispatch, journal.id, isCompleted ? 'draft' : 'completed');
-            }}
+            disabled={statusPending}
+            onClick={() => void setJournalStatus(dispatch, journal.id, isCompleted ? 'draft' : 'completed')}
           >
             {isCompleted ? (
               <>
@@ -413,11 +423,18 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             </button>
           </div>
         </div>
+        {isCompleted && (
+          <p className="mt-3 flex items-center gap-2 rounded-md border border-border bg-ribbon px-3 py-2 text-sm text-ink">
+            <LockKeyhole aria-hidden="true" size={16} className="shrink-0" />
+            {JOURNAL_READ_ONLY_NOTICE}
+          </p>
+        )}
         <JournalDetails
           journal={state.openJournal?.id === journal.id ? state.openJournal : journal}
           meta={meta}
           onChange={change}
           onCommit={() => void flush()}
+          readOnly={readOnly}
         />
 
         <div className="mt-4 border-t border-border">
@@ -425,7 +442,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             <section
               key={id}
               aria-labelledby={heading ? `sec-${id}` : undefined}
-              className={heading ? 'mt-4' : 'mt-3 [&_.lj-editor]:min-h-44'}
+              className={heading || readOnly ? 'mt-4' : 'mt-3 [&_.lj-editor]:min-h-44'}
             >
               <div className="mb-1 flex items-center justify-between gap-2">
                 {heading && (
@@ -433,43 +450,51 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
                     {heading}
                   </h2>
                 )}
-                <div className="ml-auto">
-                  <JournalSectionActions
-                    label={heading ?? `Abschnitt ${index + 1}`}
-                    canMoveUp={index > 0}
-                    canMoveDown={index < sectionLayout.length - 1}
-                    onRename={() => dispatch({ type: 'openJournalSectionForm', sectionId: id })}
-                    onMove={(direction) => moveSection(id, direction)}
-                    onRemove={() => setConfirmRemove({ id, heading, doc })}
-                  />
-                </div>
+                {!readOnly && (
+                  <div className="ml-auto">
+                    <JournalSectionActions
+                      label={heading ?? `Abschnitt ${index + 1}`}
+                      canMoveUp={index > 0}
+                      canMoveDown={index < sectionLayout.length - 1}
+                      onRename={() => dispatch({ type: 'openJournalSectionForm', sectionId: id })}
+                      onMove={(direction) => moveSection(id, direction)}
+                      onRemove={() => setConfirmRemove({ id, heading, doc })}
+                    />
+                  </div>
+                )}
               </div>
               <SectionEditor
+                key={readOnly ? 'lesen' : 'bearbeiten'}
                 journalId={journal.id}
                 label={heading ?? 'Inhalt'}
                 hint={sectionHint(journal.template, id, heading)}
                 content={doc as JSONContent}
                 autofocus={addedSection === id}
+                readOnly={readOnly}
+                onEditAttempt={isCompleted ? explainReadOnly : undefined}
                 onChange={(next) => changeSection(id, next)}
               />
             </section>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => dispatch({ type: 'openJournalSectionForm' })}
-            aria-haspopup="dialog"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-accent-strong hover:bg-selected"
-          >
-            <Plus aria-hidden="true" size={16} /> Abschnitt hinzufügen
-          </button>
-          <JournalInsertMenu journalId={journal.id} />
-        </div>
-        {state.templates.suggestion?.signature ===
-          templateSignature(sectionLayout.map((section) => section.heading)) && (
-          <TemplateSuggestionBar className="mt-5" />
+        {!readOnly && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'openJournalSectionForm' })}
+              aria-haspopup="dialog"
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-accent-strong hover:bg-selected"
+            >
+              <Plus aria-hidden="true" size={16} /> Abschnitt hinzufügen
+            </button>
+            <JournalInsertMenu journalId={journal.id} />
+          </div>
         )}
+        {!readOnly &&
+          state.templates.suggestion?.signature ===
+            templateSignature(sectionLayout.map((section) => section.heading)) && (
+            <TemplateSuggestionBar className="mt-5" />
+          )}
       </article>
       {/* Hinweise unter dem Blatt: nicht Teil des Journals, nicht im Export */}
       <JournalTerms journalId={journal.id} />
@@ -491,7 +516,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
         />
       )}
 
-      {state.journalSectionForm && (
+      {!readOnly && state.journalSectionForm && (
         <JournalSectionForm
           current={editingSection?.heading}
           onSubmit={saveSectionHeading}
@@ -500,7 +525,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
         />
       )}
 
-      {confirmRemove && (
+      {!readOnly && confirmRemove && (
         <ConfirmDialog
           title="Abschnitt entfernen?"
           confirmLabel="Entfernen"

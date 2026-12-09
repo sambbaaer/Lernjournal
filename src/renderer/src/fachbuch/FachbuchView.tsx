@@ -2,15 +2,15 @@
 //
 // Links die Themen (Kategorien) und Schlagwörter, rechts die Journale des
 // gewählten Ausschnitts. Mit einem Suchbegriff werden daraus Treffer mit
-// markiertem Textausschnitt. Alles sind nur Verweise auf die Journale – ein
-// Klick öffnet das Journal selbst (SPEC: keine Kopien).
+// markiertem Textausschnitt. Ein Klick öffnet das Original in der Leseansicht.
 //
 // Die Titelleiste übergibt den Suchbegriff für die vollständige Trefferliste.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Search, SearchX, X } from 'lucide-react';
-import { MIN_WORD_LENGTH, SEARCH_FIELD_LABELS, type SearchHit } from '@shared/search';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, BookOpen, Search, SearchX, X } from 'lucide-react';
+import { MIN_WORD_LENGTH, SEARCH_FIELD_LABELS, SEARCH_QUERY_MAX, type SearchHit } from '@shared/search';
 import { useApp } from '../state/AppContext';
-import { displayTitle, formatDate, openJournal } from '../journal/actions';
+import { displayTitle, formatDate } from '../journal/actions';
+import { FachbuchReader } from './FachbuchReader';
 import { StatusBadge } from '../journal/StatusBadge';
 import { handleRovingKeys } from '../shell/roving';
 import { EmptyState } from '../views/EmptyState';
@@ -36,6 +36,11 @@ import {
 } from './fachbuch-logic';
 
 const NO_HITS: SearchHit[] = [];
+const STATUS_HEADINGS = {
+  completed: 'Abgeschlossene Journale',
+  draft: 'Entwürfe',
+  archived: 'Archivierte Journale',
+};
 
 function TopicButton({
   scope,
@@ -62,7 +67,7 @@ function TopicButton({
         selected ? 'border-accent bg-selected font-semibold' : 'border-transparent hover:bg-hover'
       }`}
     >
-      <span className={`min-w-0 flex-1 truncate ${count === 0 && !selected ? 'text-ink-muted' : ''}`}>
+      <span className={`min-w-0 flex-1 break-words ${count === 0 && !selected ? 'text-ink-muted' : ''}`}>
         {label}
       </span>
       <span className="shrink-0 tabular-nums text-ink-muted">
@@ -78,13 +83,14 @@ function ResultEntry({
   names,
   tabbable,
   onFocus,
+  onRead,
 }: {
   item: FachbuchItem;
   names: { category: Map<string, string>; tag: Map<string, string> };
   tabbable: boolean;
   onFocus: () => void;
+  onRead: (id: string) => void;
 }) {
-  const { dispatch } = useApp();
   const { journal: j, hit } = item;
   const assigned = [
     ...j.categoryIds.map((id) => names.category.get(id)),
@@ -99,15 +105,18 @@ function ResultEntry({
         data-journal-id={j.id}
         tabIndex={tabbable ? 0 : -1}
         onFocus={onFocus}
-        onClick={() => void openJournal(dispatch, j.id)}
-        className="block w-full px-4 py-3 text-left hover:bg-hover"
+        onClick={() => onRead(j.id)}
+        className="block min-h-12 w-full px-4 py-3 text-left hover:bg-hover"
       >
-        <span className="flex items-baseline gap-3">
-          <span className={`min-w-0 flex-1 ${title.trim() ? 'font-semibold' : 'italic text-ink-muted'}`}>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span
+            className={`min-w-0 grow break-words ${title.trim() ? 'font-semibold' : 'italic text-ink-muted'}`}
+          >
             {title.trim() ? <Marked text={title} /> : displayTitle(title)}
           </span>
           <span className="shrink-0 text-sm tabular-nums text-ink-muted">{formatDate(j.workDate)}</span>
           <StatusBadge status={j.status} />
+          <ArrowRight aria-hidden="true" className="shrink-0 text-accent-strong" size={16} />
         </span>
         {hit?.snippet && (
           <span className="mt-1 block text-sm leading-relaxed">
@@ -145,6 +154,25 @@ export function FachbuchView() {
   const [allTerms, setAllTerms] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const change = (c: Partial<typeof state.fachbuch>) => dispatch({ type: 'fachbuchChanged', change: c });
+  const [reading, setReading] = useState<{
+    id: string;
+    mark?: string;
+    scope: FachbuchScope;
+    query: string;
+  } | null>(null);
+  const currentReading =
+    reading && sameScope(reading.scope, scope) && reading.query === query ? reading : null;
+
+  function readJournal(id: string, mark?: string) {
+    dispatch({ type: 'revealMerkstelle', id: mark ?? null });
+    setReading({ id, mark, scope, query });
+  }
+
+  function backToOverview() {
+    setReading(null);
+    dispatch({ type: 'revealMerkstelle', id: null });
+    dispatch({ type: 'requestFocus', target: 'fachbuch-results' });
+  }
 
   useEffect(() => {
     if (state.focusRequest === 'fachbuch-results') {
@@ -238,6 +266,7 @@ export function FachbuchView() {
   const activeIndex = active < items.length ? active : 0;
 
   const selectScope = (s: FachbuchScope) => {
+    setReading(null);
     change({ scope: s });
     setActive(0);
   };
@@ -254,12 +283,32 @@ export function FachbuchView() {
           : countLabel(items.length, 'Journal', 'Journale');
 
   return (
-    <ViewFrame title="Fachbuch">
+    <ViewFrame
+      title="Fachbuch"
+      actions={
+        <label className="flex min-h-9 w-full items-center gap-2 rounded-md border border-border-strong bg-surface px-3 sm:max-w-72">
+          <Search aria-hidden="true" size={16} className="shrink-0 text-ink-muted" />
+          <span className="sr-only">Im Fachbuch suchen</span>
+          <input
+            type="search"
+            maxLength={SEARCH_QUERY_MAX}
+            value={query}
+            placeholder="Im Fachbuch suchen"
+            className="min-w-0 grow bg-transparent py-1.5 text-sm"
+            onChange={(event) => {
+              setReading(null);
+              change({ query: event.target.value });
+            }}
+          />
+        </label>
+      }
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         {trimmed ? (
           <button
             type="button"
             onClick={() => {
+              setReading(null);
               change({ query: '' });
               headingRef.current?.focus();
             }}
@@ -277,7 +326,10 @@ export function FachbuchView() {
           <input
             type="checkbox"
             checked={includeArchived}
-            onChange={(e) => change({ includeArchived: e.target.checked })}
+            onChange={(e) => {
+              setReading(null);
+              change({ includeArchived: e.target.checked });
+            }}
             className="size-4 accent-accent"
           />
           Archivierte einbeziehen
@@ -291,7 +343,10 @@ export function FachbuchView() {
         </EmptyState>
       ) : (
         <div className="grid items-start gap-6 min-[680px]:grid-cols-[minmax(9rem,14rem)_minmax(0,1fr)]">
-          <nav aria-label="Themen und Schlagwörter" className="space-y-5">
+          <nav
+            aria-label="Themen und Schlagwörter"
+            className="space-y-5 rounded-md border border-border bg-surface p-3"
+          >
             <div>
               <h2 id="fachbuch-topics" className="mb-1 px-2 text-sm font-semibold">
                 Themen
@@ -306,17 +361,19 @@ export function FachbuchView() {
                     onSelect={selectScope}
                   />
                 </li>
-                {overview.categories.map((c) => (
-                  <li key={c.id}>
-                    <TopicButton
-                      scope={{ kind: 'category', id: c.id }}
-                      current={scope}
-                      label={c.name}
-                      count={c.count}
-                      onSelect={selectScope}
-                    />
-                  </li>
-                ))}
+                {overview.categories
+                  .filter((c) => c.count > 0 || (scope.kind === 'category' && scope.id === c.id))
+                  .map((c) => (
+                    <li key={c.id}>
+                      <TopicButton
+                        scope={{ kind: 'category', id: c.id }}
+                        current={scope}
+                        label={c.name}
+                        count={c.count}
+                        onSelect={selectScope}
+                      />
+                    </li>
+                  ))}
                 {overview.uncategorized > 0 && (
                   <li>
                     <TopicButton
@@ -398,97 +455,116 @@ export function FachbuchView() {
             )}
           </nav>
 
-          <section aria-labelledby="fachbuch-heading" className="min-w-0 space-y-3">
-            <div>
-              <h2 ref={headingRef} tabIndex={-1} id="fachbuch-heading" className="text-lg font-semibold">
-                {heading}
-              </h2>
-              {/* Anzahl wird Screenreadern angesagt, sobald die Suche fertig ist */}
-              <p role="status" className="text-sm text-ink-muted" aria-busy={pending || undefined}>
-                {failed ? 'Suche fehlgeschlagen. Bitte erneut versuchen.' : summary}
-                {hits && result?.truncated && ' (nur die besten werden angezeigt)'}
-              </p>
-            </div>
+          {currentReading ? (
+            <FachbuchReader
+              key={currentReading.id}
+              id={currentReading.id}
+              revealMark={currentReading.mark}
+              onBack={backToOverview}
+              onReadJournal={readJournal}
+            />
+          ) : (
+            <section aria-labelledby="fachbuch-heading" className="min-w-0 space-y-3">
+              <div>
+                <h2 ref={headingRef} tabIndex={-1} id="fachbuch-heading" className="text-lg font-semibold">
+                  {heading}
+                </h2>
+                {/* Anzahl wird Screenreadern angesagt, sobald die Suche fertig ist */}
+                <p role="status" className="text-sm text-ink-muted" aria-busy={pending || undefined}>
+                  {failed ? 'Suche fehlgeschlagen. Bitte erneut versuchen.' : summary}
+                  {hits && result?.truncated && ' (nur die besten werden angezeigt)'}
+                </p>
+              </div>
 
-            {showMerkstellen ? (
-              <MerkstellenList items={shownMerkstellen} query={query} />
-            ) : (
-              <>
-                {scope.kind === 'term' && (
-                  <TermCard
-                    id={scope.id}
-                    detected={detectedTerms}
-                    onSelect={(id) => selectScope({ kind: 'term', id })}
-                  />
-                )}
-                {related.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="text-ink-muted">
-                      {scope.kind === 'tag' ? 'Oft zusammen mit:' : 'Häufige Schlagwörter:'}
-                    </span>
-                    {related.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => selectScope({ kind: 'tag', id: t.id })}
-                        className="rounded-full border border-border-strong bg-surface px-2.5 py-0.5 hover:bg-hover"
-                      >
-                        {t.name} <span className="text-ink-muted">({t.count})</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {showMerkstellen ? (
+                <MerkstellenList items={shownMerkstellen} query={query} onRead={readJournal} />
+              ) : (
+                <>
+                  {scope.kind === 'term' && (
+                    <TermCard
+                      id={scope.id}
+                      detected={detectedTerms}
+                      onSelect={(id) => selectScope({ kind: 'term', id })}
+                    />
+                  )}
+                  {related.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="text-ink-muted">
+                        {scope.kind === 'tag' ? 'Oft zusammen mit:' : 'Häufige Schlagwörter:'}
+                      </span>
+                      {related.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => selectScope({ kind: 'tag', id: t.id })}
+                          className="rounded-full border border-border-strong bg-surface px-2.5 py-0.5 hover:bg-hover"
+                        >
+                          {t.name} <span className="text-ink-muted">({t.count})</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
-                {items.length > 0 ? (
-                  <ul
-                    aria-label={hits ? 'Treffer' : 'Journale'}
-                    onKeyDown={(e) => handleRovingKeys(e, 'vertical', '[data-result]')}
-                    className="divide-y divide-border-subtle rounded-md border border-border bg-surface"
-                  >
-                    {items.map((item, i) => (
-                      <ResultEntry
-                        key={item.journal.id}
-                        item={item}
-                        names={names}
-                        tabbable={i === activeIndex}
-                        onFocus={() => setActive(i)}
-                      />
-                    ))}
-                  </ul>
-                ) : hits ? (
-                  !pending && (
-                    <EmptyState icon={SearchX} title={`Keine Treffer für «${trimmed}»`}>
-                      Auch Wortteile werden gefunden: «messung» findet «Farbmessung». Fehlt ein Journal,
-                      obwohl der Begriff darin steht? In den Einstellungen lässt sich der Suchindex neu
-                      aufbauen.
-                    </EmptyState>
-                  )
-                ) : (
-                  <p className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-sm text-ink-muted">
-                    {scope.kind === 'uncategorized'
-                      ? 'Alle Journale sind einer Kategorie zugeordnet.'
-                      : scope.kind === 'term'
-                        ? 'Kein sichtbares Journal enthält diesen Begriff (archivierte einbeziehen?).'
-                        : 'Noch keine Journale hier. Kategorien und Schlagwörter ordnest du im Journal zu (Register «Journal»).'}
-                  </p>
-                )}
-
-                {hits && outsideScope > 0 && (
-                  <p className="text-sm">
-                    {countLabel(outsideScope, 'weiterer Treffer', 'weitere Treffer')} ausserhalb von «
-                    {heading}».{' '}
-                    <button
-                      type="button"
-                      onClick={() => selectScope({ kind: 'all' })}
-                      className="text-accent underline hover:bg-hover"
+                  {items.length > 0 ? (
+                    <ul
+                      aria-label={hits ? 'Treffer' : 'Journale'}
+                      onKeyDown={(e) => handleRovingKeys(e, 'vertical', '[data-result]')}
+                      className="divide-y divide-border-subtle rounded-md border border-border bg-surface"
                     >
-                      In allen Journalen suchen
-                    </button>
-                  </p>
-                )}
-              </>
-            )}
-          </section>
+                      {items.map((item, i) => (
+                        <Fragment key={item.journal.id}>
+                          {item.journal.status !== items[i - 1]?.journal.status && (
+                            <li className="bg-ribbon px-4 py-2">
+                              <h3 className="text-sm font-semibold">
+                                {STATUS_HEADINGS[item.journal.status]}
+                              </h3>
+                            </li>
+                          )}
+                          <ResultEntry
+                            item={item}
+                            names={names}
+                            tabbable={i === activeIndex}
+                            onFocus={() => setActive(i)}
+                            onRead={readJournal}
+                          />
+                        </Fragment>
+                      ))}
+                    </ul>
+                  ) : hits ? (
+                    !pending && (
+                      <EmptyState icon={SearchX} title={`Keine Treffer für «${trimmed}»`}>
+                        Auch Wortteile werden gefunden: «messung» findet «Farbmessung». Fehlt ein Journal,
+                        obwohl der Begriff darin steht? In den Einstellungen lässt sich der Suchindex neu
+                        aufbauen.
+                      </EmptyState>
+                    )
+                  ) : (
+                    <p className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-sm text-ink-muted">
+                      {scope.kind === 'uncategorized'
+                        ? 'Alle Journale sind einer Kategorie zugeordnet.'
+                        : scope.kind === 'term'
+                          ? 'Kein sichtbares Journal enthält diesen Begriff (archivierte einbeziehen?).'
+                          : 'Noch keine Journale hier. Kategorien und Schlagwörter ordnest du im Journal zu (Register «Journal»).'}
+                    </p>
+                  )}
+
+                  {hits && outsideScope > 0 && (
+                    <p className="text-sm">
+                      {countLabel(outsideScope, 'weiterer Treffer', 'weitere Treffer')} ausserhalb von «
+                      {heading}».{' '}
+                      <button
+                        type="button"
+                        onClick={() => selectScope({ kind: 'all' })}
+                        className="text-accent underline hover:bg-hover"
+                      >
+                        In allen Journalen suchen
+                      </button>
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
+          )}
         </div>
       )}
     </ViewFrame>

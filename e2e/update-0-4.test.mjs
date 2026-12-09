@@ -54,8 +54,11 @@ test('Eine Änderung macht das neue Journal zum Entwurf; Speichern-Symbol meldet
     await page.keyboard.type('Das Gummituch hatte eine Quetschfalte, darum gab es Makulatur. ');
   });
   assert.equal(await article().getByText('Neu', { exact: true }).count(), 0);
-  await page.getByRole('button', { name: 'Speichern', exact: true }).click();
+  const save = page.getByRole('button', { name: 'Speichern', exact: true });
+  await save.click();
+  await page.locator('.window-titlebar-button[data-saved="true"]').waitFor();
   await page.getByText(/Keine offenen Änderungen/).waitFor();
+  await page.locator('.window-titlebar-button[data-saved="true"]').waitFor({ state: 'detached' });
   await nav('Start').click();
   await nav('Journale').click();
   await page.getByText('Gummituch wechseln an der Bogenoffsetmaschine').first().waitFor();

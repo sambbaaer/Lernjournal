@@ -25,6 +25,7 @@ import {
   MousePointer2,
   Pencil,
   Redo2,
+  RotateCcw,
   SendToBack,
   Square,
   Trash2,
@@ -353,9 +354,8 @@ export function DrawingEditor({
   }
 
   function point(e: { clientX: number; clientY: number }, snapping = grid): Pt {
-    const rect = svgRef.current!.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * scene.w;
-    const y = ((e.clientY - rect.top) / rect.height) * scene.h;
+    const transform = svgRef.current!.getScreenCTM()?.inverse();
+    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(transform);
     return { x: snap(x, snapping), y: snap(y, snapping) };
   }
 
@@ -550,7 +550,8 @@ export function DrawingEditor({
     if (scene.shapes.length + shapes.length > DRAWING_MAX_SHAPES) return;
     commit({ ...scene, h: Math.max(scene.h, h), shapes: [...scene.shapes, ...shapes] });
     setTool('select');
-    setSelected(null);
+    const cylinder = shapes.findIndex((shape) => shape.kind === 'cylinder');
+    setSelected(cylinder < 0 ? null : scene.shapes.length + cylinder);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -599,6 +600,7 @@ export function DrawingEditor({
   const showTurn = sel ? sel.kind === 'cylinder' : tool === 'cylinder';
   const showText = sel ? sel.kind === 'text' : tool === 'text';
   const showArrow = sel?.kind === 'line';
+  const cylinders = scene.shapes.flatMap((shape, index) => (shape.kind === 'cylinder' ? [index] : []));
   const strokeNow = sel ? ('stroke' in sel ? sel.stroke : sel.color) : style.stroke;
   const fillNow = sel && 'fill' in sel ? sel.fill : style.fill;
 
@@ -705,6 +707,24 @@ export function DrawingEditor({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2 text-sm">
+        {tool === 'select' && cylinders.length > 0 && (
+          <label className="flex items-center gap-1.5">
+            Zylinder / Walze auswählen
+            <select
+              aria-label="Zylinder / Walze auswählen"
+              className={smallSelect}
+              value={sel?.kind === 'cylinder' ? String(selected) : ''}
+              onChange={(e) => setSelected(e.target.value === '' ? null : Number(e.target.value))}
+            >
+              <option value="">Keine Auswahl</option>
+              {cylinders.map((index, number) => (
+                <option key={index} value={index}>
+                  Zylinder / Walze {number + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <ColorRow
           label={showText ? 'Textfarbe' : 'Linie'}
           value={strokeNow}
@@ -767,6 +787,7 @@ export function DrawingEditor({
           <label className="flex items-center gap-1.5">
             Drehrichtung
             <select
+              aria-label="Drehrichtung"
               className={smallSelect}
               value={sel?.kind === 'cylinder' ? sel.turn : style.turn}
               onChange={(e) => updateStyle({ turn: e.target.value as Style['turn'] })}
@@ -776,6 +797,17 @@ export function DrawingEditor({
               <option value="none">ohne</option>
             </select>
           </label>
+        )}
+        {sel?.kind === 'cylinder' && sel.turn !== 'none' && (
+          <button
+            type="button"
+            className={toolButton(false)}
+            title="Drehrichtung umkehren"
+            aria-label="Drehrichtung umkehren"
+            onClick={() => updateStyle({ turn: sel.turn === 'cw' ? 'ccw' : 'cw' })}
+          >
+            <RotateCcw aria-hidden="true" size={17} />
+          </button>
         )}
         {showText && (
           <>
@@ -850,7 +882,7 @@ export function DrawingEditor({
         <div
           className="relative mx-auto"
           // Ganze Fläche sichtbar: Breite folgt der verfügbaren Fensterhöhe
-          style={{ maxWidth: `min(1000px, calc((100vh - 21rem) * ${scene.w / scene.h}))` }}
+          style={{ maxWidth: `min(1000px, max(360px, calc((100vh - 21rem) * ${scene.w / scene.h})))` }}
         >
           <svg
             ref={svgRef}
@@ -902,13 +934,13 @@ export function DrawingEditor({
             {tool === 'select' &&
               scene.shapes.map((shape, i) => {
                 const common = {
-                  key: `hit-${i}`,
                   onPointerDown: (e: ReactPointerEvent) => onShapeDown(e, i),
                   style: { cursor: 'move' },
                 };
                 if (shape.kind === 'line')
                   return (
                     <line
+                      key={i}
                       {...common}
                       x1={shape.x1}
                       y1={shape.y1}
@@ -924,6 +956,7 @@ export function DrawingEditor({
                     pts.push(`${shape.points[k]},${shape.points[k + 1]}`);
                   return (
                     <polyline
+                      key={i}
                       {...common}
                       points={pts.join(' ')}
                       fill="none"
@@ -932,9 +965,14 @@ export function DrawingEditor({
                     />
                   );
                 }
+                if (shape.kind === 'cylinder')
+                  return (
+                    <circle key={i} {...common} cx={shape.cx} cy={shape.cy} r={shape.r} fill="transparent" />
+                  );
                 const b = shapeBounds(shape);
                 return (
                   <rect
+                    key={i}
                     {...common}
                     x={b.x - 4}
                     y={b.y - 4}

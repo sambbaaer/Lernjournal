@@ -485,7 +485,7 @@ export function ContextMenuHost() {
         void setJournalStatus(dispatch, j.id, 'archived');
         return;
       case 'restore':
-        void setJournalStatus(dispatch, j.id, 'draft');
+        void setJournalStatus(dispatch, j.id, j.completedAt ? 'completed' : 'draft');
         return;
       case 'collection-add':
         addToCollection(s, dispatch, j.id);

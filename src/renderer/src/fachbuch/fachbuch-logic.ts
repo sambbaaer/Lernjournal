@@ -135,6 +135,7 @@ export function relatedTags(
 }
 
 export type FachbuchItem = { journal: JournalSummary; hit: SearchHit | null };
+const STATUS_ORDER = { completed: 0, draft: 1, archived: 2 } as const;
 
 // Einträge der Ansicht. Ohne Suchbegriff: alle Journale im Ausschnitt
 // (neuestes Arbeitsdatum zuerst, wie die Journalliste). Mit Suchbegriff: die
@@ -148,7 +149,10 @@ export function fachbuchItems(
 ): { items: FachbuchItem[]; outsideScope: number } {
   if (!hits) {
     return {
-      items: visible.filter((j) => inScope(j, scope, terms)).map((journal) => ({ journal, hit: null })),
+      items: visible
+        .filter((j) => inScope(j, scope, terms))
+        .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status])
+        .map((journal) => ({ journal, hit: null })),
       outsideScope: 0,
     };
   }
@@ -161,7 +165,10 @@ export function fachbuchItems(
     if (inScope(journal, scope, terms)) items.push({ journal, hit });
     else outsideScope++;
   }
-  return { items, outsideScope };
+  return {
+    items: items.sort((a, b) => STATUS_ORDER[a.journal.status] - STATUS_ORDER[b.journal.status]),
+    outsideScope,
+  };
 }
 
 // «1 Journal», «3 Journale», «1 Treffer»

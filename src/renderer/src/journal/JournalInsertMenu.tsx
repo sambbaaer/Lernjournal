@@ -4,7 +4,7 @@
 // oder als Tabelle in den aktiven Abschnitt einzufügen.
 import { useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { ChevronDown, ClipboardPaste, FileText, Image, PencilRuler, Table } from 'lucide-react';
+import { ChevronUp, ClipboardPaste, FileText, Image, PencilRuler, Table } from 'lucide-react';
 import { DrawingEditor } from '../drawing/DrawingEditor';
 import { insertDrawing } from '../drawing/insert-drawing';
 import { BLOCKS, insertBlock, type BlockId } from '../editor/blocks';
@@ -17,6 +17,7 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
   const { editor } = useActiveEditor();
   const menu = useRef<HTMLDetailsElement>(null);
   const toggle = useRef<HTMLElement>(null);
+  const [availableHeight, setAvailableHeight] = useState(300);
   // Zeichnen: Ziel-Editor merken, solange der Zeichen-Editor offen ist
   const [drawingTarget, setDrawingTarget] = useState<Editor | null>(null);
 
@@ -119,6 +120,11 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
     <details
       ref={menu}
       className="relative"
+      onToggle={(event) => {
+        if (!event.currentTarget.open || !toggle.current) return;
+        const documentTop = event.currentTarget.closest('#document')?.getBoundingClientRect().top ?? 0;
+        setAvailableHeight(Math.max(80, toggle.current.getBoundingClientRect().top - documentTop - 8));
+      }}
       onBlur={(event) => {
         if (menu.current && !event.currentTarget.contains(event.relatedTarget)) menu.current.open = false;
       }}
@@ -135,9 +141,12 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
         onMouseDown={(e) => e.preventDefault()}
         className=" inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-md px-2 text-sm font-medium text-accent-strong hover:bg-selected"
       >
-        <ClipboardPaste aria-hidden="true" size={16} /> Einfügen <ChevronDown aria-hidden="true" size={14} />
+        <ClipboardPaste aria-hidden="true" size={16} /> Einfügen <ChevronUp aria-hidden="true" size={14} />
       </summary>
-      <div className="absolute left-0 z-10 mt-1 min-w-64 rounded-md border border-border-strong bg-surface p-1 text-sm shadow-md">
+      <div
+        className="absolute bottom-full left-0 z-30 mb-1 min-w-64 overflow-y-auto overscroll-contain rounded-md border border-border-strong bg-surface p-1 text-sm shadow-md"
+        style={{ maxHeight: availableHeight }}
+      >
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
@@ -147,7 +156,6 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
           <span className="flex items-center gap-2">
             <ClipboardPaste aria-hidden="true" size={16} /> Aus Zwischenablage (Text / Bild)
           </span>
-          <span className="text-xs text-ink-muted">Strg+V</span>
         </button>
         <button
           type="button"
@@ -158,7 +166,6 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
           <span className="flex items-center gap-2">
             <FileText aria-hidden="true" size={16} /> Nur Text übernehmen
           </span>
-          <span className="text-xs text-ink-muted">Strg+Umschalt+V</span>
         </button>
         <div className="my-1 border-t border-border-subtle" />
         <button

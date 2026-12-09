@@ -33,10 +33,12 @@ export function createTaxonomyHandlers(
       thenList(() => taxonomy.merge(kind, sourceId, targetId)),
     'taxonomy:delete': ({ kind, id }) => thenList(() => taxonomy.delete(kind, id)),
     'journal:setCategories': ({ id, categoryIds }) => {
+      journals.assertEditable(id);
       taxonomy.setJournalCategories(id, categoryIds);
       return { journal: journals.summary(id), taxonomy: taxonomy.list() };
     },
     'journal:setTags': ({ id, names }) => {
+      journals.assertEditable(id);
       taxonomy.setJournalTags(id, names);
       return { journal: journals.summary(id), taxonomy: taxonomy.list() };
     },

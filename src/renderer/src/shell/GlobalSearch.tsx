@@ -132,7 +132,7 @@ export function GlobalSearch({ available }: { available: boolean }) {
           autoComplete="off"
           spellCheck={false}
           aria-label="Journale durchsuchen"
-          aria-keyshortcuts="Control+K Control+Shift+F"
+          aria-keyshortcuts="Control+F Control+Shift+F"
           aria-autocomplete="list"
           aria-expanded={open}
           aria-controls={open ? LIST_ID : undefined}
@@ -155,7 +155,6 @@ export function GlobalSearch({ available }: { available: boolean }) {
           }}
           onKeyDown={onKeyDown}
         />
-        {available && <kbd aria-hidden="true">Strg K</kbd>}
       </div>
       {open && (
         <div className="global-search-panel">

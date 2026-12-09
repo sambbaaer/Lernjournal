@@ -23,7 +23,10 @@ export function targetSize(w: number, h: number, max = MAX_SIDE): { width: numbe
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
-export async function processImage(file: File): Promise<{ data: Uint8Array<ArrayBuffer>; name: string }> {
+export async function processImage(
+  file: File,
+  maxSide = MAX_SIDE,
+): Promise<{ data: Uint8Array<ArrayBuffer>; name: string }> {
   const type = SUPPORTED[file.type];
   if (!type) {
     if (/heic|heif/i.test(file.type) || /\.(heic|heif)$/i.test(file.name)) {
@@ -41,7 +44,7 @@ export async function processImage(file: File): Promise<{ data: Uint8Array<Array
   } catch {
     throw new ImageError(`«${file.name}» konnte nicht gelesen werden. Ist die Datei beschädigt?`);
   }
-  const { width, height } = targetSize(bitmap.width, bitmap.height);
+  const { width, height } = targetSize(bitmap.width, bitmap.height, maxSide);
   const canvas = new OffscreenCanvas(width, height);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new ImageError('Bild konnte nicht verarbeitet werden.');

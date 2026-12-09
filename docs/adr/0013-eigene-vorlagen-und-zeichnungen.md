@@ -18,6 +18,8 @@ Die Beschreibung ist eine Whitelist (zod, `src/shared/drawing.ts`) und wird im H
 
 Grenzen: 400 Formen je Zeichnung, 3000 Koordinaten je Freihandlinie, Zeichenfläche bis 1600 × 1200.
 
+Die überarbeiteten Druck-Bausteine zeigen das Prinzip eines Bogenoffset-Druckwerks. Feucht- und Farbauftragswalze berühren den Plattenzylinder. Gegenläufige Zylinder übertragen die Farbe über das Gummituch, und die eingezeichnete Bogenbahn verläuft tangential zwischen Gummituch- und Druckzylinder. Walzen im Farbwerk bilden eine zusammenhängende Kette. Die Drehrichtung jeder Walze und jedes Zylinders ist einzeln einstellbar. [Heidelberg zum Bogenoffset](https://www.heidelberg.com/global/media/global_media/investor_relations/news/2013_8/1307_heidelberg_listing_prospectus.pdf#page=118) · [Heidelberg zum Feuchtwerk](https://www.heidelberg.com/us/media/local_media/services___training_and_consulting/pdf/PMCA_Quality_Print_Chemistry.pdf)
+
 ## Akzentfarben
 
 Die Akzentfarben sind als Farbfächer mit PMS-Nummer und Name hinterlegt (Assistent und Einstellungen zeigen dieselbe Liste). Die Oberflächenfarben (Text, Knöpfe, Auswahl, hell/dunkel) werden beim Start aus dem Referenzton in OKLCH berechnet und als `<style>` eingefügt. Ein Unit-Test prüft für jede Farbe die WCAG-Kontraste. Neue Farben brauchen so nur einen Eintrag in `accent-color.ts`. Nummern und Namen sind ein Augenzwinkern und keine verbindliche Farbreferenz.

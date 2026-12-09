@@ -1,58 +1,81 @@
 // Dialog «Weblink einfügen». Nur https/http-Adressen; «www.» wird ergänzt.
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { webUrl, WebPreviewUrl, type WebPreview } from '@shared/web-preview';
+import { loadWebPreview } from './web-preview';
 
 export function normalizeUrl(input: string): string | null {
-  const v = input.trim();
-  if (!v) return null;
-  const withProto = /^www\./i.test(v) ? `https://${v}` : v;
-  try {
-    const u = new URL(withProto);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
-  } catch {
-    return null;
-  }
+  return webUrl(input)?.href ?? null;
 }
 
 export function LinkDialog({
   initial,
+  journalId,
+  existingCard,
   onSubmit,
   onRemove,
   onCancel,
 }: {
   initial: string;
-  onSubmit: (url: string) => void;
+  journalId: string;
+  existingCard?: WebPreview;
+  onSubmit: (url: string, preview: WebPreview | null) => void;
   onRemove: (() => void) | null;
   onCancel: () => void;
 }) {
   const [value, setValue] = useState(initial);
+  const [withPreview, setWithPreview] = useState(!initial || !!existingCard);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => inputRef.current?.select(), []);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current!;
+    dialog.showModal();
+    inputRef.current?.select();
+    return () => {
+      pending.current?.abort();
+      dialog.close();
+    };
+  }, []);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
+    if (pending.current) return;
     const url = normalizeUrl(value);
     if (!url) return setError('Bitte eine Webadresse eingeben, z. B. https://www.fogra.org');
-    onSubmit(url);
-  }
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onCancel();
+    if (!withPreview) return onSubmit(url, null);
+    if (!WebPreviewUrl.safeParse(url).success)
+      return setError(
+        'Für eine Vorschau braucht es eine Webadresse ohne Anmeldedaten und mit höchstens 2048 Zeichen.',
+      );
+    if (
+      existingCard?.url === url &&
+      (existingCard.title || existingCard.description || existingCard.mediaId)
+    ) {
+      onSubmit(url, existingCard);
+      return;
     }
+    setError(null);
+    setLoading(true);
+    const load = new AbortController();
+    pending.current = load;
+    const preview = await loadWebPreview(url, journalId, load.signal);
+    if (!load.signal.aborted) onSubmit(url, preview);
   }
 
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30" onKeyDown={onKeyDown}>
-      <form
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="link-title"
-        onSubmit={submit}
-        className="w-full max-w-md space-y-3 rounded-md bg-surface p-6 shadow-xl"
-      >
+  return createPortal(
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="link-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-md border border-border bg-surface text-ink shadow-xl backdrop:bg-black/40"
+    >
+      <form onSubmit={(event) => void submit(event)} className="space-y-3 p-6">
         <h2 id="link-title" className="text-lg font-semibold">
           Weblink
         </h2>
@@ -64,7 +87,11 @@ export function LinkDialog({
             ref={inputRef}
             id="link-url"
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            readOnly={loading}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(null);
+            }}
             placeholder="https://"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'link-error' : undefined}
@@ -76,13 +103,36 @@ export function LinkDialog({
             </p>
           )}
         </div>
+        <label className="flex min-h-6 items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={withPreview}
+            disabled={loading}
+            onChange={(event) => {
+              setWithPreview(event.target.checked);
+              setError(null);
+            }}
+            aria-describedby="link-preview-info"
+            className="h-4 w-4 accent-accent"
+          />
+          Als Vorschaukarte einfügen
+        </label>
+        <p id="link-preview-info" className="text-xs text-ink-muted">
+          Beim Übernehmen ruft Lernjournal die Webseite und ihr Vorschaubild ab, falls verfügbar.
+        </p>
+        {loading && (
+          <p role="status" className="text-sm text-ink-muted">
+            Vorschau wird geladen …
+          </p>
+        )}
         <div className="flex justify-between gap-2 pt-2">
           <div>
             {onRemove && (
               <button
                 type="button"
                 onClick={onRemove}
-                className="rounded-sm px-3 py-2 text-sm hover:bg-hover"
+                disabled={loading}
+                className="rounded-sm px-3 py-2 text-sm hover:bg-hover disabled:opacity-50"
               >
                 Link entfernen
               </button>
@@ -98,13 +148,15 @@ export function LinkDialog({
             </button>
             <button
               type="submit"
-              className="rounded-sm bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-action-hover"
+              disabled={loading}
+              className="rounded-sm bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-50"
             >
               Übernehmen
             </button>
           </div>
         </div>
       </form>
-    </div>
+    </dialog>,
+    document.body,
   );
 }

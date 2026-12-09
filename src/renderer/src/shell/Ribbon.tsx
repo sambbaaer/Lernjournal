@@ -7,6 +7,7 @@ import { useActiveEditor } from '../editor/EditorContext';
 import { CrossRefPicker } from '../editor/CrossRefPicker';
 import { registerEditorDialogs } from '../editor/editor-dialogs';
 import { LinkDialog } from '../editor/LinkDialog';
+import { webLinkText } from '../editor/web-preview';
 import { MerkstelleDialog } from '../editor/MerkstelleDialog';
 import { DrawingEditor } from '../drawing/DrawingEditor';
 import { insertDrawing } from '../drawing/insert-drawing';
@@ -148,9 +149,10 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
           }}
         />
       )}
-      {linkOpen && editor && (
+      {linkOpen && editor && state.openJournal && (
         <LinkDialog
           initial={linkKind === 'web' ? String(editor.getAttributes('link')['href'] ?? '') : ''}
+          journalId={state.openJournal.id}
           onCancel={() => {
             setLinkOpen(false);
             editor.commands.focus();
@@ -163,16 +165,25 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
                 }
               : null
           }
-          onSubmit={(url) => {
+          onSubmit={(url, preview) => {
             setLinkOpen(false);
+            if (editor.isDestroyed) return;
             const e = editor.chain().focus();
+            if (preview) {
+              if (linkKind === 'web') e.extendMarkRange('link').unsetLink();
+              const { $to } = editor.state.selection;
+              const end = $to.depth ? $to.after(1) : $to.pos;
+              const emptyParagraph =
+                $to.depth === 1 && $to.parent.type.name === 'paragraph' && !$to.parent.content.size;
+              const from = emptyParagraph ? $to.before(1) : end;
+              const content = [{ type: 'webPreview', attrs: preview }];
+              const trailingParagraph = end === editor.state.doc.content.size ? [{ type: 'paragraph' }] : [];
+              e.insertContentAt({ from, to: end }, [...content, ...trailingParagraph]).run();
+              return;
+            }
             if (editor.state.selection.empty && !editor.isActive('link')) {
               // Ohne Markierung: Adresse selbst als verlinkten Text einfügen
-              e.insertContent({
-                type: 'text',
-                text: url,
-                marks: [{ type: 'link', attrs: { href: url } }],
-              }).run();
+              e.insertContent(webLinkText(url)).run();
             } else {
               e.extendMarkRange('link').setLink({ href: url }).run();
             }

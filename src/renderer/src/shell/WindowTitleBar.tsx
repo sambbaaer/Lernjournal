@@ -1,13 +1,49 @@
 import { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Check, Save } from 'lucide-react';
 import appIcon from '../../../../assets/app-icon.svg';
 import { titleBarOverlayColors } from '../state/accent-color';
 import { useApp } from '../state/AppContext';
-import { commands } from '../state/commands';
+import { commands, saveJournal } from '../state/commands';
 import { formatShortcut } from '../state/shortcuts';
 import { GlobalSearch } from './GlobalSearch';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
+
+function SaveButton() {
+  const { state, dispatch } = useApp();
+  const [confirmation, setConfirmation] = useState(0);
+  useEffect(() => {
+    if (!confirmation) return;
+    const timeout = setTimeout(() => setConfirmation(0), 1400);
+    return () => clearTimeout(timeout);
+  }, [confirmation]);
+  const shortcut = formatShortcut(commands['journal.save'].shortcut!);
+  return (
+    <>
+      <button
+        type="button"
+        className="window-titlebar-button"
+        aria-label="Speichern"
+        aria-keyshortcuts="Control+S"
+        title={`Speichern (${shortcut})`}
+        data-saved={confirmation ? 'true' : undefined}
+        onClick={async () => {
+          setConfirmation(0);
+          if (await saveJournal(state, dispatch)) setConfirmation(Date.now());
+        }}
+      >
+        {confirmation ? (
+          <Check aria-hidden="true" size={17} strokeWidth={2.5} />
+        ) : (
+          <Save aria-hidden="true" size={16} />
+        )}
+      </button>
+      <span className="sr-only" role="status">
+        {confirmation ? 'Gespeichert' : ''}
+      </span>
+    </>
+  );
+}
 
 // Folgt «Systemeinstellung» dem Windows-Modus? Meldet Wechsel während der Sitzung.
 function useSystemDark(): boolean {
@@ -32,8 +68,7 @@ export function WindowTitleBar({
   context: string | null;
   projectKey: string | null;
 }) {
-  const { state, dispatch } = useApp();
-  const save = commands['journal.save'];
+  const { state } = useApp();
   const systemDark = useSystemDark();
   const dark = state.appearance === 'dark' || (state.appearance === 'system' && systemDark);
   const { color, symbolColor } = titleBarOverlayColors(state.accentColor, dark);
@@ -53,18 +88,7 @@ export function WindowTitleBar({
           {/* Schnellzugriff wie in Office: Speichern oben links. Lernjournal
               speichert ohnehin automatisch – der Knopf speichert Ausstehendes
               sofort und bestätigt es. */}
-          {projectKey && (
-            <button
-              type="button"
-              className="window-titlebar-button"
-              aria-label="Speichern"
-              aria-keyshortcuts="Control+S"
-              title={`Speichern (${formatShortcut(save.shortcut!)}) – Änderungen werden auch automatisch gespeichert`}
-              onClick={() => save.run(state, dispatch)}
-            >
-              <Save aria-hidden="true" size={16} />
-            </button>
-          )}
+          {projectKey && <SaveButton key={`${projectKey}/${state.view}/${state.openJournal?.id ?? ''}`} />}
           {context && (
             <span className="window-titlebar-context truncate" aria-hidden="true">
               {context}

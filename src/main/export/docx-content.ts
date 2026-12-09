@@ -55,6 +55,7 @@ import {
 import { annotatedMediaKey } from '@shared/annotation-key';
 import { CALC_LABELS, CALLOUT_LABELS, type CalcRole, type CalloutKind } from '@shared/editor-schema';
 import { journalIdFromHref, tagIdFromHref } from '@shared/links';
+import { WebPreviewSchema } from '@shared/web-preview';
 import { drawingKey } from './drawing-export';
 
 // --- Eingaben ---------------------------------------------------------------
@@ -466,6 +467,68 @@ const CALLOUT_COLORS: Record<CalloutKind, { border: string; fill: string }> = {
   tipp: { border: '0E7A0D', fill: 'E9F5E9' },
 };
 
+function webPreviewBlocks(node: TiptapNode, ctx: ContentContext, scope: Scope): Block[] {
+  const parsed = WebPreviewSchema.safeParse(node.attrs);
+  if (!parsed.success) return [];
+  const { url, title, description, mediaId } = parsed.data;
+  const image = mediaId ? ctx.media(mediaId) : undefined;
+  const content = [
+    new Paragraph({
+      spacing: { after: 60 },
+      children: [new TextRun({ text: cleanText(title || new URL(url).hostname), bold: true })],
+    }),
+  ];
+  if (image) {
+    content.push(
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [
+          new ImageRun({
+            type: image.type,
+            data: image.data,
+            transformation: fitImage(
+              image.widthPx,
+              image.heightPx,
+              Math.max(16, scope.maxImageWidthPx - 24),
+              cmToPx(3.2),
+            ),
+          }),
+        ],
+      }),
+    );
+  }
+  if (description) {
+    content.push(new Paragraph({ spacing: { after: 60 }, text: cleanText(description) }));
+  }
+  content.push(
+    new Paragraph({
+      spacing: { after: 0 },
+      children: [
+        new ExternalHyperlink({ link: url, children: [new TextRun({ text: url, style: 'Hyperlink' })] }),
+      ],
+    }),
+  );
+  const border = { style: BorderStyle.SINGLE, size: 5, color: '777585' };
+  return [
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: { top: border, bottom: border, left: border, right: border },
+      rows: [
+        new TableRow({
+          cantSplit: true,
+          children: [
+            new TableCell({
+              margins: { top: 120, bottom: 120, left: 160, right: 160 },
+              children: content,
+            }),
+          ],
+        }),
+      ],
+    }),
+    new Paragraph({ spacing: { after: 60 }, children: [new TextRun({ text: '', size: 6 })] }),
+  ];
+}
+
 // Hinweisbox (AJ-28): einzellige Tabelle – bleibt in Word ein Block, den man
 // verschieben und bearbeiten kann, und bricht sauber über Seiten um.
 function calloutBlock(node: TiptapNode, ctx: ContentContext): Table {
@@ -616,6 +679,9 @@ function blocks(nodes: TiptapNode[] | undefined, ctx: ContentContext, scope: Sco
       case 'drawing':
         out.push(...figureBlocks(node, ctx, scope));
         break;
+      case 'webPreview':
+        out.push(...webPreviewBlocks(node, ctx, scope));
+        break;
       case 'callout':
         out.push(calloutBlock(node, ctx), new Paragraph({}));
         break;
@@ -645,6 +711,7 @@ export function hasContent(doc: TiptapNode): boolean {
     (n.type === 'text' && (n.text ?? '').trim().length > 0) ||
     n.type === 'figure' ||
     n.type === 'drawing' ||
+    n.type === 'webPreview' ||
     n.type === 'table' ||
     n.type === 'calculation' ||
     (n.content ?? []).some(walk);

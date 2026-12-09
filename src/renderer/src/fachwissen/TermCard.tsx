@@ -1,7 +1,7 @@
 // Fachbuch: Karte eines automatisch erkannten Fachbegriffs (ADR 0014) –
-// Kurzerklärung, verwandte Begriffe, Leistungsziele und passende Dossiers.
+// Kurzerklärung, verwandte Begriffe und Leistungsziele.
 // Die Journale dazu zeigt das Fachbuch darunter wie bei einem Schlagwort.
-import { BookMarked, GraduationCap, Lightbulb } from 'lucide-react';
+import { GraduationCap, Lightbulb } from 'lucide-react';
 import { fachbegriff, leistungsziel } from '@shared/fachwissen/erkennen';
 
 const LERNORT = { betrieb: 'Betrieb', schule: 'Berufsfachschule' } as const;
@@ -25,14 +25,12 @@ export function TermCard({
       {b.kurz ? (
         <p className="flex gap-2 leading-relaxed">
           <Lightbulb aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-accent-strong" />
-          <span>
-            {b.kurz} <span className="text-xs text-ink-muted">(Glossar Ben-Wiki)</span>
-          </span>
+          <span>{b.kurz}</span>
         </p>
       ) : (
         <p className="flex gap-2 text-ink-muted">
           <Lightbulb aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
-          <span>Fachbegriff aus dem Fachlexikon – Erklärungen findest du im Dossier.</span>
+          <span>Für diesen Fachbegriff ist keine Kurzerklärung hinterlegt.</span>
         </p>
       )}
       {related.length > 0 && (
@@ -76,17 +74,6 @@ export function TermCard({
             ))}
           </ul>
         </div>
-      )}
-      {b.dossiers.length > 0 && (
-        <p className="flex flex-wrap items-center gap-1.5">
-          <BookMarked aria-hidden="true" size={16} className="shrink-0" />
-          <span className="text-ink-muted">Dossier:</span>
-          {b.dossiers.map((d, i) => (
-            <span key={d}>
-              «{d}»{i < b.dossiers.length - 1 ? ',' : ''}
-            </span>
-          ))}
-        </p>
       )}
       <p className="text-xs text-ink-muted">
         Automatisch erkannt. Hinweis, keine amtliche Zuordnung – ausschalten unter Einstellungen.

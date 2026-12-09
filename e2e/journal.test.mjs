@@ -94,11 +94,29 @@ test('Beschriftete Abschlussaktion im Journalkopf markiert und öffnet den Entwu
       .count(),
     0,
   );
+  const body = journal.getByRole('textbox', { name: 'Durchführung' });
+  await body.fill('Platte gewechselt und kontrolliert.');
   await complete.click();
   await draft.waitFor();
   assert.equal((await draft.innerText()).trim(), 'Wieder als Entwurf');
+  assert.equal(await journal.locator('[contenteditable="true"]').count(), 0);
+  assert.equal(await journal.getByLabel('Titel des Journals').getAttribute('readonly'), '');
+  assert.equal(await body.textContent(), 'Platte gewechselt und kontrolliert.');
+  await body.dblclick();
+  await live()
+    .getByText(/Wähle «Wieder als Entwurf»/)
+    .waitFor();
+  await body.press('Delete');
+  assert.equal(await body.textContent(), 'Platte gewechselt und kontrolliert.');
+  await journal.getByRole('button', { name: 'Für QV vormerken' }).click();
+  assert.equal(
+    await journal.getByRole('button', { name: 'Für QV vormerken' }).getAttribute('aria-pressed'),
+    'true',
+  );
+  assert.deepEqual(await runAxe(page), [], 'Abgeschlossenes Journal');
   await draft.click();
   await complete.waitFor();
+  await body.fill('Platte gewechselt, kontrolliert und freigegeben.');
   await complete.click();
   await draft.waitFor();
   await nav('Journale');

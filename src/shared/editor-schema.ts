@@ -14,6 +14,7 @@ import StarterKit from '@tiptap/starter-kit';
 import { AnnotationsSchema } from './annotations';
 import { DrawingSceneSchema } from './drawing';
 import type { Sections } from './journal';
+import { WebPreviewSchema } from './web-preview';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -85,6 +86,52 @@ export const Drawing = Node.create({
   },
   renderHTML({ HTMLAttributes }) {
     return ['figure', mergeAttributes(HTMLAttributes, { 'data-drawing': '' })];
+  },
+});
+
+export const WebPreviewCard = Node.create({
+  name: 'webPreview',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return {
+      url: { default: '', rendered: false },
+      title: { default: '', rendered: false },
+      description: { default: '', rendered: false },
+      mediaId: { default: null, rendered: false },
+    };
+  },
+  parseHTML() {
+    return [
+      {
+        tag: 'div[data-web-preview]',
+        getAttrs: (el) => {
+          const parsed = WebPreviewSchema.safeParse({
+            url: el.getAttribute('data-url'),
+            title: el.getAttribute('data-title') ?? '',
+            description: el.getAttribute('data-description') ?? '',
+            mediaId: null,
+          });
+          return parsed.success ? parsed.data : false;
+        },
+      },
+    ];
+  },
+  // Beim Kopieren bleiben Text und Adresse erhalten. Das Bild gehört zu
+  // einem Journal und seine ID darf nicht in ein anderes übernommen werden.
+  renderHTML({ node }) {
+    const { url, title, description } = WebPreviewSchema.parse(node.attrs);
+    return [
+      'div',
+      { 'data-web-preview': '', 'data-url': url, 'data-title': title, 'data-description': description },
+      ...(title ? [['strong', title] as const] : []),
+      ...(description ? [['p', description] as const] : []),
+      ['a', { href: url }, url],
+    ];
+  },
+  renderText({ node }) {
+    return [node.attrs['title'], node.attrs['description'], node.attrs['url']].filter(Boolean).join('\n');
   },
 });
 
@@ -295,6 +342,7 @@ export function baseExtensions() {
     CalcLine,
     Merkstelle,
     Drawing,
+    WebPreviewCard,
   ];
 }
 
@@ -351,6 +399,8 @@ export function validateSections(sections: Sections): void {
         if (typeof caption !== 'string' || caption.length > 500)
           throw new InvalidContentError('Ungültige Legende einer Zeichnung.');
       }
+      if (n.type.name === 'webPreview' && !WebPreviewSchema.safeParse(n.attrs).success)
+        throw new InvalidContentError('Ungültige Weblink-Vorschau.');
       // Links prüfen (das Schema selbst kennt keine erlaubten Protokolle)
       for (const mark of n.marks) {
         if (mark.type.name === 'link' && !ALLOWED_LINK.test(String(mark.attrs['href'] ?? ''))) {

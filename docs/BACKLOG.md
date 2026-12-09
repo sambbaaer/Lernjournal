@@ -102,3 +102,9 @@ Umgesetzt in drei Paketen: A (AJ-24, AJ-25, AJ-26, AJ-30) ohne Datenformat-Ände
 | AJ-37 ✔ | Journalkopf linksbündig | Angaben in Zeile 1, alle Aktionen in einer linksbündigen Zeile darunter | Rückmeldung |
 | AJ-38 ✔ | Speichern-Symbol oben links | Knopf in der Titelleiste (Strg+S), Statusleiste «Gespeichert» bzw. Hinweis «Keine offenen Änderungen» | Rückmeldung |
 | AJ-39 ✔ | Fachbegriffe automatisch erkennen | Mitgeliefertes Verzeichnis (BiPla-Glossar, Lexikon), Erkennung im Hauptprozess, Fachbuch-Bereich «Fachbegriffe», «Passt dazu» im Journal, abschaltbar (ADR 0014) | Rückmeldung |
+| AJ-40 ✔ | Weblink-Vorschaukarten | Vorauswahl mit Opt-out, lokal gespeicherter Titel, Beschreibung und Bild, sichtbare Adresse in Word und PDF, Datenformat 9 (ADR 0015) | Rückmeldung |
+| AJ-41 ✔ | Eigenständiges Glossar | Kurzerklärung, verwandte Begriffe und Bildungsplan-Hinweise ohne externe Verweise in den Fachbegriff-Karten | Rückmeldung |
+| AJ-42 ✔ | Druck-Schemas und Drehrichtung | Vereinfachtes Bogenoffset-Druckwerk mit tangentialem Bogenlauf, zusammenhängende Farbwerkswalzen und einzeln einstellbare Drehrichtungen | Rückmeldung |
+| AJ-43 ✔ | Abgeschlossene Journale lesen | Schreibschutz in Oberfläche und Journal-Dienst, Hinweis bei Bearbeitungsversuchen, explizit als Entwurf wieder öffnen, QV-Vormerkung bleibt möglich | Rückmeldung |
+| AJ-44 ✔ | Bedienelemente und Suche | Einfüge-Menü öffnet nach oben, Speichern zeigt kurz einen Haken, Strg+F fokussiert die Titelleistensuche, Kürzel bleiben im Kontextmenü sichtbar | Rückmeldung |
+| AJ-45 ✔ | Fachbuch als Arbeitsbuch | Themen und Nachschlagebereiche mit Suchfeld und Leseansicht direkt im Fachbuch, abgeschlossene Journale vor gekennzeichneten Entwürfen | Rückmeldung |

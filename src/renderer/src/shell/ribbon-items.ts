@@ -51,6 +51,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { journalIdFromHref } from '@shared/links';
+import { isJournalReadOnly, JOURNAL_READ_ONLY_NOTICE } from '@shared/journal';
 import { insertBlock, toggleCallout } from '../editor/blocks';
 import { insertImages, pasteFromClipboard, pickImageFiles } from '../editor/insert-image';
 import { setJournalStatus } from '../journal/actions';
@@ -105,6 +106,17 @@ export type RibbonGroup = { id: string; label: string; items: RibbonEntry[] };
 const NO_EDITOR = 'Zuerst in einen Abschnitt des Journals klicken';
 const onlyInJournal = ({ state }: RibbonCtx) =>
   state.openJournal && state.view === 'journal' ? null : 'Nur in einem geöffneten Journal verfügbar';
+const onlyEditableJournal = (ctx: RibbonCtx) => {
+  const journal = ctx.state.openJournal;
+  return (
+    onlyInJournal(ctx) ??
+    (journal && isJournalReadOnly(journal)
+      ? JOURNAL_READ_ONLY_NOTICE
+      : journal && ctx.state.journalStatusPending.includes(journal.id)
+        ? 'Der Journalstatus wird gespeichert …'
+        : null)
+  );
+};
 
 // Hilfsfunktion für Editor-Befehle: verfügbar, wenn ein Journal offen und ein
 // Abschnitt aktiv ist; «can» prüft zusätzlich, ob der Befehl gerade möglich ist.
@@ -126,8 +138,12 @@ function editorItem(
     icon,
     shortcut: opts.shortcut,
     iconOnly: opts.iconOnly ?? true,
-    disabledReason: ({ state, editor }) => {
-      if (state.view !== 'journal' || !editor || editor.isDestroyed) return NO_EDITOR;
+    disabledReason: (ctx) => {
+      const { editor } = ctx;
+      if (ctx.state.view !== 'journal' || !ctx.state.openJournal) return NO_EDITOR;
+      const locked = onlyEditableJournal(ctx);
+      if (locked) return locked;
+      if (!editor || editor.isDestroyed || !editor.isEditable) return NO_EDITOR;
       if (opts.can && !opts.can(editor)) return 'Hier gerade nicht möglich';
       return null;
     },
@@ -253,7 +269,7 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
           label: 'Abschnitt hinzufügen',
           icon: PanelTopOpen,
           iconOnly: false,
-          disabledReason: onlyInJournal,
+          disabledReason: onlyEditableJournal,
           run: ({ dispatch }) => dispatch({ type: 'openJournalSectionForm' }),
         },
       ],
@@ -382,10 +398,10 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
           icon: CircleCheck,
           iconOnly: false,
           disabledReason: onlyInJournal,
-          pressed: ({ state }) => state.openJournal?.status === 'completed',
+          pressed: ({ state }) => !!state.openJournal && isJournalReadOnly(state.openJournal),
           run: ({ state, dispatch }) => {
             const j = state.openJournal;
-            if (j) void setJournalStatus(dispatch, j.id, j.status === 'completed' ? 'draft' : 'completed');
+            if (j) void setJournalStatus(dispatch, j.id, isJournalReadOnly(j) ? 'draft' : 'completed');
           },
         },
       ],
@@ -399,7 +415,7 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
           label: 'Kategorien',
           icon: FolderTree,
           iconOnly: false,
-          disabledReason: onlyInJournal,
+          disabledReason: onlyEditableJournal,
           // Springt zur Kategorienauswahl im Journal (öffnet die Liste)
           run: ({ dispatch }) => dispatch({ type: 'requestFocus', target: 'journal-categories' }),
         },
@@ -408,7 +424,7 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
           label: 'Schlagwörter',
           icon: Tags,
           iconOnly: false,
-          disabledReason: onlyInJournal,
+          disabledReason: onlyEditableJournal,
           run: ({ dispatch }) => dispatch({ type: 'requestFocus', target: 'journal-tags' }),
         },
         {
@@ -417,7 +433,7 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
           label: 'Verknüpfen',
           icon: Link2,
           iconOnly: false,
-          disabledReason: onlyInJournal,
+          disabledReason: onlyEditableJournal,
           run: ({ dispatch }) => dispatch({ type: 'requestFocus', target: 'journal-links' }),
         },
       ],

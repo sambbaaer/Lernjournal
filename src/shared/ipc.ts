@@ -39,6 +39,7 @@ import { FachwissenScanSchema } from './fachwissen/ipc';
 import { McpCopyFieldSchema, McpDecisionResultSchema, McpDecisionSchema, McpStatusSchema } from './mcp';
 import { SearchRequestSchema, SearchResultSchema } from './search';
 import { CategoryName, TAXONOMY_KINDS, TagName, TaxonomySchema } from './taxonomy';
+import { WebPreviewResponse, WebPreviewUrl } from './web-preview';
 
 const TaxonomyId = z.uuid();
 
@@ -327,6 +328,10 @@ export const ipcContract = {
   },
 
   // --- Journal-Verknüpfungen (AJ-10) ---
+  'weblink:preview': {
+    request: z.strictObject({ url: WebPreviewUrl, kind: z.enum(['page', 'image']) }),
+    response: WebPreviewResponse,
+  },
   // Verknüpfungen in beiden Richtungen + Rückverweise aus dem Text
   'journal:links': { request: z.object({ id: JournalId }), response: JournalLinksSchema },
   // Verknüpfen/Lösen liefern die neue Liste und die Zusammenfassung des

@@ -54,6 +54,7 @@ export type AppState = {
   ribbonTab: RibbonTab;
   backstage: BackstagePage | null; // null = Datei-Menü geschlossen
   saveStatus: SaveStatus;
+  journalStatusPending: string[];
   journalDetailSave: { active: number; error: string | null };
   // Kurze Meldung in der Statusleiste (z. B. «Folgt in einem späteren Schritt»)
   notice: string | null;
@@ -173,6 +174,7 @@ export const initialState: AppState = {
   ribbonTab: 'start',
   backstage: null,
   saveStatus: { kind: 'idle' },
+  journalStatusPending: [],
   journalDetailSave: NO_DETAIL_WRITES,
   notice: null,
   focusRequest: null,
@@ -228,6 +230,7 @@ export type Action =
   | { type: 'journalDetailWriteFinished'; journalId: string; error?: string }
   | { type: 'notice'; text: string | null }
   | { type: 'requestFocus'; target: AppState['focusRequest'] }
+  | { type: 'journalStatusPending'; id: string; pending: boolean }
   | { type: 'projectState'; project: ProjectInfo | null; recent: RecentProject[]; suggestedLocation: string }
   | { type: 'projectOpened'; project: ProjectInfo }
   | { type: 'projectClosed' }
@@ -370,6 +373,13 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, backstage: null };
     case 'setSaveStatus':
       return state.openJournal?.id === action.journalId ? { ...state, saveStatus: action.status } : state;
+    case 'journalStatusPending':
+      return {
+        ...state,
+        journalStatusPending: action.pending
+          ? [...state.journalStatusPending, action.id]
+          : state.journalStatusPending.filter((id) => id !== action.id),
+      };
     case 'journalDetailWriteStarted':
       if (state.openJournal?.id !== action.journalId) return state;
       return { ...state, journalDetailSave: { active: state.journalDetailSave.active + 1, error: null } };

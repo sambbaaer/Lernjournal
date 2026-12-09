@@ -178,16 +178,6 @@ body {
   opacity: 1;
 }
 
-.global-search-field kbd {
-  flex: none;
-  padding: 0.05rem 0.3rem 0.1rem;
-  border: 1px solid var(--chrome-border);
-  border-radius: 4px;
-  font: inherit;
-  font-size: 0.68rem;
-  pointer-events: none;
-}
-
 .global-search-panel {
   position: absolute;
   top: calc(100% + 0.625rem);
@@ -641,8 +631,7 @@ body {
     gap: 0.6rem;
   }
 
-  .window-titlebar-name,
-  .global-search-field kbd {
+  .window-titlebar-name {
     display: none;
   }
 
@@ -730,6 +719,10 @@ body {
 .lj-editor.ProseMirror-focused {
   outline: 2px solid var(--lj-accent);
   outline-offset: 0;
+}
+.lj-editor[aria-readonly='true'] {
+  min-height: 1.5rem;
+  padding-inline: 0;
 }
 .lj-editor > * + * {
   margin-top: 0.6em;

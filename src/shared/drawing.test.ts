@@ -7,6 +7,7 @@ import {
   moveShape,
   printPreset,
   shapeBounds,
+  shapeElements,
   tidyScene,
   type DrawingScene,
 } from './drawing';
@@ -26,6 +27,39 @@ describe('Zeichnungen', () => {
       expect(DrawingSceneSchema.safeParse(s).success, id).toBe(true);
       expect(s.shapes.length).toBeGreaterThan(0);
     }
+  });
+
+  it('Walzen und Zylinder berühren sich und drehen an den Kontaktstellen gegenläufig', () => {
+    const offset = printPreset('offset-unit', 0, 0);
+    const cylinders = offset.filter((shape) => shape.kind === 'cylinder');
+    const inking = printPreset('inking', 0, 0).filter((shape) => shape.kind === 'cylinder');
+    const tangent = (a: (typeof cylinders)[number], b: (typeof cylinders)[number]) => {
+      expect(Math.hypot(a.cx - b.cx, a.cy - b.cy)).toBeCloseTo(a.r + b.r, 3);
+      expect(a.turn).not.toBe(b.turn);
+    };
+    for (const [a, b] of [
+      [0, 1],
+      [1, 2],
+      [0, 3],
+      [3, 4],
+      [0, 5],
+      [5, 6],
+    ] as const)
+      tangent(cylinders[a]!, cylinders[b]!);
+    for (let i = 1; i < inking.length; i++) tangent(inking[i - 1]!, inking[i]!);
+    const blanket = cylinders[1]!;
+    const impression = cylinders[2]!;
+    const paper = offset.find((shape) => shape.kind === 'line' && shape.end === 'arrow');
+    expect(blanket.turn).toBe('ccw');
+    expect(impression.turn).toBe('cw');
+    expect(paper).toMatchObject({ y1: blanket.cy + blanket.r, y2: impression.cy - impression.r });
+    if (paper?.kind !== 'line') throw new Error('Bogenlauf fehlt');
+    expect(paper.x1).toBeLessThan(blanket.cx);
+    expect(paper.x2).toBeGreaterThan(blanket.cx);
+    const path = (turn: typeof blanket.turn) =>
+      shapeElements({ ...blanket, turn }).find((element) => element.tag === 'path')?.attrs['d'];
+    expect(path('cw')).not.toBe(path('ccw'));
+    expect(path('none')).toBeUndefined();
   });
 
   it('werden beim Speichern geprüft (nur bekannte Formen, Farben, Zahlen)', () => {

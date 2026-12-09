@@ -3,6 +3,7 @@ import { annotationSvg, describeAnnotations, parseAnnotations } from '@shared/an
 import { DrawingSceneSchema, drawingToSvg } from '@shared/drawing';
 import { CALC_LABELS, CALLOUT_LABELS, type CalcRole, type CalloutKind } from '@shared/editor-schema';
 import { journalIdFromHref } from '@shared/links';
+import { WebPreviewSchema } from '@shared/web-preview';
 import {
   cleanText,
   formatDateCH,
@@ -76,6 +77,10 @@ figcaption { margin-top: 1.6mm; color: #4e4d60; font-size: 9pt; }
 .callout-tipp { border-color: #0e7a0d; background: #e9f5e9; }
 .callout-label { font-weight: 700; margin-bottom: 1mm; }
 .callout > :last-child { margin-bottom: 0; }
+.web-preview { display: flex; align-items: flex-start; gap: 3mm; break-inside: avoid; margin: 3mm 0; padding: 3mm; border: .6pt solid #777585; }
+.web-preview img { flex: none; margin: 0; max-width: 35mm; max-height: 24mm; }
+.web-preview div { min-width: 0; }
+.web-preview a { display: block; font-size: 9pt; }
 ul.tasks { list-style: none; padding-left: 1mm; }
 ul.tasks li { display: flex; gap: 2mm; }
 ul.tasks .box { flex: none; }
@@ -189,6 +194,16 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
           ? drawingToSvg(parsed.data, { title: caption || 'Zeichnung' })
           : '<p>[Zeichnung fehlt]</p>';
         return `<figure>${picture}<figcaption>Abbildung ${++figureNumber}${caption ? `: ${html(caption)}` : ''}</figcaption></figure>`;
+      }
+      case 'webPreview': {
+        const parsed = WebPreviewSchema.safeParse(node.attrs);
+        if (!parsed.success) return '';
+        const { url, title, description, mediaId } = parsed.data;
+        const img =
+          mediaId && input.images.has(mediaId)
+            ? `<img src="./image/${encodeURIComponent(mediaId)}" alt="">`
+            : '';
+        return `<aside class="web-preview">${img}<div><p><strong>${html(title || new URL(url).hostname)}</strong></p>${description ? `<p>${html(description)}</p>` : ''}<a href="${html(url)}">${html(url)}</a></div></aside>`;
       }
       case 'callout': {
         const kind = node.attrs?.['kind'] as CalloutKind;

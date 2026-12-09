@@ -194,11 +194,10 @@ test('Merkstelle: markieren, im Fachbuch finden, zurück ins Journal', async () 
   await entry.waitFor();
   assert.deepEqual(await runAxe(page), []);
   await page.getByRole('button', { name: /Im Journal «Bausteine im Druckbetrieb»/ }).click();
-  await page.waitForFunction(
-    () => document.querySelector('#journal-title')?.value === 'Bausteine im Druckbetrieb',
-  );
-  // Die Merkstelle ist im Editor ausgewählt
+  await page.getByRole('article', { name: 'Bausteine im Druckbetrieb' }).waitFor();
+  // Die Merkstelle ist in der Fachbuch-Leseansicht ausgewählt
   await page.waitForFunction(() => window.getSelection()?.toString() === 'Feuchtung');
+  await page.getByRole('button', { name: 'Zur Journalansicht' }).click();
 });
 
 test('Bild beschriften: Pfeil und Nummer, gespeichert und nach dem Öffnen sichtbar', async () => {

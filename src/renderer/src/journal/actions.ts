@@ -53,20 +53,34 @@ export async function openJournal(d: Dispatch, id: string): Promise<void> {
   d({ type: 'journalOpened', journal: res.data });
 }
 
+const changingStatuses = new Set<string>();
+
 export async function setJournalStatus(
   d: Dispatch,
   id: string,
   status: JournalSummary['status'],
 ): Promise<void> {
-  const res = await window.lernjournal.journal.setStatus({ id, status });
-  if (!res.ok) return fail(d, 'Status konnte nicht geändert werden.');
-  d({ type: 'journalUpserted', journal: res.data });
-  const msg = {
-    draft: 'Wieder als Entwurf markiert.',
-    completed: 'Als abgeschlossen markiert.',
-    archived: 'Archiviert.',
-  };
-  d({ type: 'notice', text: msg[status] });
+  if (changingStatuses.has(id)) return;
+  changingStatuses.add(id);
+  d({ type: 'journalStatusPending', id, pending: true });
+  try {
+    if (!(await saveIfNeeded()))
+      return fail(d, 'Speichere deine Änderungen zuerst. Der Status bleibt vorerst gleich.');
+    const res = await window.lernjournal.journal.setStatus({ id, status });
+    if (!res.ok) return fail(d, 'Status konnte nicht geändert werden.');
+    d({ type: 'journalUpserted', journal: res.data });
+    const msg = {
+      draft: 'Wieder als Entwurf markiert.',
+      completed: 'Als abgeschlossen markiert.',
+      archived: 'Archiviert.',
+    };
+    d({ type: 'notice', text: msg[status] });
+  } catch {
+    fail(d, 'Status konnte nicht geändert werden.');
+  } finally {
+    changingStatuses.delete(id);
+    d({ type: 'journalStatusPending', id, pending: false });
+  }
 }
 
 export async function duplicateJournal(d: Dispatch, id: string): Promise<void> {

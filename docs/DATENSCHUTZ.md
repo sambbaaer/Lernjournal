@@ -1,12 +1,12 @@
 # Datenschutzerklärung – Lernjournal
 
-Stand: 24.11.2026 (Version 0.1.0)
+Stand: 08.12.2026 (Version 0.4.0)
 
 ## Verantwortlich
 Samuel Baer, Luzern, Schweiz, <git@samuelbaer.ch>
 
 ## Kurz gesagt
-Lernjournal erhebt keine Personendaten. Alles, was du im Programm schreibst oder einfügst, bleibt auf deinem Computer. Das Programm baut keine Verbindung ins Internet auf.
+Lernjournal speichert deine Journale lokal. Wenn du einen Weblink als Vorschaukarte einfügst, fragt die App die eingegebene Webseite direkt ab und speichert die verfügbaren Vorschauinformationen in deinem Projekt.
 
 ## Welche Daten verarbeitet das Programm?
 - **Deine Inhalte** (Journale, Bilder, Kategorien, Schlagwörter, Profilangaben wie Name, Lehrbetrieb und Lehrbeginn) speichert Lernjournal ausschliesslich in dem Projektordner, den du selbst wählst (Vorschlag: `Dokumente\Lernjournal`). Dort liegen auch die automatischen Sicherungen.
@@ -16,10 +16,10 @@ Lernjournal erhebt keine Personendaten. Alles, was du im Programm schreibst oder
 
 Weder die Entwicklerin bzw. der Entwickler noch dein Lehrbetrieb oder deine Schule haben über das Programm Zugriff auf diese Daten.
 
-## Keine Übermittlung
+## Netzwerk und optionale Weblink-Vorschau
 - Lernjournal hat **keine Konten**, **keine Cloud-Funktion**, **keine Werbung**, **keine Nutzungsstatistik (Telemetrie)** und sendet **keine Absturzberichte**.
-- Das Programm baut **keine Netzwerkverbindungen** auf; Anfragen ins Internet sind im Programm gesperrt. Das wird bei jeder Programmversion automatisch geprüft.
-- Es gibt keine Weitergabe an Dritte, weil keine Daten das Gerät über das Programm verlassen.
+- Beim Übernehmen einer Weblink-Vorschau fragt Lernjournal die eingegebene Webadresse und gegebenenfalls die Adresse ihres Vorschaubilds ab. Diese Server können die angefragte Adresse einschliesslich URL-Parametern und die IP deines Anschlusses sehen. Der Abruf verwendet keine Cookies, Anmeldung oder Journalinhalte.
+- Im Dialog kannst du die Vorschau abwählen und die Adresse direkt als Textlink einfügen. Beim späteren Anzeigen, Sichern oder Exportieren der Karte liest das Programm die gespeicherte Vorschau aus deinem Projekt.
 
 ## Optionaler lokaler MCP-Zugang
 Wenn du in den Einstellungen den lokalen MCP-Zugang (`127.0.0.1`) ausdrücklich freischaltest (von Hand oder, falls du es einschaltest, automatisch beim Öffnen eines Projekts), kann ein auf deinem Computer verbundener MCP-Client die Journale des geöffneten Projekts lesen und Änderungsvorschläge einreichen. Ob und wie dieser verbundene Client Daten weiterverarbeitet, richtet sich nach dem von dir eingesetzten Client. Standardmässig ist der MCP-Zugang ausgeschaltet.

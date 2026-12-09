@@ -1,7 +1,10 @@
 // E2E: Rich-Text-Editor in den drei Abschnitten (AJ-06).
 import { test, before, after } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { launchApp, runAxe } from './helpers.mjs';
+import path from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { launchApp, runAxe, waitForNewSave } from './helpers.mjs';
 
 let app;
 let page;
@@ -111,10 +114,106 @@ test('Weblink: www-Adresse wird zu https, unzulässige Adressen werden abgelehnt
   await dialog.getByText('Bitte eine Webadresse eingeben').waitFor();
   assert.deepEqual(await runAxe(page), [], 'Linkdialog');
   await dialog.getByLabel('Adresse').fill('www.fogra.org');
+  const preview = dialog.getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' });
+  assert.equal(await preview.isChecked(), true);
+  await preview.uncheck();
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
   await saved();
   assert.equal(await editor('Reflexion').locator('a').getAttribute('href'), 'https://www.fogra.org/');
   await tab('Start').click();
+});
+
+test('Weblink-Karte übernimmt Seitendaten und Bild, bleibt offline gespeichert und lässt sich umwandeln', async () => {
+  // Kein externer Server im Test. Die echte Vorschaulogik ab dem
+  // IPC-Ergebnis, Bildaufbereitung und Journalspeicherung bleiben aktiv.
+  const png = readFileSync(new URL('fixtures/screenshot.png', import.meta.url)).toString('base64');
+  await app.evaluate(({ ipcMain }, png) => {
+    ipcMain.removeHandler('weblink:preview');
+    ipcMain.handle('weblink:preview', (_event, req) => {
+      if (req.kind === 'page')
+        return {
+          ok: true,
+          data: {
+            kind: 'page',
+            url: 'https://example.org/fachwissen/offset',
+            html: '<head><title>Seitentitel</title><meta property="og:title" content="Bogenoffset &amp; Farbe"><meta name="description" content="Grundlagen des indirekten Drucks."><meta property="og:image" content="bild.png"></head>',
+          },
+        };
+      if (req.url !== 'https://example.org/fachwissen/bild.png') return { ok: true, data: null };
+      return {
+        ok: true,
+        data: {
+          kind: 'image',
+          mime: 'image/png',
+          data: new Uint8Array(Buffer.from(png, 'base64')),
+        },
+      };
+    });
+  }, png);
+  await editor('Durchführung').click();
+  await tab('Einfügen').click();
+  await ribbon().getByRole('button', { name: 'Weblink' }).click();
+  const dialog = () => page.getByRole('dialog', { name: 'Weblink' });
+  const url = 'https://example.org/offset';
+  await dialog().getByLabel('Adresse').fill(url);
+  await waitForNewSave(page, () => dialog().getByRole('button', { name: 'Übernehmen' }).click());
+  const card = () => editor('Durchführung').locator('.lj-web-preview');
+  assert.match(await card().innerText(), /Bogenoffset & Farbe\s+Grundlagen des indirekten Drucks/);
+  assert.match(await card().innerText(), /https:\/\/example.org\/offset/);
+  await card().locator('img').waitFor();
+  await page.waitForFunction(() => document.querySelector('.lj-web-preview img')?.naturalWidth > 0);
+  assert.deepEqual(await runAxe(page), [], 'Weblink-Karte');
+  await app.close();
+  ({ app, page } = await launchApp({ dir }));
+  await page
+    .getByRole('navigation', { name: 'Hauptnavigation' })
+    .getByRole('button', { name: 'Journale' })
+    .click();
+  await page.getByRole('row', { name: /Farbmessung am Druckbogen/ }).dblclick();
+  await card().getByText('Bogenoffset & Farbe').waitFor();
+  await page.waitForFunction(() => document.querySelector('.lj-web-preview img')?.naturalWidth > 0);
+  const targets = { docx: path.join(dir, 'Linkkarte.docx'), pdf: path.join(dir, 'Linkkarte.pdf') };
+  await app.evaluate(({ dialog }, targets) => {
+    dialog.showSaveDialog = async (...args) => {
+      const extension = args.at(-1).filters[0].extensions[0];
+      return { canceled: false, filePath: targets[extension] };
+    };
+  }, targets);
+  const exports = await page.evaluate(async () => {
+    const list = await window.lernjournal.journal.list({ includeArchived: false });
+    const id = list.data.find((journal) => journal.title === 'Farbmessung am Druckbogen').id;
+    const req = { id, noticeAccepted: true };
+    return [
+      await window.lernjournal.export.journalDocx(req),
+      await window.lernjournal.export.journalPdf(req),
+    ];
+  });
+  for (const result of exports) assert.equal(result.data?.status, 'saved', JSON.stringify(result));
+  const docx = unzipSync(readFileSync(targets.docx));
+  const xml = strFromU8(docx['word/document.xml']);
+  assert.match(xml, /Bogenoffset &amp; Farbe/);
+  assert.ok(xml.includes(url));
+  assert.ok(Object.keys(docx).some((file) => file.startsWith('word/media/') && file.endsWith('.png')));
+  const pdf = readFileSync(targets.pdf).toString('latin1');
+  assert.match(pdf, /^%PDF-/);
+  assert.match(pdf, /\/Subtype\s*\/Image\b/);
+  assert.ok(pdf.includes(url));
+
+  await card().getByRole('button', { name: 'Weblink-Vorschau bearbeiten' }).click();
+  await dialog().getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' }).uncheck();
+  await waitForNewSave(page, () => dialog().getByRole('button', { name: 'Übernehmen' }).click());
+  assert.equal(await editor('Durchführung').getByRole('link', { name: url }).getAttribute('href'), url);
+  assert.equal(await card().count(), 0);
+
+  await editor('Durchführung').press('Control+End');
+  await tab('Einfügen').click();
+  await ribbon().getByRole('button', { name: 'Weblink' }).click();
+  await dialog().getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' }).check();
+  await dialog().getByLabel('Adresse').fill('http://localhost/offline');
+  await waitForNewSave(page, () => dialog().getByRole('button', { name: 'Übernehmen' }).click());
+  await card().getByText('http://localhost/offline', { exact: true }).waitFor();
+  assert.equal(await card().locator('img').count(), 0);
+  assert.equal(await editor('Durchführung').locator('a[href$="/offline"]').count(), 0);
 });
 
 test('Strg+S speichert sofort; Dokumentansicht mit Inhalt ist barrierefrei', async () => {
@@ -175,8 +274,12 @@ test('Menüband «Start → Einfügen» und der «Einfügen»-Knopf am Seitenend
     await editor('Reflexion').locator('strong').filter({ hasText: 'Einfügeprobe' }).waitFor();
 
     const doc = page.getByRole('article', { name: 'Journal' });
-    await doc.locator('summary', { hasText: 'Einfügen' }).click();
-    await doc.getByRole('button', { name: /Nur Text übernehmen/ }).click();
+    const trigger = doc.locator('summary', { hasText: 'Einfügen' });
+    await trigger.click();
+    const plainPaste = doc.getByRole('button', { name: /Nur Text übernehmen/ });
+    const [anchor, item] = await Promise.all([trigger.boundingBox(), plainPaste.boundingBox()]);
+    assert.ok(anchor && item && item.y + item.height < anchor.y, 'Einfüge-Menü klappt nach oben');
+    await plainPaste.click();
     await editor('Reflexion').getByText('NurTextProbe').waitFor();
 
     await doc.locator('summary', { hasText: 'Einfügen' }).click();

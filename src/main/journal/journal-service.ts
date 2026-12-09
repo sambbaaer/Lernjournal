@@ -6,6 +6,8 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_JOURNAL_TEMPLATE,
+  isJournalReadOnly,
+  JOURNAL_READ_ONLY_NOTICE,
   type JournalDetail,
   type JournalMeta,
   type JournalSummary,
@@ -13,7 +15,7 @@ import {
   type Sections,
 } from '@shared/journal';
 import { newJournalSections } from '@shared/journal-templates';
-import { validateSections } from '@shared/editor-schema';
+import { InvalidContentError, validateSections } from '@shared/editor-schema';
 import { effectiveSchoolYear, localIsoDate } from '@shared/school-year';
 import { transaction, type Db } from '../db/connection';
 import type { LinkService } from '../links/link-service';
@@ -188,7 +190,7 @@ export class JournalService {
   }
 
   updateMeta(id: string, meta: JournalMeta): JournalSummary {
-    this.row(id);
+    this.assertEditable(id);
     transaction(this.db, () => {
       this.db
         .prepare(
@@ -210,7 +212,7 @@ export class JournalService {
 
   // Inhalt und Anordnung speichern – nur nach Prüfung gegen das Editor-Schema
   updateSections(id: string, sections: Sections): JournalSummary {
-    this.row(id);
+    this.assertEditable(id);
     validateSections(sections); // wirft InvalidContentError
     transaction(this.db, () => {
       // Nur Bilder dieses Journals; Legenden in die Tabelle media übernehmen
@@ -223,6 +225,12 @@ export class JournalService {
     return this.toSummary(this.row(id), this.apprenticeshipStart());
   }
 
+  assertEditable(id: string): void {
+    const row = this.row(id);
+    if (isJournalReadOnly({ status: row.status, completedAt: row.completed_at }))
+      throw new InvalidContentError(JOURNAL_READ_ONLY_NOTICE);
+  }
+
   setStatus(id: string, status: JournalSummary['status']): JournalSummary {
     const current = this.row(id);
     const ts = this.now().toISOString();
@@ -230,9 +238,7 @@ export class JournalService {
     // beim Archivieren behalten (ein archiviertes Journal kann abgeschlossen gewesen sein)
     const completedAt =
       status === 'completed'
-        ? current.status === 'completed'
-          ? current.completed_at
-          : ts
+        ? (current.completed_at ?? ts)
         : status === 'draft'
           ? null
           : current.completed_at;

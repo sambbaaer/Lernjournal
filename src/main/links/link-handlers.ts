@@ -15,10 +15,12 @@ export function createLinkHandlers(
   return {
     'journal:links': ({ id }) => links.list(id),
     'journal:link': ({ id, otherId }) => {
+      journals.assertEditable(id);
       links.add(id, otherId);
       return result(id);
     },
     'journal:unlink': ({ id, otherId }) => {
+      journals.assertEditable(id);
       links.remove(id, otherId);
       return result(id);
     },

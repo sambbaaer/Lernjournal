@@ -77,6 +77,8 @@ test('Journale mit Text, Bildlegende, Schlagwort und Kategorie anlegen', async (
       .check(),
   );
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Als abgeschlossen markieren', exact: true }).click();
+  await page.getByRole('button', { name: 'Wieder als Entwurf', exact: true }).waitFor();
 
   await newJournal('Papier lagern');
   await waitForNewSave(page, async () => {
@@ -159,7 +161,7 @@ test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema
 
 test('Globale Direktwahl öffnet mit Pfeiltaste und Enter ein Journal', async () => {
   await nav('Einstellungen').click();
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Control+f');
   await searchBox().fill('luft');
   await preview()
     .getByRole('option', { name: /Papier lagern/ })
@@ -178,6 +180,30 @@ test('Globale Direktwahl öffnet mit Pfeiltaste und Enter ein Journal', async ()
   await nav('Fachbuch').click();
   assert.equal(await searchBox().inputValue(), 'luft');
   await hit(/Papier lagern/).waitFor();
+});
+
+test('Fachbuch zeigt abgeschlossene Journale vor Entwürfen und öffnet sie zum Lesen', async () => {
+  await page.getByRole('searchbox', { name: 'Im Fachbuch suchen' }).fill('');
+  const list = page.getByRole('list', { name: 'Journale', exact: true });
+  const [complete, draft] = await list.getByRole('button').allTextContents();
+  assert.match(complete, /Kühlung der Druckmaschine.*Abgeschlossen/);
+  assert.match(draft, /Papier lagern.*Entwurf/);
+  if (process.env.LJ_SCREENSHOTS)
+    await page.screenshot({ path: path.join(process.env.LJ_SCREENSHOTS, 'fachbuch-uebersicht.png') });
+  await list.getByRole('button', { name: /Kühlung der Druckmaschine/ }).click();
+  const reader = page.getByRole('article', { name: 'Kühlung der Druckmaschine' });
+  await reader.getByRole('heading', { name: 'Durchführung' }).waitFor();
+  await reader.getByText('Kontrollstreifen am Bogen').waitFor();
+  await reader.locator('img').waitFor();
+  assert.equal(await reader.locator('[contenteditable="true"]').count(), 0);
+  assert.deepEqual(await runAxe(page), []);
+  if (process.env.LJ_SCREENSHOTS)
+    await page.screenshot({ path: path.join(process.env.LJ_SCREENSHOTS, 'fachbuch-lesen.png') });
+  await page.getByRole('button', { name: 'Zur Übersicht' }).click();
+  await list.getByRole('button', { name: /Papier lagern.*Entwurf/ }).click();
+  const draftReader = page.getByRole('article', { name: 'Papier lagern' });
+  await draftReader.getByText(/Luftfeuchtigkeit im Lager/).waitFor();
+  assert.equal(await draftReader.locator('[contenteditable="true"]').count(), 0);
 });
 
 test('Suchindex neu aufbauen (Einstellungen) und Suche nach Neustart', async () => {

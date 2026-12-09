@@ -200,7 +200,9 @@ export function JournalList() {
             <button
               type="button"
               className={toolButton}
-              onClick={() => void setJournalStatus(dispatch, selected.id, 'draft')}
+              onClick={() =>
+                void setJournalStatus(dispatch, selected.id, selected.completedAt ? 'completed' : 'draft')
+              }
             >
               <ArchiveRestore aria-hidden="true" size={16} /> Wiederherstellen
             </button>

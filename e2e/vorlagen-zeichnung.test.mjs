@@ -78,6 +78,15 @@ test('Zeichnung mit Druck-Baustein einfügen, beschriften und wieder bearbeiten'
   const editor = page.getByRole('dialog', { name: 'Zeichnung erstellen' });
   await editor.waitFor();
   await editor.getByRole('combobox').first().selectOption('offset-unit');
+  const cylinders = editor.getByLabel('Zylinder / Walze auswählen');
+  const direction = editor.getByLabel('Drehrichtung', { exact: true });
+  assert.equal(await direction.inputValue(), 'cw');
+  await cylinders.selectOption({ label: 'Zylinder / Walze 2' });
+  assert.equal(await direction.inputValue(), 'ccw');
+  await editor.getByRole('button', { name: 'Drehrichtung umkehren' }).click();
+  assert.equal(await direction.inputValue(), 'cw');
+  await cylinders.selectOption({ label: 'Zylinder / Walze 3' });
+  await direction.selectOption('none');
 
   // Rechteck aufziehen
   await editor.getByRole('button', { name: 'Rechteck' }).click();
@@ -106,6 +115,11 @@ test('Zeichnung mit Druck-Baustein einfügen, beschriften und wieder bearbeiten'
   const edit = page.getByRole('dialog', { name: 'Zeichnung bearbeiten' });
   await edit.waitFor();
   assert.equal(await edit.getByRole('button', { name: 'Rückgängig' }).isDisabled(), true);
+  await edit.getByLabel('Zylinder / Walze auswählen').selectOption({ label: 'Zylinder / Walze 2' });
+  assert.equal(await edit.getByLabel('Drehrichtung', { exact: true }).inputValue(), 'cw');
+  await edit.getByLabel('Zylinder / Walze auswählen').selectOption({ label: 'Zylinder / Walze 3' });
+  assert.equal(await edit.getByLabel('Drehrichtung', { exact: true }).inputValue(), 'none');
+  await page.keyboard.press('Escape'); // Auswahl aufheben
   await edit.getByRole('button', { name: 'Abbrechen' }).click();
   await edit.waitFor({ state: 'detached' });
   assert.equal(await figure.locator('.lj-drawing-frame > svg rect').count(), before);

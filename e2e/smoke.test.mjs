@@ -32,6 +32,7 @@ test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
     module: typeof globalThis.module,
     ipcRenderer: typeof globalThis.ipcRenderer,
     bridgeKeys: Object.keys(globalThis.lernjournal),
+    webLinkKeys: Object.keys(globalThis.lernjournal.webLink),
     mcpKeys: Object.keys(globalThis.lernjournal.mcp),
   }));
   assert.deepEqual(r, {
@@ -44,6 +45,7 @@ test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
       'project',
       'profile',
       'media',
+      'webLink',
       'template',
       'journal',
       'search',
@@ -53,6 +55,7 @@ test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
       'backup',
       'taxonomy',
     ],
+    webLinkKeys: ['preview'],
     mcpKeys: [
       'status',
       'setActive',

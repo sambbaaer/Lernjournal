@@ -6,7 +6,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 
 ## Installation und Build
 - **Für Lernende:** Lernjournal lässt sich ohne Adminrechte aus dem **Microsoft Store** installieren. Ist der Store gesperrt: `Lernjournal-Portable-<Version>.exe` ohne Installation. Der NSIS-Installer `Lernjournal-Setup-<Version>.exe` bleibt als Testinstaller bzw. für die Schul-IT. Daten liegen im selbst gewählten Projektordner; Deinstallieren löscht ihn nie. Windows 10/11, x64.
-- **Für Schul-IT und Lehrbetriebe:** [docs/IT-MERKBLATT.md](docs/IT-MERKBLATT.md) (Speicherorte, keine Netzwerkverbindungen, Signaturstatus, Freigabe auf verwalteten Geräten).
+- **Für Schul-IT und Lehrbetriebe:** [docs/IT-MERKBLATT.md](docs/IT-MERKBLATT.md) (Speicherorte, optionale Weblink-Vorschauen, Signaturstatus, Freigabe auf verwalteten Geräten).
 - **Build:** `npm ci`, dann unter Windows `npm run dist:win` (alle drei Ziele zum Testen) bzw. `npm run dist:store` (Store-Paket) und `npm run dist:exe` (portable + Testinstaller) → `dist/`. Store-Identität, Code-Signing, Prüfung und Selbsttest: [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md#paketierung-release-und-code-signing-aj-16-aj-16b). Die Windows-CI baut alle drei bei jedem Push, installiert das MSIX mit Testzertifikat und legt die Pakete als Artefakte ab.
 
 ## Fixe Entscheidungen
@@ -22,6 +22,8 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - Optionale, konfigurierbare Windows-11-Erinnerung (Opt-in im Einrichtungsassistenten und in den Einstellungen, Standard 30 Tage) mit den Aktionen «Neues Journal» und «Nicht jetzt».
 - Lokaler Projektordner; vollständiger portabler `.ajournal`-ZIP-Export.
 - PDF und bearbeitbares Word als Einzel- oder Sammelexport. Für die IPA/QV vorgemerkte Journale lassen sich im Export übernehmen und als PDF zusammenstellen.
+- Weblinks lassen sich als Vorschaukarte einfügen. Die verfügbare Seitenvorschau wird beim Einfügen abgerufen und mit der ausgeschriebenen Adresse in Journal, Word und PDF gezeigt.
+- Zeichen-Bausteine für Bogenoffset, Farbwerk und Bogenlauf. Die Drehrichtung lässt sich je Zylinder und Walze umstellen oder ausblenden.
 - Fachspezifische Bausteine unter «Einfügen»: Hinweisboxen «Merke», «Achtung», «Tipp», abhakbare Checklisten, Rechenblock (Gegeben → Formel → Rechnung → Ergebnis) und Störungstabelle (Symptom → Ursache → Massnahme).
 - Querverweise mit `[[`: Link auf ein anderes Journal, ein Schlagwort (öffnet das Fachbuch) oder eine Merkstelle.
 - Fotos direkt beschriften: Pfeile, Kreise, Nummern und kurze Texte – das Foto bleibt unverändert, im Word- und PDF-Export erscheint die Beschriftung mit.
@@ -31,7 +33,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - Schnellsuche mit Strg+Umschalt+K über Journale, Schlagwörter, Text und Befehle. Startseite mit Fortschritt (Journale pro Semester, QV-Vormerkungen) ohne doppelte Listen.
 - Einstellbares Farbschema mit Hell, Dunkel und Systemeinstellung.
 - Optionaler lokaler MCP-Zugang unter «Einstellungen → MCP». Vorhandene Journale suchen, lesen, überarbeiten und verknüpfen. Neue Entwürfe lassen sich separat freigeben. Für Claude Desktop per Erweiterung mit einem Klick eingerichtet. [Was ist MCP und wie richte ich es ein?](docs/MCP.md).
-- Eigenständige Windows-Titelleiste mit App-Symbol, nativen Fensterknöpfen und globaler Journalsuche (`Strg+K` oder `Strg+Umschalt+F`). Direkttreffer öffnen das Journal, die vollständige Trefferliste lässt sich im Fachbuch nach Themen und Schlagwörtern filtern.
+- Eigenständige Windows-Titelleiste mit App-Symbol, nativen Fensterknöpfen und globaler Journalsuche (`Strg+F` oder `Strg+Umschalt+F`). Im Fachbuch lassen sich abgeschlossene Journale und gekennzeichnete Entwürfe direkt lesen und nach Themen, Fachbegriffen und Merkstellen erschliessen.
 - Schweizer Hochdeutsch: «…», ss statt ß.
 
 ## Für Coding-Agents

@@ -39,6 +39,7 @@ import { createTemplateHandlers } from './templates/template-handlers';
 import { TemplateService } from './templates/template-service';
 import { JournalService } from './journal/journal-service';
 import { createLinkHandlers } from './links/link-handlers';
+import { createWebPreviewHandler } from './links/web-preview';
 import { LinkService } from './links/link-service';
 import { MediaService } from './media/media-service';
 import { McpAccessStore } from './mcp/access';
@@ -315,7 +316,8 @@ function lockDownSession() {
       });
     });
   }
-  // Keine Verbindungen ins Internet (offline-first, SPEC: kein Remote-Content).
+  // Der Renderer lädt keinen Remote-Content. Der optionale Abruf von
+  // Linkvorschauen im Hauptprozess verwendet diese Sitzung nicht.
   // Erlaubt bleiben nur das eigene Protokoll, devtools und der lokale Dev-Server.
   ses.webRequest.onBeforeRequest((details, callback) => {
     const u = details.url;
@@ -496,6 +498,7 @@ function registerIpc() {
       ...createTemplateHandlers(templates),
       ...createTaxonomyHandlers(taxonomy, journals),
       ...createLinkHandlers(links, journals),
+      'weblink:preview': createWebPreviewHandler(),
       ...createSearchHandlers(search),
       'merkstellen:list': () => merkstellen.list(),
       'fachwissen:scan': () => fachwissen.scan(),
@@ -529,7 +532,10 @@ function registerIpc() {
         await writeMcpb(file, { ...mcp.target(), version: app.getVersion() });
         return true;
       },
-      'media:add': ({ journalId, data, originalName }) => media.add({ journalId, data, originalName }),
+      'media:add': ({ journalId, data, originalName }) => {
+        journals.assertEditable(journalId);
+        return media.add({ journalId, data, originalName });
+      },
       ...createExportHandlers({
         service: exporter,
         printPdf,

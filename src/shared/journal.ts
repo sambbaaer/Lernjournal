@@ -68,6 +68,13 @@ export const JournalSummarySchema = z.object({
 });
 export type JournalSummary = z.infer<typeof JournalSummarySchema>;
 
+export const JOURNAL_READ_ONLY_NOTICE =
+  'Dieses Journal ist abgeschlossen. Wähle «Wieder als Entwurf», um es zu bearbeiten.';
+
+export function isJournalReadOnly(journal: Pick<JournalSummary, 'status' | 'completedAt'>): boolean {
+  return journal.status === 'completed' || (journal.status === 'archived' && journal.completedAt !== null);
+}
+
 export const JournalDetailSchema = JournalSummarySchema.extend({
   createdAt: z.string(),
   sections: SectionsSchema,
@@ -117,6 +124,10 @@ export function plainTextOf(node: unknown): string {
   }
   // Zeichnungen: Legende wie bei Bildern
   if (n.type === 'drawing' && typeof n.attrs?.['caption'] === 'string') own = n.attrs['caption'];
+  if (n.type === 'webPreview')
+    own = [n.attrs?.['title'], n.attrs?.['description'], n.attrs?.['url']]
+      .filter((value) => typeof value === 'string' && value)
+      .join('\n');
   if (n.type === 'callout') own = `${CALLOUT_TEXT[String(n.attrs?.['kind'])] ?? 'Hinweis'}:`;
   const children = Array.isArray(n.content) ? n.content.map(plainTextOf) : [];
   const inline = n.type === 'paragraph' || n.type === 'heading' || n.type === 'calcLine';

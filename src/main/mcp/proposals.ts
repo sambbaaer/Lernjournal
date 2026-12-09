@@ -47,6 +47,7 @@ export class McpProposals {
   }
 
   edit(id: string, revision: string, edits: z.infer<typeof EditSchema>[]) {
+    this.deps.journals.assertEditable(id);
     const original = this.deps.journals.get(id);
     if (journalRevision(original) !== revision)
       throw new McpError('Das Journal wurde geändert. Lies es erneut.');
@@ -66,6 +67,7 @@ export class McpProposals {
   }
 
   link(id: string, otherId: string) {
+    this.deps.journals.assertEditable(id);
     if (id === otherId) throw new McpError('Ein Journal kann nicht mit sich selbst verknüpft werden.');
     const source = this.deps.journals.get(id);
     const target = this.deps.journals.get(otherId);
@@ -82,6 +84,7 @@ export class McpProposals {
           throw new StaleProposal(
             'Ein Journaltitel wurde geändert. Bitte lass die Verknüpfung erneut vorschlagen.',
           );
+        this.deps.journals.assertEditable(id);
         this.deps.links.add(id, otherId);
         return { journal: this.deps.journals.get(id), relatedId: otherId };
       },

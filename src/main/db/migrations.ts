@@ -55,6 +55,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // Ergänzt nur Fehlendes: Testversionen von 0.3.0 führten dieselben Tabellen
   // schon als Version 7 (siehe schema-v8.ts)
   { version: 8, name: 'Eigene Journalvorlagen', up: migrateOwnTemplates },
+  // Neuer Editor-Knoten im Journal-JSON, Tabellenstruktur bleibt gleich.
+  { version: 9, name: 'Weblink-Vorschaukarten', up: () => {} },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

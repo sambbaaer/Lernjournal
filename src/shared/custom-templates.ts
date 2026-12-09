@@ -163,9 +163,11 @@ export function builtinTemplateSections(id: JournalTemplateId): TemplateSection[
 
 // Bilder liegen als Dateien beim Journal – in einer Vorlage hätten sie keinen
 // Bestand. Darum fallen sie beim Übernehmen weg (Zeichnungen bleiben).
-function withoutFigures(doc: SectionDocument): SectionDocument {
+function withoutJournalMedia(doc: SectionDocument): SectionDocument {
   const strip = (node: Record<string, unknown>): Record<string, unknown> => {
     const content = node['content'];
+    if (node['type'] === 'webPreview')
+      return { ...node, attrs: { ...(node['attrs'] as object), mediaId: null } };
     if (!Array.isArray(content)) return node;
     const kept = (content as Record<string, unknown>[]).filter((c) => c['type'] !== 'figure').map(strip);
     return { ...node, content: kept };
@@ -178,7 +180,7 @@ function withoutFigures(doc: SectionDocument): SectionDocument {
 export function templateSectionsFromJournal(sections: Sections, withContent: boolean): TemplateSection[] {
   return sections.slice(0, TEMPLATE_SECTIONS_MAX).map(({ heading, doc }) => ({
     heading,
-    doc: withContent ? withoutFigures(structuredClone(doc)) : structuredClone(EMPTY_DOCUMENT),
+    doc: withContent ? withoutJournalMedia(structuredClone(doc)) : structuredClone(EMPTY_DOCUMENT),
   }));
 }
 

@@ -9,7 +9,6 @@ export type CommandId =
   | 'file.open'
   | 'journal.new'
   | 'journal.save'
-  | 'journal.find'
   | 'search.quick'
   | 'global.search'
   | 'region.next'
@@ -24,7 +23,28 @@ export type Command = {
   run: (s: AppState, dispatch: (a: Action) => void) => void;
 };
 
-const NO_JOURNAL = 'Nur in einem geöffneten Journal verfügbar';
+export async function saveJournal(s: AppState, d: (action: Action) => void): Promise<boolean> {
+  if (s.openJournal && s.view === 'journal') {
+    if (s.pristineJournalId === s.openJournal.id) {
+      d({
+        type: 'notice',
+        text: 'Noch nichts zu speichern – das neue Journal wird gespeichert, sobald du etwas schreibst.',
+      });
+      return false;
+    }
+    const alreadySaved = s.saveStatus.kind === 'idle' || s.saveStatus.kind === 'saved';
+    const saving = saveNow();
+    if (saving) {
+      if (!(await saving)) return false;
+      if (alreadySaved)
+        d({ type: 'notice', text: 'Keine offenen Änderungen – Lernjournal speichert automatisch.' });
+      return true;
+    }
+  }
+  if (s.saveStatus.kind === 'idle' || s.saveStatus.kind === 'saved')
+    d({ type: 'notice', text: 'Nichts zu speichern – Änderungen werden automatisch gespeichert.' });
+  return false;
+}
 
 export const commands: Record<CommandId, Command> = {
   'file.open': {
@@ -52,45 +72,12 @@ export const commands: Record<CommandId, Command> = {
     // Es wird automatisch gespeichert. Der Befehl (Strg+S, Speichern-Symbol in
     // der Titelleiste) speichert Ausstehendes sofort und sagt, was passiert ist –
     // niemals «Gespeichert», wenn nichts gespeichert wurde (SPEC).
-    run: (s, d) => {
-      if (s.openJournal && s.view === 'journal') {
-        if (s.pristineJournalId === s.openJournal.id) {
-          d({
-            type: 'notice',
-            text: 'Noch nichts zu speichern – das neue Journal wird gespeichert, sobald du etwas schreibst.',
-          });
-          return;
-        }
-        const hadChanges = s.saveStatus.kind === 'pending' || s.saveStatus.kind === 'error';
-        const saving = saveNow();
-        if (saving) {
-          void saving.then((ok) => {
-            if (!ok) return; // Fehler zeigt die Statusleiste mit «Erneut versuchen»
-            // Mit Änderungen meldet die Statusleiste «Gespeichert»; sonst ein Hinweis
-            if (!hadChanges)
-              d({
-                type: 'notice',
-                text: 'Keine offenen Änderungen – Lernjournal speichert automatisch.',
-              });
-          });
-          return;
-        }
-      }
-      if (s.saveStatus.kind === 'idle' || s.saveStatus.kind === 'saved')
-        d({ type: 'notice', text: 'Nichts zu speichern – Änderungen werden automatisch gespeichert.' });
-    },
-  },
-  'journal.find': {
-    id: 'journal.find',
-    label: 'Im Journal suchen',
-    shortcut: 'Ctrl+F',
-    disabledReason: () => NO_JOURNAL,
-    run: () => {},
+    run: (s, d) => void saveJournal(s, d),
   },
   'global.search': {
     id: 'global.search',
     label: 'Journale durchsuchen',
-    shortcut: 'Ctrl+K',
+    shortcut: 'Ctrl+F',
     disabledReason: (s) => (s.project ? null : 'Zuerst ein Lernjournal-Projekt öffnen'),
     run: (_s, d) => d({ type: 'requestFocus', target: 'global-search' }),
   },

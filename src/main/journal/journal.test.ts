@@ -127,6 +127,19 @@ describe('Journal-Dienst', () => {
     expect(s.completedAt).toBeNull();
   });
 
+  it('abgeschlossene Journale sind geschützt, bleiben aber für das QV vormerkbar', () => {
+    const j = journals.create({ title: 'Plattenwechsel' });
+    const meta = { ...j, title: 'Geändert' };
+    journals.setStatus(j.id, 'completed');
+    expect(() => journals.updateMeta(j.id, meta)).toThrow(/Wieder als Entwurf/);
+    expect(() => journals.updateSections(j.id, j.sections)).toThrow(/Wieder als Entwurf/);
+    expect(journals.setQvSelected(j.id, true).qvSelected).toBe(true);
+    journals.setStatus(j.id, 'archived');
+    expect(() => journals.updateMeta(j.id, meta)).toThrow(/Wieder als Entwurf/);
+    journals.setStatus(j.id, 'draft');
+    expect(journals.updateMeta(j.id, meta).title).toBe('Geändert');
+  });
+
   it('Duplizieren: neuer Entwurf mit Inhalt, Kategorien und Schlagwörtern, aber ohne Verknüpfungen', () => {
     const a = journals.create({ title: 'Farbmessung', workDate: '2026-01-10' });
     const b = journals.create({ title: 'Anderes' });

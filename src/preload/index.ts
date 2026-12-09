@@ -52,6 +52,9 @@ const api: LernjournalApi = {
   media: {
     add: (req) => ipcRenderer.invoke('media:add', req),
   },
+  webLink: {
+    preview: (req) => ipcRenderer.invoke('weblink:preview', req),
+  },
   template: {
     overview: () => ipcRenderer.invoke('template:overview'),
     save: (req) => ipcRenderer.invoke('template:save', req),

@@ -42,25 +42,29 @@ export function DrawingView({ node, updateAttributes, selected, editor, getPos }
           </button>
         )}
       </div>
-      <figcaption>
-        <input
-          aria-label="Legende der Zeichnung"
-          value={caption}
-          maxLength={500}
-          placeholder="Legende hinzufügen, z. B. «Aufbau eines Offset-Druckwerks»"
-          onChange={(e) => updateAttributes({ caption: e.target.value })}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const pos = typeof getPos === 'function' ? getPos() : undefined;
-              if (pos === undefined) return;
-              e.currentTarget.blur();
-              editor.commands.setTextSelection(pos + node.nodeSize);
-              editor.view.focus();
-            }
-          }}
-        />
-      </figcaption>
+      {editable ? (
+        <figcaption>
+          <input
+            aria-label="Legende der Zeichnung"
+            value={caption}
+            maxLength={500}
+            placeholder="Legende hinzufügen, z. B. «Aufbau eines Offset-Druckwerks»"
+            onChange={(e) => updateAttributes({ caption: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const pos = typeof getPos === 'function' ? getPos() : undefined;
+                if (pos === undefined) return;
+                e.currentTarget.blur();
+                editor.commands.setTextSelection(pos + node.nodeSize);
+                editor.view.focus();
+              }
+            }}
+          />
+        </figcaption>
+      ) : (
+        caption && <figcaption className="text-sm text-ink-muted">{caption}</figcaption>
+      )}
       {editing && parsed.success && (
         <DrawingEditor
           initial={parsed.data}

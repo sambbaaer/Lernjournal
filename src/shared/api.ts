@@ -44,6 +44,9 @@ export interface LernjournalApi {
   media: {
     add: Call<'media:add'>;
   };
+  webLink: {
+    preview: Call<'weblink:preview'>;
+  };
   template: {
     overview: Call<'template:overview'>;
     save: Call<'template:save'>;

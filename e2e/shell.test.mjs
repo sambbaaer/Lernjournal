@@ -125,7 +125,7 @@ test('Datei-Menü: Alt+D öffnet, Esc schliesst, Fokus zurück auf «Datei»', a
   const dialog = page.getByRole('dialog', { name: 'Datei' });
   await dialog.waitFor();
   assert.equal(await page.title(), 'Datei – Lernjournal');
-  await page.keyboard.press('Control+k');
+  await page.keyboard.press('Control+f');
   await page.waitForFunction(() => document.activeElement?.id === 'global-search');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), true);
@@ -170,7 +170,7 @@ test('Dunkelmodus: Oberfläche und geöffnete globale Suche bestehen die axe-Pr�
   await scheme.selectOption('dark');
   await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   try {
-    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Control+f');
     await page.waitForFunction(() => document.activeElement?.id === 'global-search');
     assert.deepEqual(await runAxe(page), []);
   } finally {

@@ -24,7 +24,7 @@ import { JournalPicker } from './JournalPicker';
 const chip =
   'inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-canvas py-0.5 pl-2.5 pr-1 text-sm';
 
-export function LinkFields({ journalId }: { journalId: string }) {
+export function LinkFields({ journalId, readOnly }: { journalId: string; readOnly: boolean }) {
   const { state, dispatch } = useApp();
   const { linked, mentionedIn } = state.openJournalLinks;
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -61,33 +61,40 @@ export function LinkFields({ journalId }: { journalId: string }) {
               {linked.map((j) => (
                 <li key={j.id} className={chip}>
                   <JournalButton journal={j} />
-                  <button
-                    type="button"
-                    aria-label={`Verknüpfung mit «${displayTitle(j.title)}» lösen`}
-                    title="Verknüpfung lösen (das Journal bleibt bestehen)"
-                    onClick={() => void unlinkJournals(dispatch, journalId, j.id)}
-                    className="grid size-6 place-items-center rounded-full text-ink-muted hover:bg-hover hover:text-ink"
-                  >
-                    <X aria-hidden="true" size={12} />
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      aria-label={`Verknüpfung mit «${displayTitle(j.title)}» lösen`}
+                      title="Verknüpfung lösen (das Journal bleibt bestehen)"
+                      onClick={() => void unlinkJournals(dispatch, journalId, j.id)}
+                      className="grid size-6 place-items-center rounded-full text-ink-muted hover:bg-hover hover:text-ink"
+                    >
+                      <X aria-hidden="true" size={12} />
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-          <button
-            type="button"
-            aria-describedby={labelId}
-            onClick={() => setPickerOpen(true)}
-            className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-accent hover:bg-hover"
-          >
-            <Plus aria-hidden="true" size={14} /> Journal verknüpfen …
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              aria-describedby={labelId}
+              onClick={() => setPickerOpen(true)}
+              className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-accent hover:bg-hover"
+            >
+              <Plus aria-hidden="true" size={14} /> Journal verknüpfen …
+            </button>
+          )}
         </div>
-        {linked.length === 0 && (
-          <p className="mt-1 text-xs text-ink-muted">
-            Freiwillig – verbindet verwandte Journale. Der Verweis erscheint in beiden.
-          </p>
-        )}
+        {linked.length === 0 &&
+          (readOnly ? (
+            <span>–</span>
+          ) : (
+            <p className="mt-1 text-xs text-ink-muted">
+              Freiwillig – verbindet verwandte Journale. Der Verweis erscheint in beiden.
+            </p>
+          ))}
       </div>
 
       {mentionedIn.length > 0 && (
@@ -105,7 +112,7 @@ export function LinkFields({ journalId }: { journalId: string }) {
         </>
       )}
 
-      {pickerOpen && (
+      {!readOnly && pickerOpen && (
         <JournalPicker
           title="Journal verknüpfen"
           confirmLabel="Verknüpfen"

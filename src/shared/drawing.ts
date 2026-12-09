@@ -150,12 +150,12 @@ function arrowHead(
   fromY: number,
   width: number,
   color: string,
+  size = arrowLength(width),
 ): SvgEl | null {
   const len = Math.hypot(tipX - fromX, tipY - fromY);
   if (len < 0.01) return null;
   const ux = (tipX - fromX) / len;
   const uy = (tipY - fromY) / len;
-  const size = Math.max(9, width * 3.6);
   const bx = tipX - ux * size;
   const by = tipY - uy * size;
   const px = -uy * size * 0.5;
@@ -279,19 +279,20 @@ export function shapeElements(shape: Shape): SvgEl[] {
           attrs: { cx: r1(cx), cy: r1(cy), r: r1(Math.max(1.5, r * 0.07)), fill: stroke, stroke: 'none' },
         },
       ];
-      if (shape.turn !== 'none' && r >= 10) {
-        // Bogen auf 60 % des Radius, von −50° bis +50° (oben), Pfeil am Ende
-        const ar = r * 0.62;
+      if (shape.turn !== 'none' && r >= 8) {
+        // Über einen Halbkreis um die Achse. Die Spitze folgt der Tangente
+        // und bleibt auch bei kleiner Walze innerhalb des Umfangs.
+        const ar = r * 0.65;
         const cw = shape.turn === 'cw';
-        const a0 = ((cw ? -140 : -40) * Math.PI) / 180;
-        const a1 = ((cw ? -40 : -140) * Math.PI) / 180;
+        const a0 = ((cw ? 155 : 25) * Math.PI) / 180;
+        const a1 = ((cw ? 25 : 155) * Math.PI) / 180;
         const p0 = [cx + ar * Math.cos(a0), cy + ar * Math.sin(a0)] as const;
         const p1 = [cx + ar * Math.cos(a1), cy + ar * Math.sin(a1)] as const;
-        const aw = Math.max(1, Math.min(width, r * 0.06));
+        const aw = Math.max(0.8, Math.min(width, r * 0.08));
         out.push({
           tag: 'path',
           attrs: {
-            d: `M ${r1(p0[0])} ${r1(p0[1])} A ${r1(ar)} ${r1(ar)} 0 0 ${cw ? 1 : 0} ${r1(p1[0])} ${r1(p1[1])}`,
+            d: `M ${r1(p0[0])} ${r1(p0[1])} A ${r1(ar)} ${r1(ar)} 0 1 ${cw ? 1 : 0} ${r1(p1[0])} ${r1(p1[1])}`,
             fill: 'none',
             ...stroked(stroke, aw, false),
           },
@@ -306,6 +307,7 @@ export function shapeElements(shape: Shape): SvgEl[] {
           p1[1] - ty * 10,
           aw,
           stroke,
+          Math.min(r * 0.55, Math.max(9, r * 0.3)),
         );
         if (head) out.push(head);
       }
@@ -429,8 +431,8 @@ export function tidyScene(scene: DrawingScene): DrawingScene {
 export const PRINT_PRESETS = [
   {
     id: 'offset-unit',
-    label: 'Offset-Druckwerk',
-    description: 'Platten-, Gummituch- und Druckzylinder mit Farb- und Feuchtwerk',
+    label: 'Offset-Druckwerk (Bogen)',
+    description: 'Prinzip eines Bogenoffset-Druckwerks mit Farbwerk, Feuchtwerk und Druckspalt',
   },
   { id: 'inking', label: 'Farbwerk-Walzen', description: 'Walzenkette vom Farbkasten zur Platte' },
   { id: 'register', label: 'Passkreuze', description: 'Vier Passkreuze in CMYK' },
@@ -464,7 +466,14 @@ const cyl = (cx: number, cy: number, r: number, turn: 'cw' | 'ccw' | 'none', fil
   width: 2,
   turn,
 });
-const arrow = (x1: number, y1: number, x2: number, y2: number, stroke = K, width = 2): Shape => ({
+const arrow = (
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  stroke = K,
+  width = 2,
+): Extract<Shape, { kind: 'line' }> => ({
   kind: 'line',
   x1,
   y1,
@@ -476,56 +485,68 @@ const arrow = (x1: number, y1: number, x2: number, y2: number, stroke = K, width
   start: 'none',
   end: 'arrow',
 });
+const leader = (x1: number, y1: number, x2: number, y2: number): Shape => ({
+  ...arrow(x1, y1, x2, y2, '#646464', 1),
+  end: 'none',
+});
 
 // Bausteine um (ox, oy) herum anordnen (links oben)
 export function printPreset(id: PrintPresetId, ox: number, oy: number): Shape[] {
   const at = (shapes: Shape[]) => shapes.map((s) => moveShape(s, ox, oy));
   switch (id) {
     case 'offset-unit':
-      // Zylinder berühren sich (Abstand der Mitten = Summe der Radien)
+      // Vereinfachter Bogenoffset. An der Platte folgen in Drehrichtung
+      // Feuchten, Einfärben und Übertragen ans Gummituch. Gegenläufige
+      // Zylinder führen den Bogen am Druckspalt nach rechts.
       return at([
-        // Farbwerk: zwei Auftragswalzen und eine Reiberwalze
-        cyl(129, 142, 16, 'ccw', '#dadada'),
-        cyl(194, 133, 16, 'ccw', '#dadada'),
-        cyl(161, 112, 15, 'cw', '#dadada'),
-        // Feuchtwerk
-        cyl(101, 188, 15, 'ccw', '#b3dff6'),
-        cyl(73, 197, 13, 'cw', '#b3dff6'),
-        // Platten-, Gummituch-, Druckzylinder
-        cyl(170, 200, 55, 'cw'),
-        cyl(248, 278, 55, 'ccw'),
-        cyl(326, 356, 55, 'cw'),
-        label(232, 160, 'Plattenzylinder'),
-        label(310, 250, 'Gummituchzylinder'),
-        label(388, 362, 'Druckzylinder'),
-        label(122, 88, 'Farbwerk', 13),
-        label(10, 160, 'Feuchtwerk', 13),
-        // Bogen läuft durch den Spalt zwischen Gummituch- und Druckzylinder
-        arrow(187, 417, 387, 217, '#e5007d', 3),
-        label(150, 448, 'Bogenlauf', 13),
+        cyl(320, 168, 50, 'cw', '#e5eaf0'),
+        cyl(320, 268, 50, 'ccw', '#eee2ef'),
+        cyl(320, 384, 66, 'cw', '#f3eedf'),
+        cyl(320, 101, 17, 'ccw', '#dadada'), // Farbauftragswalze
+        cyl(320, 68, 16, 'cw', '#dadada'),
+        cyl(256, 168, 14, 'ccw', '#c5e6f4'), // Feuchtauftragswalze
+        cyl(229, 168, 13, 'cw', '#c5e6f4'),
+        leader(343, 83, 374, 83),
+        label(381, 89, 'Farbwerk', 17),
+        leader(190, 168, 208, 168),
+        label(86, 174, 'Feuchtwerk', 17),
+        leader(378, 168, 401, 168),
+        label(408, 174, 'Plattenzylinder', 17),
+        leader(378, 268, 401, 268),
+        label(408, 274, 'Gummituchzylinder', 17),
+        leader(394, 384, 417, 384),
+        label(424, 390, 'Druckzylinder', 17),
+        arrow(136, 318, 528, 318, '#2f4fa2', 2.5),
+        label(136, 302, 'Bogenlauf', 17),
       ]);
     case 'inking':
       return at([
         {
           kind: 'rect',
           x: 0,
-          y: 0,
-          w: 90,
-          h: 40,
+          y: 72,
+          w: 100,
+          h: 30,
           stroke: K,
           fill: '#dadada',
           width: 2,
           dash: false,
           rounded: false,
         },
-        label(4, 60, 'Farbkasten', 13),
-        cyl(130, 20, 16, 'cw', '#dadada'),
-        cyl(170, 50, 14, 'ccw', '#dadada'),
-        cyl(210, 20, 16, 'cw', '#dadada'),
-        cyl(250, 50, 14, 'ccw', '#dadada'),
-        cyl(290, 85, 14, 'cw', '#dadada'),
-        cyl(330, 150, 50, 'ccw'),
-        label(390, 155, 'Plattenzylinder', 13),
+        cyl(114, 102, 14, 'cw', '#dadada'),
+        cyl(146, 102, 18, 'ccw', '#dadada'),
+        cyl(185, 102, 21, 'cw', '#dadada'),
+        cyl(226, 102, 20, 'ccw', '#dadada'),
+        cyl(295, 102, 49, 'cw', '#e5eaf0'),
+        label(5, 125, 'Farbkasten', 15),
+        leader(114, 122, 114, 144),
+        label(91, 163, 'Duktor', 15),
+        leader(185, 74, 185, 54),
+        label(162, 46, 'Reiber', 15),
+        leader(226, 128, 226, 144),
+        label(175, 163, 'Auftragswalze', 15),
+        leader(352, 102, 372, 102),
+        label(380, 108, 'Plattenzylinder', 15),
       ]);
     case 'register':
       return at(
@@ -637,8 +658,8 @@ export function printPreset(id: PrintPresetId, ox: number, oy: number): Shape[] 
           dash: false,
           rounded: false,
         },
-        arrow(20, 170, 200, 170, K, 2.5),
-        label(60, 195, 'Laufrichtung', 13),
+        arrow(75, 113, 75, 29, '#2f4fa2', 2.5),
+        label(93, 77, 'Transportrichtung', 14),
         label(8, -10, 'Greiferkante', 12),
         {
           kind: 'line',

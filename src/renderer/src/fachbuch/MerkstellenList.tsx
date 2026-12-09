@@ -4,13 +4,20 @@
 // Der Text steht nur im Journal – hier wird nichts kopiert oder gespeichert.
 import { BookmarkCheck } from 'lucide-react';
 import type { Merkstelle } from '@shared/merkstellen';
-import { displayTitle, formatDate, openLinkedJournal } from '../journal/actions';
-import { useApp } from '../state/AppContext';
+import { displayTitle, formatDate } from '../journal/actions';
+import { StatusBadge } from '../journal/StatusBadge';
 import { EmptyState } from '../views/EmptyState';
 import { groupByLetter } from './fachbuch-logic';
 
-export function MerkstellenList({ items, query }: { items: Merkstelle[]; query: string }) {
-  const { dispatch } = useApp();
+export function MerkstellenList({
+  items,
+  query,
+  onRead,
+}: {
+  items: Merkstelle[];
+  query: string;
+  onRead: (id: string, mark: string) => void;
+}) {
   if (items.length === 0) {
     return query.trim() ? (
       <p className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-sm text-ink-muted">
@@ -31,16 +38,15 @@ export function MerkstellenList({ items, query }: { items: Merkstelle[]; query: 
           <ul className="divide-y divide-border-subtle rounded-md border border-border bg-surface">
             {group.items.map((m) => (
               <li key={m.id} className="space-y-1 px-4 py-3">
-                <p className="font-semibold">{m.term}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold">
+                  <span>{m.term}</span>
+                  {m.status !== 'completed' && <StatusBadge status={m.status} />}
+                </p>
                 {m.text && m.text !== m.term && <p className="text-sm">«{m.text}»</p>}
                 {m.context && m.context !== m.text && <p className="text-sm text-ink-muted">{m.context}</p>}
                 <button
                   type="button"
-                  onClick={() => {
-                    // Der Abschnitt mit der Merkstelle markiert sie nach dem Öffnen (SectionEditor)
-                    dispatch({ type: 'revealMerkstelle', id: m.id });
-                    void openLinkedJournal(dispatch, m.journalId);
-                  }}
+                  onClick={() => onRead(m.journalId, m.id)}
                   className="text-sm text-accent underline hover:bg-hover"
                 >
                   Im Journal «{displayTitle(m.journalTitle)}» ({formatDate(m.workDate)}) öffnen

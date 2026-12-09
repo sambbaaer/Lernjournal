@@ -88,29 +88,33 @@ export function FigureView({ node, updateAttributes, selected, editor, getPos }:
           }}
         />
       )}
-      <figcaption>
-        <input
-          ref={inputRef}
-          aria-label="Bildlegende"
-          value={caption}
-          maxLength={500}
-          placeholder="Legende hinzufügen, z. B. «Kontrollstreifen auf dem Druckbogen»"
-          onChange={(e) => updateAttributes({ caption: e.target.value, alt: e.target.value })}
-          onKeyDown={(e) => {
-            // Enter: zurück in den Text unterhalb des Bildes
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const pos = typeof getPos === 'function' ? getPos() : undefined;
-              if (pos === undefined) return;
-              // Fokus SOFORT in den Editor (Tiptaps focus() wartet einen Bildaufbau –
-              // schnell getippte Zeichen landeten sonst noch in der Legende)
-              e.currentTarget.blur();
-              editor.commands.setTextSelection(pos + node.nodeSize);
-              editor.view.focus();
-            }
-          }}
-        />
-      </figcaption>
+      {editor.isEditable ? (
+        <figcaption>
+          <input
+            ref={inputRef}
+            aria-label="Bildlegende"
+            value={caption}
+            maxLength={500}
+            placeholder="Legende hinzufügen, z. B. «Kontrollstreifen auf dem Druckbogen»"
+            onChange={(e) => updateAttributes({ caption: e.target.value, alt: e.target.value })}
+            onKeyDown={(e) => {
+              // Enter: zurück in den Text unterhalb des Bildes
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const pos = typeof getPos === 'function' ? getPos() : undefined;
+                if (pos === undefined) return;
+                // Fokus SOFORT in den Editor (Tiptaps focus() wartet einen Bildaufbau –
+                // schnell getippte Zeichen landeten sonst noch in der Legende)
+                e.currentTarget.blur();
+                editor.commands.setTextSelection(pos + node.nodeSize);
+                editor.view.focus();
+              }
+            }}
+          />
+        </figcaption>
+      ) : (
+        caption && <figcaption className="text-sm text-ink-muted">{caption}</figcaption>
+      )}
     </NodeViewWrapper>
   );
 }

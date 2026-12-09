@@ -19,6 +19,7 @@ import {
 import { createPortal } from 'react-dom';
 import { ChevronDown, Ellipsis } from 'lucide-react';
 import { formatShortcut } from '../state/shortcuts';
+import { JOURNAL_READ_ONLY_NOTICE } from '@shared/journal';
 import { fitRibbon, type RibbonLayout } from './ribbon-layout';
 import { isMenu, type RibbonCtx, type RibbonEntry, type RibbonGroup, type RibbonItem } from './ribbon-items';
 import { handleRovingKeys } from './roving';
@@ -70,6 +71,7 @@ function RibbonButton({
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
         if (!reason) item.run?.(ctx);
+        else if (reason === JOURNAL_READ_ONLY_NOTICE) ctx.dispatch({ type: 'notice', text: reason });
       }}
       className={buttonClass(!!reason, !!pressed)}
     >
@@ -278,7 +280,6 @@ function MenuItem({ item, ctx, onRun }: { item: RibbonItem; ctx: RibbonCtx; onRu
     >
       <Icon aria-hidden="true" size={16} strokeWidth={1.75} />
       <span className="flex-1">{item.label}</span>
-      {item.shortcut && <span className="text-xs text-ink-muted">{formatShortcut(item.shortcut)}</span>}
       {checked && <span aria-hidden="true">✓</span>}
     </button>
   );
