@@ -215,7 +215,8 @@ Screenreader, Auslöser aus den beiden Erinnerungsleisten.
 ### AJ-52 Dot: Grafik und Komponente · M
 
 **Umfang:**
-- SVG-Entwurf bereinigen und als Daten übernehmen: `src/renderer/src/dot/expressions.ts` (pro Ausdruck: Augen, Mund, Brauen, CMY-Versatz, Radius).
+- Gestaltungsvorlage: `assets/dot/dot-entwurf.svg` und `assets/dot/README.md` (Farbversätze, Rig-Bauteile, Zeiten, offene Gestaltungspunkte).
+- Dot als **Rig** aus festen Bauteilen nachbauen (Körper, CMY-Kreise, Augen mit Ober-/Unterlid, geschlossene Augen, Brauen, Mund), nicht die Formen des Entwurfs direkt überblenden. Werte pro Ausdruck in `src/renderer/src/dot/expressions.ts`; jeder Ausdruck muss dem Entwurf entsprechen (Screenshot-Vergleich).
 - React-Komponente `<Dot expression="freudig" size={…} />`, die **eine** SVG rendert und zwischen Ausdrücken mit CSS-Übergängen wechselt (Blinzeln, Squash & Stretch, Rosette, Tonwert, Passer-Wackler).
 - `prefers-reduced-motion`: keine Animation, nur Endzustand.
 - Barrierefreiheit: dekorativ (`aria-hidden`), der Text daneben trägt die Information.
@@ -228,7 +229,7 @@ Screenreader, Auslöser aus den beiden Erinnerungsleisten.
 
 ```text
 Ticket AJ-52: Dot-Komponente (siehe Plan). Übernimm die Ausdrücke aus
-assets/dot-entwurf.svg als Daten (nicht als eingebettete Einzelbilder) und baue
+assets/dot/dot-entwurf.svg (siehe assets/dot/README.md) als Rig mit festen Bauteilen (nicht als Einzelbilder) und baue
 eine React-Komponente mit CSS-Übergängen. Beachte prefers-reduced-motion,
 Dunkelmodus und Kontrastdesign. Erzeuge PNG-Varianten für Windows-Benachrichtigungen
 per Skript.
@@ -371,7 +372,7 @@ Nach jedem Update: SPEC-Version erhöhen, `AGENTS.md` (Current Focus) und `docs/
 
 ## 9. Offene Entscheide
 
-- [ ] SVG-Entwurf von Dot freigeben (Grundlage für AJ-52), Ablage als `assets/dot-entwurf.svg`
+- [x] SVG-Entwurf von Dot freigeben (Grundlage für AJ-52), abgelegt als `assets/dot/dot-entwurf.svg` (2026-12-14)
 - [ ] LAF-Antrag eingereicht am: ____ · Antwort: ____
 - [ ] Standard-Uhrzeit der geplanten Erinnerung (Vorschlag: Werktag 17:00)
 - [ ] Meilenstein-Zahlen für Dot (Vorschlag: 1, 6, 12; konfigurierbar)
