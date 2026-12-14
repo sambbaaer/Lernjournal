@@ -169,3 +169,10 @@ Quellcode umgesetzt. Native Kompilierung, installierte Pakete, x360, Barrierefre
 | AJ-70 | Speichern nach dem Ansichtswechsel | Bei gesperrter Datenbank bleiben Änderungen in der Übersicht erneut speicherbar. Schliessen, Projektwechsel und Journalaktionen berücksichtigen laufende und fehlgeschlagene Versuche. |
 | AJ-71 | Schreibzeit und Erinnerungen | F6 und Umschalt+F6 erreichen nur sichtbare Bereiche. Die Navigation bleibt ausserhalb des Editors verfügbar. Verlängerungen bleiben innerhalb von acht Stunden. Die Uhrzeit erscheint nur bei möglicher Windows-Planung. |
 | AJ-72 | Dot in den Einstellungen und auf der Startseite | Vorschau mit reduzierter Bewegung prüfen. Die Suche respektiert Ruhephasen. Nur gezeigte Tagesbegriffe zählen. Keine alten Hinweise nach einem Projektwechsel. |
+
+## Einstellungen und Dot (v1.36, Version 0.5.0)
+
+| ID | Funktion | Abnahme |
+| --- | --- | --- |
+| AJ-73 | Einstellungen übersichtlicher | Bereiche links, auf schmalen Fenstern oben. Einheitliche Karten, Zeilen und Schalter. Feineinstellungen von Dot eingeklappt. Der Farbfächer bleibt. Tastatur und axe geprüft. |
+| AJ-74 | Dot-Fehler | Aufwecken per Klick, keine hängenden Gesichter nach unterbrochenen Animationen oder abgebrochener Steinschleuder, Meilensteine bleiben bei offenem Export vorgemerkt, Vorschläge werden nicht per Doppelklick ungelesen übernommen, «Weiterschreiben» nennt den zuletzt bearbeiteten Entwurf, Feineinstellungen überstehen «Aus». |

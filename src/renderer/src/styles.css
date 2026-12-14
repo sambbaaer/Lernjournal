@@ -714,6 +714,81 @@ body {
   font-size: 0.75rem;
 }
 
+/* Einstellungszeilen mit feinen Trennlinien */
+.settings-rows > * + * {
+  margin-block-start: 0.9rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--color-border-subtle);
+}
+.settings-group > summary {
+  list-style: none;
+}
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+.settings-group[open] > summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.settings-group[open] .settings-group-icon {
+  rotate: 180deg;
+}
+
+/* Schalter: gestaltete Checkbox, im Kontrastdesign die Systemdarstellung */
+.settings-switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: 2.6rem;
+  block-size: 1.35rem;
+  margin: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  background: var(--color-canvas);
+  cursor: inherit;
+}
+.settings-switch::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 0.2rem;
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+  border-radius: 50%;
+  background: var(--color-ink-muted);
+  translate: 0 -50%;
+}
+.settings-switch:checked {
+  border-color: var(--color-action);
+  background: var(--color-action);
+}
+.settings-switch:checked::before {
+  inset-inline-start: calc(100% - 1.05rem);
+  background: #ffffff;
+}
+.settings-switch:disabled {
+  opacity: 0.5;
+}
+.settings-switch:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-switch::before {
+    transition: inset-inline-start 140ms ease-out;
+  }
+}
+@media (forced-colors: active) {
+  .settings-switch {
+    appearance: auto;
+    inline-size: 1.1rem;
+    block-size: 1.1rem;
+  }
+  .settings-switch::before {
+    display: none;
+  }
+}
+
 /* Zeichnungen: immer auf weissem Papier, auch im dunklen Design */
 .drawing-canvas {
   background: #ffffff;

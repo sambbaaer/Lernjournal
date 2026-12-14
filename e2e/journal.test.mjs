@@ -108,11 +108,9 @@ test('Beschriftete Abschlussaktion im Journalkopf markiert und öffnet den Entwu
     .waitFor();
   await body.press('Delete');
   assert.equal(await body.textContent(), 'Platte gewechselt und kontrolliert.');
+  // Die Vormerkung wird erst nach dem Speichern angezeigt
   await journal.getByRole('button', { name: 'Für QV vormerken' }).click();
-  assert.equal(
-    await journal.getByRole('button', { name: 'Für QV vormerken' }).getAttribute('aria-pressed'),
-    'true',
-  );
+  await journal.getByRole('button', { name: 'Für QV vormerken', pressed: true }).waitFor();
   assert.deepEqual(await runAxe(page), [], 'Abgeschlossenes Journal');
   await draft.click();
   await complete.waitFor();
@@ -141,11 +139,11 @@ test('Archivieren blendet aus, Filter «Archiviert» zeigt, Wiederherstellen hol
   await page.getByRole('row', { name: /^Kopie von/ }).click();
   await page.getByRole('button', { name: 'Archivieren' }).click();
   await page.getByRole('row', { name: /^Kopie von/ }).waitFor({ state: 'detached' });
-  await page.getByLabel('Anzeigen').selectOption('archived');
+  await page.getByRole('combobox', { name: 'Anzeigen' }).selectOption('archived');
   await page.getByRole('row', { name: /^Kopie von/ }).click();
   await page.getByRole('button', { name: 'Wiederherstellen' }).click();
   await page.getByRole('row', { name: /^Kopie von/ }).waitFor({ state: 'detached' });
-  await page.getByLabel('Anzeigen').selectOption('active');
+  await page.getByRole('combobox', { name: 'Anzeigen' }).selectOption('active');
   await page.getByRole('row', { name: /^Kopie von/ }).waitFor();
 });
 

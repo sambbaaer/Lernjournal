@@ -29,6 +29,8 @@ export type UseDotSlingshotOptions = {
   dotSize: number;
   onPullStart?: () => void;
   onLanded?: (result: { bounces: number }) => void;
+  /** Aufziehen oder Flug ohne Landung beendet (Escape, zu kurz gezogen, deaktiviert) */
+  onCancelled?: () => void;
 };
 
 type DragSession = {
@@ -54,6 +56,7 @@ export function useDotSlingshot({
   dotSize,
   onPullStart,
   onLanded,
+  onCancelled,
 }: UseDotSlingshotOptions) {
   const [phase, setPhase] = useState<DotSlingshotPhase>('idle');
   const [expressionOverride, setExpressionOverride] = useState<DotExpression | null>(null);
@@ -62,9 +65,9 @@ export function useDotSlingshot({
   const dragRef = useRef<DragSession | null>(null);
   const rafRef = useRef<number>(0);
   const suppressClickUntilRef = useRef(0);
-  const callbacksRef = useRef({ onPullStart, onLanded, dotSize, enabled });
+  const callbacksRef = useRef({ onPullStart, onLanded, onCancelled, dotSize, enabled });
   useEffect(() => {
-    callbacksRef.current = { onPullStart, onLanded, dotSize, enabled };
+    callbacksRef.current = { onPullStart, onLanded, onCancelled, dotSize, enabled };
   });
 
   // Direkte SVG-Refs für 60-fps-Band & Zielpunkte ohne React-Re-Render pro Mausbewegung
@@ -220,6 +223,8 @@ export function useDotSlingshot({
           setPhaseSync('idle');
           if (bounces !== null) {
             callbacksRef.current.onLanded?.({ bounces });
+          } else {
+            callbacksRef.current.onCancelled?.();
           }
         }
       };
@@ -314,6 +319,7 @@ export function useDotSlingshot({
   useEffect(() => {
     if (!enabled && phaseRef.current !== 'idle') {
       resetAll();
+      callbacksRef.current.onCancelled?.();
     }
   }, [enabled, resetAll]);
 

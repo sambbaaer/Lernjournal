@@ -7,11 +7,12 @@ import { BackupSection } from '../backup/BackupSection';
 import { useApp } from '../state/AppContext';
 import { journalCounts } from '../state/app-state';
 import { ErrorMessage, SyncFolderHint } from './Notices';
+import { settingsCard } from './settings-ui';
 import { ProfileFields } from './ProfileFields';
 import { TaxonomyManager } from './TaxonomyManager';
 import { useProjectActions } from './useProjectActions';
 
-const card = 'rounded-lg border border-border bg-surface p-5 space-y-4';
+const card = `${settingsCard} space-y-4`;
 
 export function ProjectSettingsPanel() {
   const { state, dispatch } = useApp();
@@ -38,7 +39,7 @@ export function ProjectSettingsPanel() {
   }
 
   return (
-    <div className="mt-6 max-w-4xl space-y-6">
+    <div className="space-y-5">
       <section aria-labelledby="settings-profile" className={card}>
         <div>
           <h2 id="settings-profile" className="text-lg font-semibold">

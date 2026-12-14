@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { DEFAULT_UEK_SETTINGS, UEK_FONTS, UekSettingsSchema } from '@shared/uek';
+import { SettingsCard } from '../project/settings-ui';
 import { useApp } from '../state/AppContext';
 
 const field = 'min-w-0 rounded-sm border border-border-strong bg-surface px-2 py-1.5';
@@ -45,70 +46,75 @@ export function UekSettingsPanel() {
   }
 
   return (
-    <form onSubmit={(event) => void save(event)} className="max-w-2xl space-y-4 text-sm">
-      <div className="grid gap-3 sm:grid-cols-2">
-        {numbers.map(({ key, label, min, max }) => (
-          <label key={key} className="flex flex-col gap-1">
-            {label}{' '}
-            <input
-              className={field}
-              type="number"
-              name={key}
-              min={min}
-              max={max}
-              defaultValue={initial[key]}
-              required
-            />
+    <SettingsCard
+      title="üK-Arbeiten"
+      description="Umfang, Schrift und Erklärungen. Massgebend ist immer der Auftrag deines üK."
+    >
+      <form onSubmit={(event) => void save(event)} className="space-y-4 text-sm">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {numbers.map(({ key, label, min, max }) => (
+            <label key={key} className="flex flex-col gap-1">
+              {label}{' '}
+              <input
+                className={field}
+                type="number"
+                name={key}
+                min={min}
+                max={max}
+                defaultValue={initial[key]}
+                required
+              />
+            </label>
+          ))}
+          <label className="flex flex-col gap-1">
+            Massgebliche Zeichenzählung
+            <select className={field} name="count" defaultValue={initial.withSpaces ? 'with' : 'without'}>
+              <option value="with">Mit Leerzeichen</option>
+              <option value="without">Ohne Leerzeichen</option>
+            </select>
           </label>
-        ))}
+          <label className="flex flex-col gap-1">
+            Schrift für PDF und Word
+            <select className={field} name="font" defaultValue={initial.font}>
+              {UEK_FONTS.map((font) => (
+                <option key={font}>{font}</option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label className="flex flex-col gap-1">
-          Massgebliche Zeichenzählung
-          <select className={field} name="count" defaultValue={initial.withSpaces ? 'with' : 'without'}>
-            <option value="with">Mit Leerzeichen</option>
-            <option value="without">Ohne Leerzeichen</option>
-          </select>
+          Eigenständigkeitserklärung
+          <textarea
+            className={field}
+            name="independence"
+            defaultValue={initial.independence}
+            rows={3}
+            maxLength={2000}
+          />
         </label>
         <label className="flex flex-col gap-1">
-          Schrift für PDF und Word
-          <select className={field} name="font" defaultValue={initial.font}>
-            {UEK_FONTS.map((font) => (
-              <option key={font}>{font}</option>
-            ))}
-          </select>
+          Bestätigung Betrieb
+          <textarea
+            className={field}
+            name="confirmation"
+            defaultValue={initial.confirmation}
+            rows={3}
+            maxLength={2000}
+          />
         </label>
-      </div>
-      <label className="flex flex-col gap-1">
-        Eigenständigkeitserklärung
-        <textarea
-          className={field}
-          name="independence"
-          defaultValue={initial.independence}
-          rows={3}
-          maxLength={2000}
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        Bestätigung Betrieb
-        <textarea
-          className={field}
-          name="confirmation"
-          defaultValue={initial.confirmation}
-          rows={3}
-          maxLength={2000}
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-danger">
-          {error}
-        </p>
-      )}
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-sm bg-action px-4 py-2 font-semibold text-white hover:bg-action-hover disabled:opacity-50"
-      >
-        Einstellungen speichern
-      </button>
-    </form>
+        {error && (
+          <p role="alert" className="text-danger">
+            {error}
+          </p>
+        )}
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-sm bg-action px-4 py-2 font-semibold text-white hover:bg-action-hover disabled:opacity-50"
+        >
+          Einstellungen speichern
+        </button>
+      </form>
+    </SettingsCard>
   );
 }

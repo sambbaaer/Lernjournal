@@ -20,7 +20,7 @@ import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
 import type { DotMode } from '../dot/dot-triggers';
-import { dotPresetForMode, type DotPreferences } from '../dot/dot-preferences';
+import { dotPresetForMode, type ActiveDotMode, type DotPreferences } from '../dot/dot-preferences';
 import type { AccentColor } from './accent-color';
 
 export type RecentProject = { path: string; title: string; lastOpened: string };
@@ -50,6 +50,8 @@ export type AppState = {
   zoomPercent: number;
   dot: DotMode;
   dotPrefs: DotPreferences;
+  /** Modus, zu dem die Feineinstellungen gehören (bleibt bei «Aus» erhalten) */
+  dotPrefsMode: ActiveDotMode;
   dotChoiceMade: boolean;
   reminderTime: string;
   windowsFocus: boolean;
@@ -179,6 +181,7 @@ export const initialState: AppState = {
   zoomPercent: 100,
   dot: 'immer',
   dotPrefs: dotPresetForMode('immer'),
+  dotPrefsMode: 'immer',
   dotChoiceMade: false,
   reminderTime: '17:00',
   windowsFocus: true,
@@ -325,12 +328,15 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case 'windowsSettings': {
       const nextDot = action.change.dot;
-      const shouldPreset =
-        !action.keepDotPrefs && nextDot !== undefined && nextDot !== 'aus' && nextDot !== state.dot;
+      // Vorgaben nur bei einem echten Moduswechsel laden. «Aus» und zurück
+      // behält die eigenen Feineinstellungen.
+      const nextMode = nextDot === undefined || nextDot === 'aus' ? state.dotPrefsMode : nextDot;
+      const shouldPreset = !action.keepDotPrefs && nextMode !== state.dotPrefsMode;
       return {
         ...state,
         ...action.change,
-        dotPrefs: shouldPreset ? dotPresetForMode(nextDot) : state.dotPrefs,
+        dotPrefs: shouldPreset ? dotPresetForMode(nextMode) : state.dotPrefs,
+        dotPrefsMode: nextMode,
         dotChoiceMade: state.dotChoiceMade || nextDot !== undefined,
       };
     }
@@ -342,7 +348,7 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'resetDotPrefs':
       return {
         ...state,
-        dotPrefs: dotPresetForMode(state.dot),
+        dotPrefs: dotPresetForMode(state.dotPrefsMode),
       };
     case 'setAutoTerms':
       return {

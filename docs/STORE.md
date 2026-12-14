@@ -1,6 +1,6 @@
 # Lernjournal im Microsoft Store – Einreichung vorbereiten
 
-Stand: 2026-12-09, Version 0.4.2 (Paketierung gemäss [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
+Stand: 2026-12-15, Version 0.5.0 (Paketierung gemäss [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
 
 **Lernjournal ist ein inoffizielles Hilfsmittel.** Es wird nicht von SBFI, dpsuisse oder Prüfungsorganen herausgegeben ([QUELLEN.md](QUELLEN.md), R-14). Das muss auch im Store-Eintrag stehen; keine Logos oder Namen der Verbände als Marke verwenden.
 
@@ -119,6 +119,8 @@ Nach der Zertifizierung (Dauer zeigt Partner Center an) erscheint die App im Sto
 
 Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`), `npm run dist:store` unter Windows bauen und mit `npm run verify:store` prüfen, in Partner Center eine neue Einreichung starten und das neue `.msix` hochladen. Ohne Windows-PC: Die CI baut dasselbe Paket im Job `store` (nur nach grünen Tests) und stellt es als Artefakt `lernjournal-store-msix` bereit (GitHub → Actions → Lauf → Artifacts). Text für das Feld «Neuerungen in dieser Version»:
 
+**0.5.0** (Store-Paketversion `0.5.0.0`): Text zum Kopieren und Prüfschritte in [store/0.5.0.md](store/0.5.0.md).
+
 **0.4.2** (Store-Paketversion `0.4.2.0`)
 
 - Die Arbeitsfläche passt sich der Fensterbreite an. Der Editor und die Übersichten nutzen auf grossen Bildschirmen mehr Platz.
@@ -149,10 +151,8 @@ Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`)
 - Logos aus dem eigenen Programmsymbol (`build/icon.svg` → `build/appx/`, `npm run icon`); keine fremden Bilder.
 - Anzeigename «Lernjournal», Sprachen `de-CH` (Standard) und `de`, Windows 10 ab Version 2004 (10.0.19041) und Windows 11, x64.
 
-## Entwurf für das nächste Update
-
-Zeichne mit dem Stift im Vollbild und beschrifte Fotos mit mehr Platz. Starte eine Schreibzeit und steuere sie direkt über die Taskleiste. Über einen Rechtsklick auf Lernjournal kommst du zum neuen Journal oder zur Fachbuchsuche. Dot gibt dir auf Wunsch kurze Hinweise.
+## Vorschauen und Geräteprüfung
 
 Vier Vorschauen mit dem erfundenen Beispielprojekt «Lea Muster» liegen unter [windows/](store/windows/). Sie zeigen die [Startseite mit Dot](store/windows/01-dot.png), die [Auswahl der Schreibzeit](store/windows/02-schreibzeit.png), den [Schreibmodus](store/windows/03-schreibmodus.png) und [Zeichnen im Vollbild](store/windows/04-zeichnung.png). Mit `npm run store:screenshots -- --windows` erneut aufnehmen, sobald die Versionsnummer für die Veröffentlichung feststeht.
 
-Vor der Veröffentlichung die [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) abschliessen. Importvorschau per Doppelklick, Erinnerungen bei geschlossener App und automatische Fokussitzungen erst für die jeweils geprüfte und freigegebene Paketversion ankündigen. Der Antrag für Windows-Fokus ist eingereicht. Die Antwort steht aus.
+Vor der Veröffentlichung die [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) abschliessen. Importvorschau per Doppelklick, Erinnerungen bei geschlossener App und automatische Fokussitzungen erst für die jeweils geprüfte und freigegebene Paketversion ankündigen. Die Microsoft-Freigabe für Windows-Fokus liegt vor. Offen ist die Prüfung der Schreibzeit mit dem installierten Paket 0.5.0.

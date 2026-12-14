@@ -19,9 +19,10 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Smartphone-Fotoimport (HEIC-Unterstützung & lokaler Foto-Eingang)
-## Status: Completed – Lokale iPhone-HEIC-Umwandlung und Foto-Eingang-Ordner im Hauptprozess, IPC, Einstellungen und Editor umgesetzt sowie per Unit-, Build- und E2E-Tests geprüft.
+## Current Focus: Version 0.5.0 für den Store (Einstellungen, Dot-Fehler, Windows-Fokus im Paket)
+## Status: In Arbeit – Einstellungen neu geordnet, Dot-Fehler behoben, Version auf 0.5.0 erhöht. Offen: Geräteprüfung des Windows-Fokus mit dem installierten Paket und Einreichung.
 ## Last Actions:
+- AJ-73/AJ-74: Einstellungen mit Bereichsnavigation und gemeinsamen Bausteinen (`project/settings-ui.tsx`), Dot-Fehler behoben (Details in `docs/BACKLOG.md`), veraltete E2E-Tests nachgeführt. Visual Studio Build Tools 2022 und Windows SDK 10.0.26100 sind auf dem Build-PC installiert.
 - Lokale HEIC/HEIF-Unterstützung (100 % offline in der Sandbox): `libheif-js` (WASM-Bundle als lazy-loaded Renderer-Chunk, CSP `'wasm-unsafe-eval'` ohne JS-`eval`), automatische Erkennung über MIME/Endung/ISO-BMFF-Signatur (`heic-decode.ts`, `image-processing.ts`, `insert-image.ts`), Umwandlung auf max. 2400 px JPEG ohne Metadaten/GPS.
 - Foto-Eingang-Ordner (Zero-IT-Stress, 100 % offline): `PhotoInboxService` + `createPhotoInboxHandlers` (`src/main/media/photo-inbox*.ts`, `src/shared/photo-inbox.ts`) speichern den gerätebezogenen Ordner in `userData/photo-inbox.json`, erkennen typische OneDrive-/iCloud-/Windows-Ordner als sichere Vorschläge und liefern Dateien nur über geprüfte 24-stellige IDs (`app://lernjournal/photo-inbox/<id>` + `photoInbox:readFile`).
 - Editor & Einstellungen: neuer Kachel-Dialog «Handyfotos (Foto-Eingang)» (`PhotoInboxDialog.tsx`, inkl. sequentieller HEIC-Vorschau, Mehrfachauswahl, Doppelklick-Einfügen, Direkteinrichtung), erreichbar über Menüband «Einfügen → Handyfotos» und Dokument-Einfügemenu (`Ribbon.tsx`, `JournalInsertMenu.tsx`), sowie Einstellungs-Karte «Foto-Eingang (Smartphone)» unter «Allgemein» (`PhotoInboxSettings.tsx`).
@@ -29,8 +30,8 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Zuvor abgeschlossen: Dot-Verbesserungen (CMY, Mimik, Schreib-Peek, Steinschleuder, Tab «Dot»), AJ-67 Store-Fokus-Prüfung, AJ-69–AJ-72, AJ-35–AJ-68.
 ## Next Steps:
 - Windows-CI mit MSVC und Windows SDK, dann Geräteprüfung gemäss Windows-Plan. Fokus mit dem neu gebauten MSIX beim Starten, Pausieren, Fortsetzen und Stoppen prüfen.
-- Store-Paket 0.4.1 in Partner Center einreichen. Text für «Neuerungen in dieser Version» steht in `docs/STORE.md`.
+- Store-Paket 0.5.0 in Partner Center einreichen. Text für «Neuerungen in dieser Version» steht in `docs/store/0.5.0.md`.
 - Sichtprüfung in Word 365, Pilot gemäss `docs/PILOT.md`.
 - AJ-21/22 (Kompetenzkatalog, Abdeckung) – kann auf den Leistungszielen aus ADR 0014 aufbauen.
 ## Active Plans:
-- `docs/SPEC.md` (v1.35), `docs/PLAN-WINDOWS-INTEGRATION.md`, `docs/BACKLOG.md`, `docs/adr/0015-weblink-vorschauen.md`
+- `docs/SPEC.md` (v1.36), `docs/PLAN-WINDOWS-INTEGRATION.md`, `docs/BACKLOG.md`, `docs/adr/0015-weblink-vorschauen.md`

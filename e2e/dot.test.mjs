@@ -106,17 +106,28 @@ test('Dot: dezentes CMY bei «Lebendig», Schreib-Peek mit Zeichenanzahl und eig
       () =>
         document.querySelector('[data-testid="dot-button"] svg').getAnimations({ subtree: true }).length >= 3,
     );
-    await page.getByRole('button', { name: 'Schreib-Peek testen' }).click();
+    await page.getByRole('button', { name: 'Hervorlugen', exact: true }).click();
     await page.waitForFunction(
       () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-state') === 'peek',
     );
-    await page.getByRole('button', { name: 'Vollansicht zeigen' }).click();
+    await page.getByRole('button', { name: 'Ganz zeigen', exact: true }).click();
     // Modus auf «Standard» umstellen, aber CMY trotzdem manuell auf «Dezent» konfigurieren (modus-unabhängig)
     await page.getByRole('radio', { name: /^Standard/ }).check();
     assert.equal((await prefs(page)).dot, 'immer');
     assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'aus');
     await page.getByRole('button', { name: 'Dezent', exact: true }).click();
     assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'dezent');
+    // «Aus» und zurück behält die eigenen Feineinstellungen
+    await page.getByRole('radio', { name: /^Aus/ }).check();
+    assert.equal(await page.getByRole('button', { name: 'Dezent', exact: true }).count(), 0);
+    await page.getByRole('radio', { name: /^Standard/ }).check();
+    assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'dezent');
+    // Alle aufgeklappten Gruppen sind barrierefrei; Zurücksetzen lädt die Vorgaben
+    for (const name of ['Verhalten', 'Platz und Klick', 'Hinweise'])
+      await page.locator('summary').filter({ hasText: name }).click();
+    assert.deepEqual(await runAxe(page), []);
+    await page.getByRole('button', { name: 'Auf Vorgaben zurücksetzen' }).click();
+    assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'aus');
     await nav(page, 'Journale');
     await dot.waitFor({ state: 'hidden' });
     await nav(page, 'Start');
@@ -231,6 +242,8 @@ test('Dot schlägt verwandte Journale und Themen vor und übernimmt die Verknüp
     await dock.getByText(/Farbmessung im Bogenoffset/).waitFor();
     await dock.getByRole('button', { name: 'Ja, verknüpfen', exact: true }).waitFor();
 
+    // Ein Doppelklick übernimmt nichts ungelesen: erst nach einer halben Sekunde
+    await page.waitForTimeout(600);
     // Direkt auf Dot klicken übernimmt alle vorgeschlagenen Verknüpfungen
     await dot.click();
     await dock.getByText(/Erledigt! Ich habe/).waitFor();
@@ -310,6 +323,19 @@ test('Dot lässt sich wie eine Steinschleuder aufziehen, prallt durchs Fenster u
       Math.abs(after.y - before.y) <= 2,
       `Dot ist senkrecht wieder an der Ausgangsstelle (vorher ${before.y}, nachher ${after.y})`,
     );
+
+    // Abgebrochenes Aufziehen: Dot kehrt in die ruhige Grundpose zurück
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 85, cy - 60, { steps: 6 });
+    await page.getByTestId('dot-slingshot-overlay').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.getByTestId('dot-slingshot-overlay').waitFor({ state: 'detached' });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-slingshot') === null,
+    );
+    assert.equal(await dock.getAttribute('data-state'), 'visible');
   } finally {
     await app.close();
   }

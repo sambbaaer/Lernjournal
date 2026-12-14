@@ -46,6 +46,30 @@ describe('Dot-Player', () => {
     expect(p.expression).toBe('freudig');
   });
 
+  it('kurze Gesten enden nach einer unterbrochenen Animation im Zielausdruck', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const lid = svg.part('eye-l-lid').style.transform;
+    void p.play('einschlafen');
+    await vi.advanceTimersByTimeAsync(700);
+    expect(svg.part('eye-l-lid').style.transform).not.toBe(lid);
+    void p.play('blinzeln', 'neutral');
+    await vi.runAllTimersAsync();
+    expect(svg.part('eye-l-lid').style.transform).toBe(lid);
+  });
+
+  it('meldet während einer Animation deren Ziel, damit ein Wechsel nicht verloren geht', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    void p.play('freude');
+    expect(p.expression).toBe('neutral');
+    expect(p.target).toBe('freudig');
+    p.setExpression('neutral');
+    expect(p.target).toBe('neutral');
+    await vi.runAllTimersAsync();
+    expect(p.expression).toBe('neutral');
+  });
+
   it('springt bei «Bewegung reduzieren» direkt in den Endzustand und startet keine Schleife', async () => {
     const svg = fakeSvg();
     const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => true });

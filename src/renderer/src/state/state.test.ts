@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectInfo } from '@shared/ipc';
 import type { JournalDetail, JournalSummary } from '@shared/journal';
+import { dotPresetForMode } from '../dot/dot-preferences';
 import { initialState, journalCounts, reducer } from './app-state';
 import { commands } from './commands';
 import { nextRegion } from './regions';
@@ -306,5 +307,20 @@ describe('Projektübergabe .ajournal im Zustand (AJ-14)', () => {
     });
     expect(s.archiveDialog).toBe('import');
     expect(s.project?.title).toBe('Neu');
+  });
+});
+
+describe('Dot-Feineinstellungen', () => {
+  const mode = (s: typeof initialState, dot: 'lebendig' | 'immer' | 'meilensteine' | 'aus') =>
+    reducer(s, { type: 'windowsSettings', change: { dot } });
+
+  it('bleiben bei «Aus» und zurück erhalten, ein neuer Modus lädt seine Vorgaben', () => {
+    let s = mode(initialState, 'lebendig');
+    s = reducer(s, { type: 'setDotPrefs', change: { size: 112 } });
+    s = mode(mode(s, 'aus'), 'lebendig');
+    expect(s.dotPrefs.size).toBe(112);
+    s = mode(s, 'immer');
+    expect(s.dotPrefs.size).toBe(dotPresetForMode('immer').size);
+    expect(s.dotPrefsMode).toBe('immer');
   });
 });

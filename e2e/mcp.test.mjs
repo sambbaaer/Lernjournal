@@ -225,7 +225,7 @@ test('Ein neuer Entwurf braucht eine separate Berechtigung und eine Einzelbestä
   assert.equal(draft.status, 'draft');
   assert.equal(draft.sections[0].text, args.sections.auftrag);
 
-  await page.getByRole('tab', { name: 'Allgemein', exact: true }).click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   await page.getByRole('button', { name: 'Projekt schliessen', exact: true }).click();
   await page.getByRole('heading', { name: 'Lernjournal', exact: true }).waitFor();
   await assert.rejects(post('tools/list', {}));

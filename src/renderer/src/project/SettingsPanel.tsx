@@ -1,17 +1,26 @@
-// Einstellungen → Tab «Allgemein»: Darstellung, Lernen & Schreiben sowie Erinnerungen.
-// Dot hat einen eigenen Tab («Dot»), projektbezogene Daten liegen unter «Projekt & Daten».
-import { useEffect, useId, useRef } from 'react';
-import { ArrowRight } from 'lucide-react';
+// Einstellungen → «Allgemein»: Darstellung, Lernen & Schreiben, Erinnerungen und Foto-Eingang.
+// Dot hat einen eigenen Bereich, projektbezogene Daten liegen unter «Projekt & Daten».
+import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
-import { DOT_MODES } from '../dot/dot-triggers';
 import { useWriting } from '../shell/Writing';
 import { useApp } from '../state/AppContext';
 import type { Appearance } from '../state/app-state';
 import { AccentColorField } from './AccentColorField';
 import { PhotoInboxSettings } from './PhotoInboxSettings';
+import {
+  SettingRow,
+  SettingRows,
+  SettingsCard,
+  SettingSwitch,
+  settingsButton,
+  settingsField,
+} from './settings-ui';
 
-const card = 'rounded-lg border border-border bg-surface p-5 space-y-4';
+// Zahlenfelder übernehmen den Wert beim Verlassen; Enter soll dasselbe tun.
+function commitOnEnter(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key === 'Enter') e.currentTarget.blur();
+}
 
 export function SettingsPanel() {
   const { state, dispatch, scheduledReminders } = useApp();
@@ -25,196 +34,114 @@ export function SettingsPanel() {
     dispatch({ type: 'requestFocus', target: null });
   }, [state.focusRequest, dispatch]);
 
-  const currentDotLabel = DOT_MODES.find(({ id }) => id === state.dot)?.label ?? state.dot;
+  async function openWindowsFocus() {
+    const result = await window.lernjournal.app.openFocusSettings();
+    if (!result.ok || !result.data)
+      dispatch({ type: 'notice', text: 'Die Windows-Einstellungen konnten nicht geöffnet werden.' });
+  }
 
   return (
-    <div className="mt-6 max-w-4xl space-y-6">
-      {/* Darstellung */}
-      <section aria-labelledby="settings-appearance" className={card}>
-        <div>
-          <h2 id="settings-appearance" className="text-lg font-semibold">
-            Darstellung
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-muted">Passe Helligkeit und Akzentfarbe der Oberfläche an.</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-5 text-sm">
-          <div className="flex flex-col gap-1">
-            <label htmlFor={`${baseId}-appearance`} className="font-medium">
-              Farbschema
-            </label>
+    <div className="space-y-5">
+      <SettingsCard id="settings-appearance" title="Darstellung">
+        <SettingRows>
+          <SettingRow title="Farbschema" htmlFor={`${baseId}-appearance`}>
             <select
               id={`${baseId}-appearance`}
               value={state.appearance}
               onChange={(e) => dispatch({ type: 'setAppearance', appearance: e.target.value as Appearance })}
-              className="rounded-sm border border-border-strong bg-surface px-3 py-2"
+              className={settingsField}
             >
               <option value="light">Hell</option>
               <option value="dark">Dunkel</option>
-              <option value="system">Systemeinstellung</option>
+              <option value="system">Wie Windows</option>
             </select>
+          </SettingRow>
+          {/* Eigener Rahmen: Auf einem fieldset liefe die Trennlinie durch die Beschriftung */}
+          <div>
+            <AccentColorField
+              label="Akzentfarbe"
+              value={state.accentColor}
+              onChange={(accentColor) => dispatch({ type: 'setAccentColor', accentColor })}
+            />
           </div>
-          <AccentColorField
-            label="Akzentfarbe"
-            value={state.accentColor}
-            onChange={(accentColor) => dispatch({ type: 'setAccentColor', accentColor })}
-          />
-        </div>
-      </section>
+        </SettingRows>
+      </SettingsCard>
 
-      {/* Lernen & Schreiben */}
-      <section aria-labelledby="settings-learning" className={card}>
-        <div>
-          <h2 id="settings-learning" className="text-lg font-semibold">
-            Lernen &amp; Schreiben
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            Vorgaben für das QV, die Fachbegriff-Erkennung und den Fokus beim Schreiben.
-          </p>
-        </div>
-
-        <div className="space-y-4 text-sm">
-          <div className="flex flex-wrap items-center gap-3">
-            <label htmlFor={`${baseId}-qv-min`} className="font-medium">
-              Mindestanzahl Journale für das QV
-            </label>
+      <SettingsCard id="settings-learning" title="Lernen & Schreiben">
+        <SettingRows>
+          <SettingRow
+            title="Mindestanzahl Journale für das QV"
+            htmlFor={`${baseId}-qv-min`}
+            detail="Daran misst Lernjournal deinen Fortschritt."
+          >
             <input
               id={`${baseId}-qv-min`}
               type="number"
               min={1}
               max={COLLECTION_LIMITS.maxJournals}
               defaultValue={state.qvMinimum}
+              onKeyDown={commitOnEnter}
               onBlur={(e) => {
                 const count = e.target.valueAsNumber;
                 if (e.target.validity.valid && Number.isInteger(count))
                   dispatch({ type: 'setQvMinimum', minimum: count });
                 else e.target.value = String(state.qvMinimum);
               }}
-              className="w-24 rounded-sm border border-border-strong bg-surface px-3 py-1.5"
+              className={`w-20 ${settingsField}`}
             />
-          </div>
-
-          <div className="border-t border-border-subtle pt-4">
-            <label className="flex items-start gap-2.5">
-              <input
-                type="checkbox"
-                checked={state.autoTerms}
-                onChange={(e) => dispatch({ type: 'setAutoTerms', enabled: e.target.checked })}
-                className="mt-0.5 h-4 w-4 accent-accent"
-              />
-              <span>
-                <span className="font-medium">Fachbegriffe automatisch erkennen</span>
-                <span className="block text-ink-muted">
-                  Erkennt Fachbegriffe aus Bildungsplan und Fachlexikon in deinen Journalen und verknüpft sie
-                  im Fachbuch mit Erklärungen, Leistungszielen und verwandten Journalen. Läuft nur auf diesem
-                  Computer; deine Texte werden nicht verändert.
-                </span>
-              </span>
-            </label>
-          </div>
-
-          {writing.focusAvailable && (
-            <div className="border-t border-border-subtle pt-4">
-              <label className="flex items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={state.windowsFocus}
-                  onChange={(e) =>
-                    dispatch({ type: 'windowsSettings', change: { windowsFocus: e.target.checked } })
-                  }
-                  className="mt-0.5 h-4 w-4 accent-accent"
-                />
-                <span>
-                  <span className="font-medium">Windows-Fokus in der Schreibzeit</span>
-                  <span className="block text-ink-muted">
-                    Aktiviert während laufender Schreibzeit automatisch den Windows-Fokusmodus.
-                  </span>
-                </span>
-              </label>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-            <div>
-              <p className="font-medium">Dot (Maskottchen)</p>
-              <p className="text-ink-muted">
-                Aktueller Modus: <strong>{currentDotLabel}</strong>. Grösse, Mimik, CMY-Farbspiel,
-                Schreib-Peek und Auslöser findest du im eigenen Tab.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: 'selectSettingsTab', tab: 'dot' })}
-              className="inline-flex items-center gap-1.5 rounded-sm border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium hover:bg-hover"
+          </SettingRow>
+          <SettingSwitch
+            title="Fachbegriffe automatisch erkennen"
+            detail="Verbindet Fachbegriffe im Fachbuch mit Erklärungen und verwandten Journalen. Läuft nur auf diesem Computer und verändert deine Texte nicht."
+            checked={state.autoTerms}
+            onChange={(enabled) => dispatch({ type: 'setAutoTerms', enabled })}
+          />
+          {writing.focusAvailable ? (
+            <SettingSwitch
+              title="Windows-Fokus in der Schreibzeit"
+              detail="Startet und beendet den Windows-Fokus zusammen mit deiner Schreibzeit."
+              checked={state.windowsFocus}
+              onChange={(windowsFocus) => dispatch({ type: 'windowsSettings', change: { windowsFocus } })}
+            />
+          ) : (
+            <SettingRow
+              title="Windows-Fokus in der Schreibzeit"
+              detail="Auf diesem Computer kann Lernjournal den Fokus nicht selbst starten. Du kannst ihn in Windows einschalten."
             >
-              Dot konfigurieren <ArrowRight size={15} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-      </section>
+              <button type="button" className={settingsButton} onClick={() => void openWindowsFocus()}>
+                In Windows öffnen …
+              </button>
+            </SettingRow>
+          )}
+        </SettingRows>
+      </SettingsCard>
 
-      {/* Foto-Eingang (Smartphone) */}
-      <PhotoInboxSettings />
-
-      {/* Benachrichtigungen & Erinnerungen */}
-      <section aria-labelledby="settings-reminders" className={card}>
-        <div>
-          <h2 id="settings-reminders" className="text-lg font-semibold">
-            Erinnerungen
-          </h2>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            Optionale Erinnerung, wenn längere Zeit kein neues Journal festgehalten wurde.
-          </p>
-        </div>
-
-        <div className="space-y-3 text-sm">
-          <label className="flex items-start gap-2.5">
-            <input
-              ref={reminderRef}
-              type="checkbox"
-              checked={state.journalReminderEnabled}
-              onChange={(e) =>
-                dispatch({
-                  type: 'setJournalReminder',
-                  enabled: e.target.checked,
-                  snoozedUntil: null,
-                })
-              }
-              className="mt-0.5 h-4 w-4 accent-accent"
-            />
-            <span>
-              <span className="font-medium">Windows-Erinnerung für neue Journale</span>
-              <span className="block text-ink-muted">
-                Zeigt eine Windows-Benachrichtigung, wenn längere Zeit kein Auftrag festgehalten wurde.
-              </span>
-            </span>
-          </label>
+      <SettingsCard id="settings-reminders" title="Erinnerungen">
+        <SettingRows>
+          <SettingSwitch
+            inputRef={reminderRef}
+            title="Windows-Erinnerung für neue Journale"
+            detail={
+              scheduledReminders
+                ? 'Meldet sich, wenn du längere Zeit kein Journal geschrieben hast.'
+                : 'Meldet sich, wenn du längere Zeit kein Journal geschrieben hast. Diese Version erinnert dich nur, solange Lernjournal geöffnet ist.'
+            }
+            checked={state.journalReminderEnabled}
+            onChange={(enabled) => dispatch({ type: 'setJournalReminder', enabled, snoozedUntil: null })}
+          />
           {state.journalReminderEnabled && (
-            <div className="ml-6 flex flex-wrap items-center gap-3">
-              {scheduledReminders ? (
-                <label className="flex items-center gap-2">
-                  Werktags um{' '}
-                  <input
-                    className="rounded-sm border border-border-strong bg-surface px-2 py-1"
-                    type="time"
-                    value={state.reminderTime}
-                    onChange={(e) => {
-                      if (e.target.value)
-                        dispatch({ type: 'windowsSettings', change: { reminderTime: e.target.value } });
-                    }}
-                  />
-                </label>
-              ) : (
-                <span className="text-ink-muted">
-                  Diese Version erinnert dich, solange Lernjournal geöffnet ist.
-                </span>
-              )}
-              <label htmlFor="settings-reminder-days">Erinnerungsabstand (Tage)</label>
+            <SettingRow
+              title="Erinnerungsabstand (Tage)"
+              htmlFor="settings-reminder-days"
+              detail="So lange wartet Lernjournal nach deinem letzten Journal."
+            >
               <input
                 id="settings-reminder-days"
                 type="number"
                 min={JOURNAL_REMINDER.minDays}
                 max={JOURNAL_REMINDER.maxDays}
                 defaultValue={state.journalReminderDays}
+                onKeyDown={commitOnEnter}
                 onBlur={(e) => {
                   const days = e.target.valueAsNumber;
                   if (
@@ -226,12 +153,28 @@ export function SettingsPanel() {
                     dispatch({ type: 'setJournalReminder', days });
                   else e.target.value = String(state.journalReminderDays);
                 }}
-                className="w-20 rounded-sm border border-border-strong bg-surface px-2.5 py-1.5"
+                className={`w-20 ${settingsField}`}
               />
-            </div>
+            </SettingRow>
           )}
-        </div>
-      </section>
+          {state.journalReminderEnabled && scheduledReminders && (
+            <SettingRow title="Uhrzeit (werktags)" htmlFor={`${baseId}-reminder-time`}>
+              <input
+                id={`${baseId}-reminder-time`}
+                className={settingsField}
+                type="time"
+                value={state.reminderTime}
+                onChange={(e) => {
+                  if (e.target.value)
+                    dispatch({ type: 'windowsSettings', change: { reminderTime: e.target.value } });
+                }}
+              />
+            </SettingRow>
+          )}
+        </SettingRows>
+      </SettingsCard>
+
+      <PhotoInboxSettings />
     </div>
   );
 }

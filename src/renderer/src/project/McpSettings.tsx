@@ -104,7 +104,7 @@ export function McpSettings() {
   }
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="space-y-5">
       {/* 1 · Was ist das? – in einfachen Worten, ohne Fachjargon */}
       <section
         aria-labelledby="mcp-about-title"
@@ -283,10 +283,18 @@ export function McpSettings() {
         </div>
       </section>
 
-      {error && <ErrorMessage>{error}</ErrorMessage>}
-      <p role="status" className="text-sm text-ink-muted">
-        {message}
-      </p>
+      {/* Rückmeldung bleibt sichtbar, egal welcher Knopf weiter oben gedrückt wurde */}
+      <div className="sticky bottom-3 z-10 text-sm">
+        {error && <ErrorMessage>{error}</ErrorMessage>}
+        <p
+          role="status"
+          className={
+            message ? 'rounded-md border border-border-strong bg-surface px-4 py-2.5 shadow-lg' : undefined
+          }
+        >
+          {message}
+        </p>
+      </div>
 
       {endpoint && (
         <section aria-labelledby="mcp-proposals-title" className="space-y-3">

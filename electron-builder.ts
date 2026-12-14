@@ -234,6 +234,9 @@ export function createConfig(env: Env): Configuration {
       { from: 'assets/dot/toast', to: 'dot', filter: ['dot-neugierig-96.png', 'dot-freudig-96.png'] },
       { from: 'build/ajournal.ico', to: 'ajournal.ico' },
     ],
+    // Windows Kits 10.0.26100: Das ältere makepri aus dem Standardpaket bricht auf
+    // neuen Windows-Versionen ab (0x8007007e), bevor das MSIX entsteht.
+    toolsets: { winCodeSign: '1.1.0' },
     // Der separate Store-Build baut das Add-on mit den Electron-Headern.
     npmRebuild: false,
     // Kein Auto-Update (SPEC: offline, Update = neue Version installieren).

@@ -24,6 +24,8 @@ export type DotPlayerOptions = {
 export type DotPlayer = {
   /** Aktueller Ausdruck (Ende der letzten Animation) */
   readonly expression: DotExpression;
+  /** Ausdruck, in dem eine laufende Animation enden wird (sonst = expression) */
+  readonly target: DotExpression;
   /** Ist Dot gerade unsichtbar (nach «verschwinden»)? */
   readonly hidden: boolean;
   /** Weich in einen Ausdruck wechseln */
@@ -44,6 +46,17 @@ const BLINK_MIN_MS = 4000;
 const BLINK_MAX_MS = 7000;
 const MIMIC_MIN_MS = 5500;
 const MIMIC_MAX_MS = 10500;
+// Kurze Gesten kehren in ihre Ausgangspose zurück. Als Ausgang gilt immer der
+// Zielausdruck: Sonst bliebe Dot nach einer unterbrochenen Animation in einer
+// Zwischenpose (z. B. mit halb geschlossenen Lidern) stehen.
+const GESTURES: ReadonlySet<DotAnimation> = new Set([
+  'blinzeln',
+  'doppelblinzeln',
+  'umschauen-links',
+  'umschauen-rechts',
+  'zwinkern-kurz',
+  'gaehnen',
+]);
 const IDLE_MIMICS: readonly DotAnimation[] = [
   'umschauen-links',
   'umschauen-rechts',
@@ -68,6 +81,7 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
   });
 
   let expression: DotExpression = options.initial;
+  let target: DotExpression = expression;
   let current: DotPose = DOT_POSES[expression];
   let hidden = false;
   let run = 0; // Zähler: jede neue Animation macht laufende ungültig
@@ -217,6 +231,9 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
     get expression() {
       return expression;
     },
+    get target() {
+      return target;
+    },
     get hidden() {
       return hidden;
     },
@@ -226,17 +243,23 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
       busy = false;
       setLoop(null);
       expression = next;
+      target = next;
       hidden = false;
       apply(DOT_POSES[next], ms, DOT_EASE.out);
     },
 
-    async play(animation, target = expression) {
+    async play(animation, goal = expression) {
       const token = ++run;
       busy = true;
       setLoop(null);
       // Aus dem unsichtbaren Zustand kommt nur «erscheinen» sinnvoll heraus.
-      const from = hidden && animation !== 'erscheinen' ? patchPose(current, { figure: { s: 0 } }) : current;
-      const seq = dotSequence(animation, target, from);
+      const base = GESTURES.has(animation) ? DOT_POSES[goal] : current;
+      const from =
+        hidden && animation !== 'erscheinen' && !GESTURES.has(animation)
+          ? patchPose(base, { figure: { s: 0 } })
+          : base;
+      const seq = dotSequence(animation, goal, from);
+      target = seq.end;
 
       if (reducedMotion()) {
         // Ohne Bewegung: direkt in den Endzustand (keine Schleife).
@@ -255,6 +278,8 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
       expression = seq.end;
       hidden = seq.hidden === true;
       busy = false;
+      // Blick nachführen, falls sich der Zeiger während der Animation bewegt hat
+      if (!hidden && (gazeX !== 0 || gazeY !== 0)) applyGazeOnly();
     },
 
     setIdleOptions(opts) {

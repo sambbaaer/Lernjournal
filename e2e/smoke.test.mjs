@@ -45,6 +45,7 @@ test('Renderer hat keinen Zugriff auf Node.js oder Electron', async () => {
       'project',
       'profile',
       'media',
+      'photoInbox',
       'webLink',
       'template',
       'journal',
@@ -107,8 +108,9 @@ test('CSP verbietet Inline-Skripte und eval', async () => {
     await new Promise((ok) => setTimeout(ok, 100));
     return { csp, inlineRan: window.__inline === true, timerRan: window.__timer === true };
   });
-  assert.match(r.csp, /script-src 'self'(;|$)/);
-  assert.doesNotMatch(r.csp, /unsafe-eval/);
+  // 'wasm-unsafe-eval' erlaubt nur WebAssembly (lokaler HEIC-Decoder), kein JavaScript-eval
+  assert.match(r.csp, /script-src 'self' 'wasm-unsafe-eval'(;|$)/);
+  assert.doesNotMatch(r.csp, /'unsafe-eval'/);
   assert.equal(r.inlineRan, false);
   assert.equal(r.timerRan, false);
 });

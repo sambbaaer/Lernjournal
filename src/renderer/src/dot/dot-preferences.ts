@@ -3,6 +3,9 @@
 // jederzeit im Einstellungstab «Dot» frei überschreiben.
 import type { DotMode } from './dot-triggers';
 
+/** Modi mit eigenen Vorgaben; «Aus» behält die Feineinstellungen des vorherigen Modus. */
+export type ActiveDotMode = Exclude<DotMode, 'aus'>;
+
 export const DOT_CMY_LEVELS = [
   { id: 'aus', label: 'Aus', detail: 'Keine laufende CMY-Bewegung im Hintergrund.' },
   { id: 'dezent', label: 'Dezent', detail: 'Sanfter Passerhauch um Dot (empfohlen).' },
@@ -164,6 +167,12 @@ export function dotPresetForMode(mode: DotMode): DotPreferences {
         quietAfterQuickDismiss: true,
       };
   }
+}
+
+/** Weichen die Feineinstellungen von den Vorgaben des Modus ab? */
+export function dotPrefsCustomized(prefs: DotPreferences, mode: DotMode): boolean {
+  const preset = dotPresetForMode(mode);
+  return (Object.keys(preset) as (keyof DotPreferences)[]).some((key) => prefs[key] !== preset[key]);
 }
 
 function clampSize(value: unknown, fallback: number): number {

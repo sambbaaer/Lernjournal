@@ -291,7 +291,10 @@ function DotEvents({
         return;
       }
       const latest = reports.reduce((n, j) => Math.max(n, Date.parse(j.updatedAt)), 0);
-      const drafts = reports.filter((j) => j.status === 'draft');
+      // Zuletzt bearbeitet zuerst; die Liste selbst ist nach Arbeitsdatum sortiert.
+      const drafts = reports
+        .filter((j) => j.status === 'draft')
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
       const completedCount = reports.filter((j) => j.status === 'completed').length;
       emit({
         type: 'startansicht',
@@ -314,7 +317,7 @@ function DotEvents({
         return void emit({
           type: 'update',
           version,
-          highlight: 'Neu sind die Schreibzeit und das Zeichnen im Vollbild.',
+          highlight: 'Neu sind Handyfotos, der Windows-Fokus und übersichtlichere Einstellungen.',
         });
       if (
         s.autoTerms &&
@@ -374,10 +377,12 @@ function DotEvents({
       if (!open || open.id !== suggestion.journalId || isJournalReadOnly(open)) return;
 
       const applied = { journals: [] as string[], categories: [] as string[], tags: [] as string[] };
+      let failed = false;
 
       for (const target of suggestion.journals) {
         const ok = await linkJournals(dispatch, open.id, target.id);
         if (ok) applied.journals.push(target.title);
+        else failed = true;
       }
 
       if (suggestion.categories.length > 0) {
@@ -387,6 +392,7 @@ function DotEvents({
         if (nextCatIds.length > open.categoryIds.length) {
           const ok = await setJournalCategories(dispatch, open.id, nextCatIds);
           if (ok) applied.categories.push(...suggestion.categories.map((c) => c.name));
+          else failed = true;
         }
       }
 
@@ -400,9 +406,13 @@ function DotEvents({
         if (additions.length > 0) {
           const ok = await setJournalTags(dispatch, open.id, [...currentTags, ...additions]);
           if (ok) applied.tags.push(...additions);
+          else failed = true;
         }
       }
 
+      // Nach einem Fehler nie «Alles war bereits verknüpft» melden; die Meldung zeigt die Aktion selbst.
+      const none = !applied.journals.length && !applied.categories.length && !applied.tags.length;
+      if (failed && none) return;
       const msg = formatAppliedSuggestionMessage(applied);
       dispatch({ type: 'notice', text: msg });
       emit({ type: 'verknuepfung-uebernommen', message: msg });

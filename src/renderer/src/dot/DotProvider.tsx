@@ -137,6 +137,7 @@ const HIDDEN: Shown = {
 const LINGER_MS = 4000; // so lange bleibt Dot nach einer Reaktion ohne Sprechblase
 const LEAVE_MS = 350; // Dauer von «verschwinden»
 const QUICK_DISMISS_MS = 3000;
+const APPLY_GUARD_MS = 500; // Doppelklick auf Dot darf einen Vorschlag nicht ungelesen übernehmen
 const RETRY_MS = 5000; // zurückgestellte Meilensteine so oft erneut prüfen
 
 // Liegt der Fokus in einem Eingabeelement (Editor, Feld)?
@@ -363,7 +364,15 @@ export function DotProvider({
       window.clearTimeout(timers.current.linger);
       timers.current.linger = window.setTimeout(() => {
         if (thenHide || !mayStay()) leave();
-        else setShown((cur) => ({ ...cur, message: null, category: null, reaction: null }));
+        // In die ruhige Grundpose zurück: Nach «zwinkern» bliebe sonst ein Auge zu.
+        else
+          setShown((cur) => ({
+            ...cur,
+            expression: session.current.sleeping ? cur.expression : 'neutral',
+            message: null,
+            category: null,
+            reaction: null,
+          }));
       }, delay);
     },
     [leave, mayStay],
@@ -384,7 +393,8 @@ export function DotProvider({
       clearTimers();
       const s = session.current;
       s.lastShown[reaction.id] = Date.now();
-      if (reaction.category === 'hinweis') {
+      // Verknüpfungsvorschläge haben ihre eigene Einstellung und verbrauchen keinen Hinweis.
+      if (reaction.category === 'hinweis' && !reaction.id.startsWith('verknuepfung-')) {
         s.hintsShown++;
         s.lastHintAt = s.lastShown[reaction.id];
       }
@@ -447,7 +457,9 @@ export function DotProvider({
   // Schliessen-Knopf / Esc: schnelles Wegklicken zählt mit
   const dismiss = useCallback(() => {
     const s = session.current;
-    if (shownRef.current.message && Date.now() - s.bubbleAt < QUICK_DISMISS_MS) {
+    const cur = shownRef.current;
+    // Antworten auf eigene Klicks zählen nicht: Wer Dot selbst fragt, ist nicht genervt.
+    if (cur.message && cur.category !== 'antwort' && Date.now() - s.bubbleAt < QUICK_DISMISS_MS) {
       s.quickDismissals++;
       if (props.current.prefs.quietAfterQuickDismiss && s.quickDismissals === DOT_QUICK_DISMISS_LIMIT) {
         setQuiet(true);
@@ -491,10 +503,12 @@ export function DotProvider({
     const p = props.current;
     const now = Date.now();
     // Zeigt Dot gerade einen Verknüpfungsvorschlag an, übernimmt ein direkter Klick auf Dot ihn sofort.
-    const activeApply = shownRef.current.visible
-      ? shownRef.current.reaction?.actions?.find((a) => a.kind === 'apply-link-suggestion')
-      : undefined;
+    const activeApply =
+      shownRef.current.visible && shownRef.current.message
+        ? shownRef.current.reaction?.actions?.find((a) => a.kind === 'apply-link-suggestion')
+        : undefined;
     if (activeApply) {
+      if (now - session.current.bubbleAt < APPLY_GUARD_MS) return;
       hideBubble();
       p.onAction?.(activeApply);
       return;
@@ -566,6 +580,8 @@ export function DotProvider({
     };
   }, [leave]);
 
+  const dotButtonRef = useRef<HTMLButtonElement>(null);
+
   // Leerlauf: ohne Eingabe einschlafen (wenn Dot ruhig sitzt oder im Journal-Peek wartet),
   // bei Aktivität sanft wieder aufwachen.
   const sleepMs =
@@ -584,7 +600,14 @@ export function DotProvider({
         }
       }, sleepMs);
     };
-    const onActivity = () => {
+    const onActivity = (e: Event) => {
+      // Klick (oder Enter/Leertaste) auf den schlafenden Dot: Das Wecken übernimmt
+      // clickDot – sonst wäre er beim Klick schon wach und erschräke nie.
+      const pokes =
+        e.target instanceof Node &&
+        dotButtonRef.current?.contains(e.target) === true &&
+        (e.type === 'pointerdown' || (e instanceof KeyboardEvent && (e.key === 'Enter' || e.key === ' ')));
+      if (pokes && props.current.prefs.playfulEmotes) return arm();
       setPeekSleeping((prev) => (prev ? false : prev));
       if (session.current.sleeping && shownRef.current.visible) {
         session.current.sleeping = false;
@@ -605,7 +628,8 @@ export function DotProvider({
   useEffect(() => {
     const t = window.setInterval(() => {
       const pending = session.current.pending;
-      if (!pending) return;
+      // Export oder Datei-Menü offen: Meilenstein aufheben statt verwerfen
+      if (!pending || (props.current.suppressed && props.current.mode !== 'aus')) return;
       const decision = decideDot(pending, context());
       if (decision.kind === 'show') {
         session.current.pending = null;
@@ -733,7 +757,6 @@ export function DotProvider({
 
   // Spielerische Gesten (Kitzeln, Schwindlig-Kreisen & Steinschleuder)
   const peekFrameRef = useRef<HTMLDivElement>(null);
-  const dotButtonRef = useRef<HTMLButtonElement>(null);
   const canSlingshot =
     prefs.playfulEmotes && !ask && mode !== 'aus' && !writingActive && dockState !== 'hidden';
   const handleSlingshotPullStart = useCallback(() => {
@@ -752,6 +775,10 @@ export function DotProvider({
     },
     [emit],
   );
+  // Aufziehen abgebrochen: Die Zeitgeber wurden beim Aufziehen angehalten, darum hier neu setzen.
+  const handleSlingshotCancelled = useCallback(() => {
+    if (shownRef.current.visible) settle(shownRef.current.reaction?.thenHide, 600);
+  }, [settle]);
   const slingshot = useDotSlingshot({
     enabled: canSlingshot,
     buttonRef: dotButtonRef,
@@ -759,6 +786,7 @@ export function DotProvider({
     dotSize: prefs.size,
     onPullStart: handleSlingshotPullStart,
     onLanded: handleSlingshotLanded,
+    onCancelled: handleSlingshotCancelled,
   });
   useLayoutEffect(() => {
     consumeSuppressedClickRef.current = slingshot.consumeSuppressedClick;
@@ -778,6 +806,8 @@ export function DotProvider({
     )
       return;
     return observeDotGestures(el, (gesture) => {
+      // Eine Frage mit Knöpfen nicht durch eine Mausbewegung wegwischen
+      if (shownRef.current.message && shownRef.current.reaction?.actions?.length) return;
       if (gesture === 'tickle') emit({ type: 'emote-gekitzelt', index: emoteCounts.current.tickle++ });
       else emit({ type: 'emote-schwindlig', index: emoteCounts.current.dizzy++ });
     });
@@ -809,7 +839,7 @@ export function DotProvider({
     dockState === 'peek';
 
   const buttonLabel =
-    shown.visible && shown.reaction?.actions?.some((a) => a.kind === 'apply-link-suggestion')
+    shown.visible && shown.message && shown.reaction?.actions?.some((a) => a.kind === 'apply-link-suggestion')
       ? 'Dot: vorgeschlagene Verknüpfungen übernehmen'
       : hasSuggestionBadge
         ? 'Dot hat einen Verknüpfungsvorschlag – klicken zum Anzeigen'
@@ -832,14 +862,14 @@ export function DotProvider({
             data-has-suggestion={hasSuggestionBadge && !slingshotActive ? 'true' : undefined}
             data-slingshot={slingshotActive ? slingshot.phase : undefined}
             hidden={dockState === 'hidden'}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && shown.message) dismiss();
+            }}
           >
             {dockState === 'visible' && shown.message && (
               <div
                 role="status"
                 className="lj-dot-bubble flex items-start gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink shadow-xl"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') dismiss();
-                }}
               >
                 <div className="min-w-0 flex-1 space-y-2">
                   <p>{shown.message}</p>

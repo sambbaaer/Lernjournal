@@ -2,9 +2,10 @@
 // Ermöglicht das einmalige Verknüpfen eines lokalen Ordners (z. B. OneDrive,
 // iCloud oder USB-Fotoordner) für den Ein-Klick-Import im Editor.
 import { useEffect, useState } from 'react';
-import { AlertTriangle, ExternalLink, FolderOpen, Smartphone, Trash2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, FolderOpen, Trash2 } from 'lucide-react';
 import type { PhotoInboxState } from '@shared/photo-inbox';
 import { useApp } from '../state/AppContext';
+import { settingsCard } from './settings-ui';
 
 export function PhotoInboxSettings() {
   const { dispatch } = useApp();
@@ -60,19 +61,14 @@ export function PhotoInboxSettings() {
   }
 
   return (
-    <section
-      aria-labelledby="settings-photo-inbox"
-      className="space-y-4 rounded-lg border border-border bg-surface p-5"
-    >
+    <section aria-labelledby="settings-photo-inbox" className={`${settingsCard} space-y-4`}>
       <div>
-        <h2 id="settings-photo-inbox" className="flex items-center gap-2 text-lg font-semibold">
-          <Smartphone aria-hidden="true" size={18} className="text-accent-strong" />
+        <h2 id="settings-photo-inbox" className="text-lg font-semibold">
           Foto-Eingang (Smartphone)
         </h2>
         <p className="mt-0.5 text-sm text-ink-muted">
-          Verknüpfe einen lokalen Ordner, in dem deine Handyfotos ankommen (z. B. OneDrive-Kamera-Upload,
-          iCloud Fotos oder ein eigener Ordner). Im Editor erscheinen die neuesten Aufnahmen dann unter
-          «Einfügen → Handyfotos». Unterstützt JPEG, PNG, WebP und iPhone-HEIC – komplett lokal.
+          Wähle den Ordner, in dem deine Handyfotos ankommen, zum Beispiel von OneDrive oder iCloud. Die
+          neuesten Aufnahmen findest du dann im Journal unter «Einfügen → Handyfotos».
         </p>
       </div>
 

@@ -54,7 +54,10 @@ export function TemplateManager() {
   );
 
   return (
-    <section className="mt-6 space-y-6" aria-labelledby="templates-heading">
+    <section
+      className="space-y-6 rounded-lg border border-border bg-surface p-5"
+      aria-labelledby="templates-heading"
+    >
       <div>
         <h2 id="templates-heading" className="text-lg font-semibold">
           Journalvorlagen

@@ -99,20 +99,25 @@ export function Dot({
   // Der erste Schritt (z. B. «erscheinen» ab Grösse 0) muss vor dem ersten
   // Zeichnen stehen, sonst blitzt Dot kurz in voller Grösse auf.
   const playedKey = useRef<number | string | undefined>(undefined);
+  const runningKey = useRef<number | string | undefined>(undefined);
   useLayoutEffect(() => {
     const player = playerRef.current;
     if (!player || !sequence?.length || sequenceKey === playedKey.current) return;
     playedKey.current = sequenceKey;
+    runningKey.current = sequenceKey;
     let cancelled = false;
     void (async () => {
       for (const item of sequence) {
         if (cancelled) return;
         await player.play(item.animation, item.target);
       }
-      if (!cancelled) endRef.current?.(sequenceKey);
+      if (cancelled) return;
+      runningKey.current = undefined;
+      endRef.current?.(sequenceKey);
     })();
     return () => {
       cancelled = true;
+      runningKey.current = undefined;
     };
     // sequence absichtlich nicht als Abhängigkeit: nur der Schlüssel startet neu
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -121,15 +126,19 @@ export function Dot({
   // Ausdruck ohne Sequenz: weich wechseln (auch falls Player zuvor auf «verschwinden» stand)
   useEffect(() => {
     const player = playerRef.current;
-    if (!player || (player.expression === expression && !player.hidden)) return;
-    if (sequence?.length && sequenceKey !== undefined && playedKey.current === sequenceKey) {
+    if (!player) return;
+    if (runningKey.current !== undefined && runningKey.current === sequenceKey) {
       // Die laufende Sequenz endet ohnehin im Zielausdruck.
-      const last = sequence[sequence.length - 1];
-      if (last?.target === expression) return;
+      if (sequence?.[sequence.length - 1]?.target === expression) return;
+    } else if (player.target === expression && !player.hidden) {
+      // Steht schon im richtigen Ausdruck oder ist unterwegs dorthin. Verglichen
+      // wird das Ziel: Eine abgelöste Animation bliebe sonst in ihrem Ausdruck stehen.
+      return;
     }
     player.setExpression(expression);
+    // sequenceKey: auch ohne neuen Ausdruck aufräumen, wenn eine Sequenz wegfällt
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expression]);
+  }, [expression, sequenceKey]);
 
   return (
     <svg

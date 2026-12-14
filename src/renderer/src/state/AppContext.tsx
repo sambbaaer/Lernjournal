@@ -23,10 +23,14 @@ function withPreferences(state: AppState): AppState {
     const journalReminderSnoozedUntil = stored.journalReminderSnoozedUntil;
     const autoTerms = stored.autoTerms;
     const dot = savedDotMode(stored.dot);
+    // Bis 0.4.2 fehlte die Angabe: dann gehören die Feineinstellungen zum aktuellen Modus.
+    const lastMode = savedDotMode(stored.dotPrefsMode);
+    const dotPrefsMode = dot !== 'aus' ? dot : lastMode !== 'aus' ? lastMode : 'immer';
     return {
       ...state,
       dot,
-      dotPrefs: savedDotPreferences(stored.dotPrefs, dot),
+      dotPrefs: savedDotPreferences(stored.dotPrefs, dotPrefsMode),
+      dotPrefsMode,
       // Frühere Versionen speicherten auch den Vorgabewert. Nur die ausdrückliche
       // Wahl oder das Schliessen der neuen Frage zählt als Antwort.
       dotChoiceMade: stored.dotChoiceMade === true,
@@ -77,6 +81,7 @@ export function AppProvider({
     zoomPercent,
     dot,
     dotPrefs,
+    dotPrefsMode,
     dotChoiceMade,
     windowsFocus,
     reminderTime,
@@ -98,6 +103,7 @@ export function AppProvider({
           zoomPercent,
           dot,
           dotPrefs,
+          dotPrefsMode,
           dotChoiceMade,
           windowsFocus,
           reminderTime,
@@ -117,6 +123,7 @@ export function AppProvider({
     zoomPercent,
     dot,
     dotPrefs,
+    dotPrefsMode,
     dotChoiceMade,
     windowsFocus,
     reminderTime,
