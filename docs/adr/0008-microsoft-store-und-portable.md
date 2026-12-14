@@ -1,5 +1,7 @@
 # ADR 0008 – Verteilung über den Microsoft Store (MSIX) und als portable EXE; NSIS als Testinstaller
 
+> Aktualisierung vom 14.12.2026 – Für die installierten Varianten ersetzen [ADR 0017](0017-startaktionen.md) und [ADR 0019](0019-archiv-zuordnung.md) die früheren Beschlüsse zu Protokoll und Dateizuordnung. [ADR 0018](0018-windows-modul.md) ergänzt das Windows-Modul.
+
 - **Status:** angenommen (AJ-16b, 2026-11-24). Ersetzt in [ADR 0007](0007-paketierung-und-signing.md) den Hauptweg «Installer pro Benutzer» und den verworfenen Punkt «MSI/AppX»; alles andere aus ADR 0007 (Fuses, schlankes Paket, Selbsttest, Offline-Nachweis, Signing-Variablen für EXE-Dateien) gilt weiter.
 
 ## Kontext

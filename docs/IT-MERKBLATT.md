@@ -23,11 +23,13 @@ Lernjournal wird über den **Microsoft Store** verteilt (Hauptweg). Ist der Stor
 | Speicherplatz | rund 330 MB | rund 330 MB in `%TEMP%` während der Nutzung | rund 330 MB |
 | Hilfsprogramm `elevate.exe` | nicht enthalten | enthalten (electron-builder legt es immer bei), wird nie aufgerufen | nicht enthalten |
 
-**Microsoft Store:** Auf verwalteten Geräten ist der Store oft gesperrt oder auf eine Auswahl beschränkt (z. B. über Intune bzw. die Richtlinien für den Microsoft Store). Dann kann die Schul-IT Lernjournal gezielt freigeben oder die portable Version bzw. den Testinstaller verwenden. Das Store-Paket deklariert nur die Fähigkeit `runFullTrust` (Pflicht für Desktop-Programme), **keinen** Internetzugriff, keine Dateizuordnung und keinen Autostart.
+**Microsoft Store:** Auf verwalteten Geräten ist der Store oft gesperrt oder auf eine Auswahl beschränkt (z. B. über Intune bzw. die Richtlinien für den Microsoft Store). Dann kann die Schul-IT Lernjournal gezielt freigeben oder die portable Version bzw. den Testinstaller verwenden. Das Store-Paket deklariert nur die Fähigkeit `runFullTrust` (Pflicht für Desktop-Programme), **keinen** Internetzugriff, keinen Autostart und die Zuordnung für `.ajournal`.
 
 - Der Testinstaller fragt nichts (Installation mit einem Klick) und startet das Programm danach.
 - **Stille Installation** (Softwareverteilung): `Lernjournal-Setup-<Version>.exe /S` – installiert für den angemeldeten Benutzer, startet das Programm nicht. Anderer Zielordner: `/D=<Pfad>` (als letzter Parameter).
-- Es wird **kein** Dienst, Treiber, geplanter Task oder Autostart-Eintrag eingerichtet. Dateizuordnungen (z. B. für `.ajournal`) richtet keine Variante ein.
+- Es wird **kein** Dienst, Treiber, geplanter Task oder Autostart-Eintrag eingerichtet. Store und Testinstaller registrieren `lernjournal://` für feste Aktionen und `.ajournal` für die Importvorschau. Den Import müssen Lernende bestätigen. Die portable EXE registriert nichts.
+- Im Store-Paket kann Windows die freiwillige Journal-Erinnerung bei geschlossener App zustellen. Ausschalten in den Einstellungen löscht die geplante Erinnerung. Die anderen Varianten erinnern nur bei geöffneter App.
+- Das lokale Windows-Modul der Store-Version kann bei erteilter Microsoft-Freigabe die eigene Schreibzeit mit Windows-Fokus verbinden. Bestehende Fokussitzungen bleiben unangetastet. Ohne Freigabe lassen sich die Windows-Einstellungen manuell öffnen.
 - **Update:** Store-Version über den Store; Testinstaller: neue Version über die alte installieren; portabel: neue Datei. Das Programm selbst sucht nie nach Updates und enthält keine Update-Adresse. Daten bleiben unverändert im Projektordner; ältere Projekte werden beim ersten Öffnen umgewandelt, nachdem automatisch eine Sicherung angelegt wurde.
 
 ## Wo liegen welche Daten?

@@ -1,6 +1,7 @@
 // Menüband: «Datei»-Knopf, Register und eine kompakte Befehlszeile.
 import { useEffect, useId, useState } from 'react';
 import type { Editor } from '@tiptap/react';
+import { WritingStart } from './Writing';
 import { LayoutTemplate } from 'lucide-react';
 import { journalIdFromHref, journalLinkHref } from '@shared/links';
 import { useActiveEditor } from '../editor/EditorContext';
@@ -109,6 +110,10 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
             );
           })}
         </div>
+        {activeTab === 'start' &&
+          state.view === 'journal' &&
+          state.openJournal &&
+          state.openJournal.status === 'draft' && <WritingStart />}
         <button
           type="button"
           aria-haspopup="dialog"

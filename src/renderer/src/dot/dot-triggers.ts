@@ -55,7 +55,7 @@ export type DotEvent =
   | { type: 'journal-abgeschlossen'; count: number; reflectionEmpty: boolean }
   // Journal-Erinnerung ist fällig (die Infoleiste trägt die Botschaft)
   | { type: 'erinnerung-faellig' }
-  // Schreibzeit-Timer (AJ-54)
+  // Schreibzeit-Timer (AJ-64)
   | { type: 'schreibzeit-start' }
   | { type: 'schreibzeit-pause' }
   | { type: 'schreibzeit-weiter' }
@@ -390,6 +390,9 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
       if (mode !== 'immer') return { kind: 'skip', reason: 'nur Meilensteine' };
       if (ctx.hintsShown >= DOT_MAX_HINTS_PER_SESSION) return { kind: 'skip', reason: 'Hinweis-Grenze' };
       const busy = busyReasons(ctx);
+      // Nach dem Abschliessen wechselt der Editor unmittelbar in die Leseansicht.
+      if (reaction.id === 'reflexion-leer' && busy.length && !ctx.errorVisible)
+        return { kind: 'defer', reaction };
       return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
     }
 

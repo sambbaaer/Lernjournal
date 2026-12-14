@@ -11,7 +11,6 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
-  Notification,
   protocol,
   screen,
   session,
@@ -19,6 +18,7 @@ import {
   systemPreferences,
   type WebContents,
 } from 'electron';
+import { WindowsShell } from './windows-shell';
 import windowIcon from '../../build/icon.png?asset';
 import { ipcContract, TitleBarColorSchema, type TitleBarColor } from '@shared/ipc';
 import { BACKUP_POLICY } from '@shared/backup';
@@ -140,6 +140,8 @@ const projects: ProjectService = new ProjectService({
   beforeClose: () => {
     // Unberührtes neues Journal nicht als leeren Entwurf zurücklassen
     journals.purgeUntouched();
+    desktop.command({ action: 'stop' });
+    desktop.reschedule();
     return backups.beforeClose();
   },
   afterClose: () => {
@@ -218,7 +220,7 @@ app.commandLine.appendSwitch('lang', 'de-CH');
 // AppUserModelId für Windows 10/11 setzen, damit Taskleiste und native
 // Windows-Toast-Benachrichtigungen auch in der Portable-EXE zuverlässig
 // zugeordnet werden.
-if (process.platform === 'win32') {
+if (process.platform === 'win32' && distribution !== 'store') {
   app.setAppUserModelId('ch.lernjournal.app');
 }
 // Kein Proxy (offline-first, AJ-16): Sonst sucht Chromium unter Windows über
@@ -232,12 +234,19 @@ protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
+const desktop = new WindowsShell(distribution, Boolean(selfTest || e2eDir), () => {
+  if (!projects.isOpen) return null;
+  return journals.reminderBase() ?? Date.parse(projects.info().createdAt);
+});
+
 // Nur eine Instanz: Ein zweiter Start holt das bestehende Fenster nach vorne.
 // Verhindert zwei Prozesse, die gleichzeitig dieselbe Datenbank öffnen.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  if (!selfTest && distribution !== 'portable') desktop.launch(process.argv.slice(1));
+  app.on('second-instance', (_event, argv) => {
+    if (!selfTest && distribution !== 'portable') desktop.launch(argv.slice(1));
     const win = BrowserWindow.getAllWindows()[0];
     if (win) {
       if (win.isMinimized()) win.restore();
@@ -380,15 +389,11 @@ function sendArchiveProgress(p: { step: string; percent: number | null }) {
   if (!win || win.isDestroyed()) return;
   win.webContents.send('lj:archive-progress', p);
   if (p.percent === null || p.percent >= 100) {
-    win.setProgressBar(-1);
+    desktop.archiveProgress(-1);
   } else {
-    win.setProgressBar(Math.max(0.05, Math.min(0.99, p.percent / 100)));
+    desktop.archiveProgress(Math.max(0.05, Math.min(0.99, p.percent / 100)));
   }
 }
-
-// Aktive Windows-Toast-Instanz festhalten, damit der Garbage Collector sie
-// nicht verwirft, bevor Lernende darauf klicken.
-let activeReminderToast: Notification | null = null;
 
 function registerIpc() {
   // Zuletzt-Liste und Pfad-Freigabe: gemeinsam für «Öffnen» und den Import (AJ-14)
@@ -451,49 +456,15 @@ function registerIpc() {
         win.setTitleBarOverlay(titleBarOverlay());
         return { applied: !nativeTheme.shouldUseHighContrastColors };
       },
-      'app:notifyJournalReminder': ({ body }) => {
-        if (selfTest || !projects.isOpen || !Notification.isSupported()) return { shown: false };
-        try {
-          activeReminderToast?.close();
-          const toastXml =
-            process.platform === 'win32'
-              ? `<toast launch="lernjournal:reminder">
-  <visual>
-    <binding template="ToastGeneric">
-      <text>Zeit für ein neues Journal</text>
-      <text>${body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>
-    </binding>
-  </visual>
-  <actions>
-    <action content="Neues Journal" arguments="new-journal" activationType="foreground"/>
-    <action content="Nicht jetzt" arguments="snooze" activationType="foreground"/>
-  </actions>
-</toast>`
-              : undefined;
-          const n = new Notification({
-            title: 'Zeit für ein neues Journal',
-            body,
-            icon: windowIcon,
-            ...(toastXml ? { toastXml } : {}),
-          });
-          const trigger = (action: 'new-journal' | 'snooze') => {
-            const win = mainWindow();
-            if (!win || win.isDestroyed()) return;
-            if (action === 'new-journal') {
-              if (win.isMinimized()) win.restore();
-              win.focus();
-            }
-            win.webContents.send('lj:reminder-action', action);
-          };
-          n.on('click', () => trigger('new-journal'));
-          n.on('action', (_e, index) => trigger(index === 1 ? 'snooze' : 'new-journal'));
-          activeReminderToast = n;
-          n.show();
-          return { shown: true };
-        } catch {
-          return { shown: false };
-        }
-      },
+      'app:setFullScreen': ({ enabled }) => desktop.fullScreen(enabled),
+      'app:setTaskbarBadge': ({ kind }) => desktop.setBadge(kind),
+      'app:takeLaunch': () => desktop.take(),
+      'app:writingTimer': (request) => desktop.command(request),
+      'app:openFocusSettings': () => desktop.openFocus(),
+      'app:scheduleReminder': (settings) => desktop.schedule(settings),
+      'app:notifyJournalReminder': ({ body }) => ({
+        shown: projects.isOpen && desktop.notify(body, windowIcon),
+      }),
       ...createJournalHandlers(journals, templates),
       ...createTemplateHandlers(templates),
       ...createTaxonomyHandlers(taxonomy, journals),
@@ -566,14 +537,16 @@ function registerIpc() {
             filters: [{ name: 'Lernjournal-Projekt', extensions: ['ajournal'] }],
             properties: ['showOverwriteConfirmation', 'createDirectory'],
           }),
-        chooseArchiveFile: () =>
-          chooseOpenPath({
-            title: 'Projekt importieren (.ajournal)',
-            buttonLabel: 'Prüfen',
-            defaultPath: app.getPath('documents'),
-            filters: [{ name: 'Lernjournal-Projekt', extensions: ['ajournal'] }],
-            properties: ['openFile'],
-          }),
+        chooseArchiveFile: (launch) =>
+          launch
+            ? Promise.resolve(desktop.consumeFile())
+            : chooseOpenPath({
+                title: 'Projekt importieren (.ajournal)',
+                buttonLabel: 'Prüfen',
+                defaultPath: app.getPath('documents'),
+                filters: [{ name: 'Lernjournal-Projekt', extensions: ['ajournal'] }],
+                properties: ['openFile'],
+              }),
         chooseImportFolder: () =>
           chooseOpenPath({
             title: 'Ordner für das importierte Lernjournal wählen',
@@ -603,7 +576,12 @@ function registerIpc() {
     trusted,
   );
   for (const channel of Object.keys(ipcContract)) {
-    ipcMain.handle(channel, (event, raw) => dispatch(channel, event, raw));
+    ipcMain.handle(channel, async (event, raw) => {
+      const result = await dispatch(channel, event, raw);
+      if (result.ok && /^journal:(updateMeta|updateSections|delete|duplicate)$/.test(channel))
+        desktop.reschedule();
+      return result;
+    });
   }
 }
 
@@ -700,6 +678,7 @@ function createMainWindow() {
     backgroundColor: '#f3efe9',
     webPreferences: secureWebPreferences(preloadPath),
   });
+  desktop.attach(win);
   if (windows) {
     const updateTitleBar = () => win.setTitleBarOverlay(titleBarOverlay());
     nativeTheme.on('updated', updateTitleBar);
@@ -716,7 +695,7 @@ function createMainWindow() {
     maximized: savedBounds.maximized,
   };
   const rememberBounds = () => {
-    if (win.isDestroyed() || win.isMinimized()) return;
+    if (win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
     const maximized = win.isMaximized();
     if (!maximized) {
       const b = win.getBounds();
@@ -795,6 +774,8 @@ async function runSelfTest(win: BrowserWindow, run: SelfTestRun) {
   ]);
   clearTimeout(timer);
   const extra: string[] = [];
+  if (distribution === 'store' && !desktop.native.isPackaged())
+    extra.push('Windows-Modul ohne Paketidentität');
   try {
     if (mode === 'create') {
       extra.push(...checkDocxFile(run.saved.find((f) => f.endsWith('.docx'))));
@@ -854,6 +835,8 @@ app.on('will-quit', (event) => {
   if (!quitPrepared && projects.isOpen) {
     event.preventDefault();
     quitPrepared = true;
+    desktop.command({ action: 'stop' });
+    desktop.reschedule();
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<void>(
       (resolve) => (timer = setTimeout(resolve, BACKUP_POLICY.quitTimeoutMs)),

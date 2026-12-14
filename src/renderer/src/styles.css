@@ -1132,3 +1132,86 @@ body {
 .lj-editor .lj-figure .lj-figure-annotate:hover {
   background: var(--color-hover);
 }
+
+/* Das Blatt behält sein Seitenverhältnis. Leisten liegen über dem Rand,
+   damit auch auf dem Tablet die gesamte Höhe zum Zeichnen zur Verfügung steht. */
+dialog[data-canvas-full='true'],
+[data-annotation-full='true'] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+[data-canvas-full='true'] .canvas-sheet {
+  padding: 0;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+[data-canvas-full='true'] .canvas-sheet p,
+[data-canvas-full='true'] h2 {
+  display: none;
+}
+[data-canvas-full='true'] > :is(div:not(.canvas-sheet), details) {
+  position: absolute;
+  z-index: 2;
+  background: var(--color-surface);
+  box-shadow: 0 2px 8px #0002;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+}
+[data-canvas-full='true'] > div:first-child {
+  top: 0;
+  right: 0;
+}
+[data-canvas-full='true'] > div:nth-child(2) {
+  top: 0;
+  left: 0;
+  max-width: calc(100% - 20rem);
+  max-height: 30vh;
+  overflow: auto;
+}
+[data-canvas-full='true'] .canvas-options {
+  top: 0;
+  right: 11rem;
+}
+[data-canvas-full='true'] .canvas-options > div,
+[data-annotation-full='true'] details > div {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 3;
+  max-height: 55vh;
+  overflow: auto;
+  width: min(31rem, 65vw);
+  padding: 0.75rem;
+  background: var(--color-surface);
+  box-shadow: 0 4px 18px #0003;
+  flex-wrap: wrap;
+}
+[data-canvas-full='true'] > div:last-child {
+  bottom: 0;
+  right: 0;
+}
+[data-annotation-full='true'] details > div {
+  left: 0;
+  right: auto;
+  width: fit-content;
+}
+[data-annotation-full='true'] {
+  gap: 0.3rem;
+  padding: 0.6rem;
+  overflow: auto;
+}
+[data-annotation-full='true'] img {
+  max-height: calc(100vh - 13rem);
+}
+[data-annotation-full='true'] h2 {
+  display: flex;
+  justify-content: space-between;
+}

@@ -5,7 +5,8 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { launchApp } from '../e2e/helpers.mjs';
 
-const OUT = path.resolve('docs/store/screenshots');
+const windows = process.argv.includes('--windows');
+const OUT = path.resolve(windows ? 'docs/store/windows' : 'docs/store/screenshots');
 const WIDTH = 1600;
 const HEIGHT = 900;
 mkdirSync(OUT, { recursive: true });
@@ -153,10 +154,13 @@ const result = await page.evaluate(async (journals) => {
         categoryIds: [taxonomy.categories[j.categories].id],
       }),
     );
-    if (j.status !== 'draft') must(await api.journal.setStatus({ id: created.id, status: j.status }));
     ids.push(created.id);
   }
   must(await api.journal.link({ id: ids[0], otherId: ids[1] }));
+  // Verknüpfungen vor dem Schreibschutz abgeschlossener Journale anlegen.
+  for (const [index, j] of journals.entries()) {
+    if (j.status !== 'draft') must(await api.journal.setStatus({ id: ids[index], status: j.status }));
+  }
   return ids;
 }, JOURNALS);
 
@@ -171,41 +175,72 @@ const shot = async (name) => {
   console.log('gespeichert:', name);
 };
 
-await nav('Start').click();
-await page.locator('.home-view').waitFor();
-await shot('01-start.png');
+if (windows) {
+  // Bestehende Bilder der veröffentlichten Version unverändert lassen.
+  try {
+    await page.setViewportSize({ width: WIDTH, height: HEIGHT });
+    await nav('Start').click();
+    await page.getByTestId('dot-dock').waitFor();
+    await shot('01-dot.png');
+    await nav('Journale').click();
+    await page.getByRole('row', { name: /Makulatur beim Einrichten/ }).dblclick();
+    await page.getByRole('button', { name: 'Schreibzeit', exact: true }).click();
+    await shot('02-schreibzeit.png');
+    await page.getByRole('button', { name: '25 Min.' }).click();
+    const bar = page.getByRole('group', { name: 'Schreibzeit' });
+    await bar.getByRole('timer').waitFor();
+    await page.waitForTimeout(4000);
+    await shot('03-schreibmodus.png');
+    await bar.getByText('Stopp').click();
+    const article = page.getByRole('article', { name: 'Journal' });
+    await article.getByRole('textbox', { name: 'Durchführung' }).click();
+    await article.getByText('Einfügen', { exact: true }).click();
+    await page.getByRole('button', { name: 'Zeichnung / Druck-Schema …' }).click();
+    const editor = page.getByRole('dialog', { name: 'Zeichnung erstellen' });
+    await editor.getByRole('combobox').first().selectOption('offset-unit');
+    await page.keyboard.press('F11');
+    await editor.getByRole('button', { name: 'Zurück' }).waitFor();
+    await shot('04-zeichnung.png');
+  } finally {
+    await app.close();
+  }
+} else {
+  await nav('Start').click();
+  await page.locator('.home-view').waitFor();
+  await shot('01-start.png');
 
-await nav('Journale').click();
-await page.getByRole('row', { name: /Gummituch wechseln/ }).waitFor();
-await shot('02-journale.png');
+  await nav('Journale').click();
+  await page.getByRole('row', { name: /Gummituch wechseln/ }).waitFor();
+  await shot('02-journale.png');
 
-await page.getByRole('row', { name: /Gummituch wechseln/ }).dblclick();
-await page.getByLabel('Titel des Journals').waitFor();
-await page.getByRole('list', { name: 'Fachbegriffe' }).waitFor();
-await page.mouse.click(5, HEIGHT - 5); // Fokus aus dem Titel
-await shot('03-journal.png');
+  await page.getByRole('row', { name: /Gummituch wechseln/ }).dblclick();
+  await page.getByLabel('Titel des Journals').waitFor();
+  await page.getByRole('list', { name: 'Fachbegriffe' }).waitFor();
+  await page.mouse.click(5, HEIGHT - 5); // Fokus aus dem Titel
+  await shot('03-journal.png');
 
-// Abschnitte und Fachbegriffe zusammen zeigen: erster Abschnitt oben
-await page.getByRole('heading', { name: 'Auftrag / Ausgangslage' }).evaluate((h) => {
-  h.scrollIntoView({ block: 'start' });
-});
-await shot('04-journal-fachbegriffe.png');
+  // Abschnitte und Fachbegriffe zusammen zeigen: erster Abschnitt oben
+  await page.getByRole('heading', { name: 'Auftrag / Ausgangslage' }).evaluate((h) => {
+    h.scrollIntoView({ block: 'start' });
+  });
+  await shot('04-journal-fachbegriffe.png');
 
-await page
-  .getByRole('list', { name: 'Fachbegriffe' })
-  .getByRole('button', { name: 'Optische Dichte' })
-  .click();
-await page.getByText(/Automatisch erkannt/).waitFor();
-await shot('05-fachbuch-fachbegriff.png');
+  await page
+    .getByRole('list', { name: 'Fachbegriffe' })
+    .getByRole('button', { name: 'Optische Dichte' })
+    .click();
+  await page.getByText(/Automatisch erkannt/).waitFor();
+  await shot('05-fachbuch-fachbegriff.png');
 
-await page.getByRole('combobox', { name: 'Journale durchsuchen' }).fill('Passer');
-await page.getByRole('combobox', { name: 'Journale durchsuchen' }).press('Enter');
-await page
-  .getByRole('status')
-  .filter({ hasText: /Treffer für «Passer»/ })
-  .waitFor();
-await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
-await shot('06-fachbuch-suche.png');
+  await page.getByRole('combobox', { name: 'Journale durchsuchen' }).fill('Passer');
+  await page.getByRole('combobox', { name: 'Journale durchsuchen' }).press('Enter');
+  await page
+    .getByRole('status')
+    .filter({ hasText: /Treffer für «Passer»/ })
+    .waitFor();
+  await page.evaluate(() => /** @type {HTMLElement} */ (document.activeElement)?.blur());
+  await shot('06-fachbuch-suche.png');
 
-console.log(`${result.length} Beispieljournale, Screenshots in ${OUT}`);
-await app.close();
+  console.log(`${result.length} Beispieljournale, Screenshots in ${OUT}`);
+  await app.close();
+}

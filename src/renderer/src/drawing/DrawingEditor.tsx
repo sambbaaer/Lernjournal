@@ -37,7 +37,6 @@ import type { LucideIcon } from 'lucide-react';
 import {
   DRAWING_COLORS,
   DRAWING_HEIGHTS,
-  DRAWING_MAX_POINTS,
   DRAWING_MAX_SHAPES,
   PRINT_PRESETS,
   emptyScene,
@@ -49,6 +48,8 @@ import {
   type PrintPresetId,
   type Shape,
 } from '@shared/drawing';
+import { useCanvasFullscreen, usePenGuard } from './CanvasTools';
+import { hitStroke, mergePoints } from './pen';
 import { ShapeSvg } from './DrawingSvg';
 
 type Tool = 'select' | 'pen' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'text' | 'cylinder' | 'register';
@@ -263,6 +264,7 @@ const smallSelect = 'rounded-md border border-border-strong bg-surface px-1.5 py
 type Drag =
   | { mode: 'create'; start: Pt; base: DrawingScene }
   | { mode: 'pen'; base: DrawingScene; points: number[] }
+  | { mode: 'erase'; base: DrawingScene; next: DrawingScene }
   | { mode: 'move'; start: Pt; base: DrawingScene; index: number; moved: boolean }
   | { mode: 'handle'; base: DrawingScene; index: number; handle: Handle };
 
@@ -277,6 +279,7 @@ export function DrawingEditor({
   onSave: (scene: DrawingScene) => void;
   onCancel: () => void;
 }) {
+  const { full, button } = useCanvasFullscreen();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const textRef = useRef<HTMLInputElement>(null);
@@ -299,6 +302,11 @@ export function DrawingEditor({
   const [textEdit, setTextEdit] = useState<TextEdit | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const drag = useRef<Drag | null>(null);
+  function cancelDrag() {
+    if (drag.current) setScene(drag.current.base);
+    drag.current = null;
+  }
+  const guard = usePenGuard(cancelDrag);
   // Laufende Texteingabe (Enter und anschliessendes Blur dürfen nur einmal übernehmen)
   const textEditRef = useRef<TextEdit | null>(null);
   const dirty = past.length > 0;
@@ -365,9 +373,25 @@ export function DrawingEditor({
       commit(replaceShape(scene, selected, withStyle(scene.shapes[selected]!, change)));
   }
 
+  // Ein Strich kann auch erst während der Bewegung getroffen werden.
+  // Die unveränderte Ausgangsszene bleibt ein einziger Undo-Schritt.
+  function erase(d: Extract<Drag, { mode: 'erase' }>, p: Pt) {
+    const index = hitStroke(d.next.shapes, p);
+    if (index < 0) return;
+    d.next = { ...d.next, shapes: d.next.shapes.filter((_, i) => i !== index) };
+    setSelected(null);
+    setScene(d.next);
+  }
+
   // --- Zeiger --------------------------------------------------------------
   function onCanvasDown(e: ReactPointerEvent<SVGSVGElement>) {
-    if (e.button !== 0 || textEdit) return;
+    if (textEdit || drag.current) return;
+    if (e.pointerType === 'pen' && e.buttons & 32) {
+      drag.current = { mode: 'erase', base: scene, next: scene };
+      erase(drag.current, point(e, false));
+      return;
+    }
+    if (e.button !== 0 || (tool !== 'select' && scene.shapes.length >= DRAWING_MAX_SHAPES)) return;
     const p = point(e, tool !== 'pen' && grid);
     if (tool === 'select') {
       setSelected(null);
@@ -377,7 +401,6 @@ export function DrawingEditor({
       setTextEdit({ index: null, x: p.x, y: p.y, value: '' });
       return;
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
     if (tool === 'pen') {
       drag.current = { mode: 'pen', base: scene, points: [p.x, p.y] };
       return;
@@ -386,28 +409,33 @@ export function DrawingEditor({
   }
 
   function onShapeDown(e: ReactPointerEvent, index: number) {
-    if (tool !== 'select' || e.button !== 0) return;
+    if (tool !== 'select' || e.button !== 0 || e.buttons & 32) return;
     e.stopPropagation();
-    svgRef.current?.setPointerCapture(e.pointerId);
     setSelected(index);
     drag.current = { mode: 'move', start: point(e, false), base: scene, index, moved: false };
   }
 
   function onHandleDown(e: ReactPointerEvent, index: number, handle: Handle) {
+    if (e.button !== 0 || e.buttons & 32) return;
     e.stopPropagation();
-    svgRef.current?.setPointerCapture(e.pointerId);
     drag.current = { mode: 'handle', base: scene, index, handle };
   }
 
   function onCanvasMove(e: ReactPointerEvent<SVGSVGElement>) {
     const d = drag.current;
     if (!d) return;
+    if (d.mode === 'erase') {
+      erase(d, point(e, false));
+      return;
+    }
     if (d.mode === 'pen') {
-      const p = point(e, false);
-      const n = d.points.length;
-      if (n >= DRAWING_MAX_POINTS) return;
-      if (Math.hypot(p.x - d.points[n - 2]!, p.y - d.points[n - 1]!) < 2) return;
-      d.points.push(p.x, p.y);
+      const samples = e.nativeEvent.getCoalescedEvents?.();
+      const next = mergePoints(
+        d.points,
+        (samples?.length ? samples : [e]).map((sample) => point(sample, false)),
+      );
+      if (next.length === d.points.length) return;
+      d.points = next;
       setScene({
         ...d.base,
         shapes: [
@@ -445,7 +473,12 @@ export function DrawingEditor({
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    if (d.mode === 'erase') {
+      commit(d.next, d.base);
+      return;
+    }
     if (d.mode === 'pen') {
+      d.points = mergePoints(d.points, [point(e, false)]);
       if (d.points.length < 4) {
         setScene(d.base);
         return;
@@ -607,6 +640,7 @@ export function DrawingEditor({
   return createPortal(
     <dialog
       ref={dialogRef}
+      data-canvas-full={full}
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
@@ -620,6 +654,7 @@ export function DrawingEditor({
           {initial ? 'Zeichnung bearbeiten' : 'Zeichnung erstellen'}
         </h2>
         <div className="flex items-center gap-1">
+          {button}
           <button
             type="button"
             className={toolButton(false)}
@@ -706,186 +741,195 @@ export function DrawingEditor({
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2 text-sm">
-        {tool === 'select' && cylinders.length > 0 && (
-          <label className="flex items-center gap-1.5">
-            Zylinder / Walze auswählen
-            <select
-              aria-label="Zylinder / Walze auswählen"
-              className={smallSelect}
-              value={sel?.kind === 'cylinder' ? String(selected) : ''}
-              onChange={(e) => setSelected(e.target.value === '' ? null : Number(e.target.value))}
-            >
-              <option value="">Keine Auswahl</option>
-              {cylinders.map((index, number) => (
-                <option key={index} value={index}>
-                  Zylinder / Walze {number + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <ColorRow
-          label={showText ? 'Textfarbe' : 'Linie'}
-          value={strokeNow}
-          onChange={(hex) => updateStyle({ stroke: hex })}
-        />
-        {showFill && (
-          <ColorRow
-            label="Füllung"
-            value={fillNow}
-            allowNone
-            onChange={(hex) => updateStyle({ fill: hex })}
-          />
-        )}
-        {!showText && (
-          <label className="flex items-center gap-1.5">
-            Stärke
-            <select
-              className={smallSelect}
-              value={sel && 'width' in sel ? sel.width : style.width}
-              onChange={(e) => updateStyle({ width: Number(e.target.value) })}
-            >
-              {[1, 1.5, 2, 3, 5, 8].map((w) => (
-                <option key={w} value={w}>
-                  {String(w).replace('.', ',')} px
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!showText && !showTurn && (
-          <label className="flex items-center gap-1.5">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-accent"
-              checked={sel && 'dash' in sel ? sel.dash : style.dash}
-              onChange={(e) => updateStyle({ dash: e.target.checked })}
-            />
-            gestrichelt
-          </label>
-        )}
-        {showArrow && sel?.kind === 'line' && (
-          <label className="flex items-center gap-1.5">
-            Pfeilspitzen
-            <select
-              className={smallSelect}
-              value={`${sel.start}-${sel.end}`}
-              onChange={(e) => {
-                const [start, end] = e.target.value.split('-') as ['none' | 'arrow', 'none' | 'arrow'];
-                commit(replaceShape(scene, selected!, { ...sel, start, end }));
-              }}
-            >
-              <option value="none-none">keine</option>
-              <option value="none-arrow">am Ende</option>
-              <option value="arrow-none">am Anfang</option>
-              <option value="arrow-arrow">beidseitig</option>
-            </select>
-          </label>
-        )}
-        {showTurn && (
-          <label className="flex items-center gap-1.5">
-            Drehrichtung
-            <select
-              aria-label="Drehrichtung"
-              className={smallSelect}
-              value={sel?.kind === 'cylinder' ? sel.turn : style.turn}
-              onChange={(e) => updateStyle({ turn: e.target.value as Style['turn'] })}
-            >
-              <option value="cw">im Uhrzeigersinn</option>
-              <option value="ccw">gegen den Uhrzeigersinn</option>
-              <option value="none">ohne</option>
-            </select>
-          </label>
-        )}
-        {sel?.kind === 'cylinder' && sel.turn !== 'none' && (
-          <button
-            type="button"
-            className={toolButton(false)}
-            title="Drehrichtung umkehren"
-            aria-label="Drehrichtung umkehren"
-            onClick={() => updateStyle({ turn: sel.turn === 'cw' ? 'ccw' : 'cw' })}
-          >
-            <RotateCcw aria-hidden="true" size={17} />
-          </button>
-        )}
-        {showText && (
-          <>
+      <details key={String(full)} open={!full} className="canvas-options">
+        <summary className={full ? 'cursor-pointer rounded-md px-2 py-2 text-sm hover:bg-hover' : 'hidden'}>
+          Stil und Formen
+        </summary>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2 text-sm">
+          {tool === 'select' && cylinders.length > 0 && (
             <label className="flex items-center gap-1.5">
-              Grösse
+              Zylinder / Walze auswählen
               <select
+                aria-label="Zylinder / Walze auswählen"
                 className={smallSelect}
-                value={sel?.kind === 'text' ? sel.size : style.fontSize}
-                onChange={(e) => updateStyle({ fontSize: Number(e.target.value) })}
+                value={sel?.kind === 'cylinder' ? String(selected) : ''}
+                onChange={(e) => setSelected(e.target.value === '' ? null : Number(e.target.value))}
               >
-                {[12, 14, 18, 24, 32, 48].map((s) => (
-                  <option key={s} value={s}>
-                    {s} px
+                <option value="">Keine Auswahl</option>
+                {cylinders.map((index, number) => (
+                  <option key={index} value={index}>
+                    Zylinder / Walze {number + 1}
                   </option>
                 ))}
               </select>
             </label>
+          )}
+          <ColorRow
+            label={showText ? 'Textfarbe' : 'Linie'}
+            value={strokeNow}
+            onChange={(hex) => updateStyle({ stroke: hex })}
+          />
+          {showFill && (
+            <ColorRow
+              label="Füllung"
+              value={fillNow}
+              allowNone
+              onChange={(hex) => updateStyle({ fill: hex })}
+            />
+          )}
+          {!showText && (
+            <label className="flex items-center gap-1.5">
+              Stärke
+              <select
+                className={smallSelect}
+                value={sel && 'width' in sel ? sel.width : style.width}
+                onChange={(e) => updateStyle({ width: Number(e.target.value) })}
+              >
+                {[1, 1.5, 2, 3, 5, 8].map((w) => (
+                  <option key={w} value={w}>
+                    {String(w).replace('.', ',')} px
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {!showText && !showTurn && (
             <label className="flex items-center gap-1.5">
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-accent"
-                checked={sel?.kind === 'text' ? sel.bold : style.bold}
-                onChange={(e) => updateStyle({ bold: e.target.checked })}
+                checked={sel && 'dash' in sel ? sel.dash : style.dash}
+                onChange={(e) => updateStyle({ dash: e.target.checked })}
               />
-              fett
+              gestrichelt
             </label>
-          </>
-        )}
-        {sel && (
-          <div role="toolbar" aria-label="Ausgewählte Form" className="ml-auto flex items-center gap-0.5">
+          )}
+          {showArrow && sel?.kind === 'line' && (
+            <label className="flex items-center gap-1.5">
+              Pfeilspitzen
+              <select
+                className={smallSelect}
+                value={`${sel.start}-${sel.end}`}
+                onChange={(e) => {
+                  const [start, end] = e.target.value.split('-') as ['none' | 'arrow', 'none' | 'arrow'];
+                  commit(replaceShape(scene, selected!, { ...sel, start, end }));
+                }}
+              >
+                <option value="none-none">keine</option>
+                <option value="none-arrow">am Ende</option>
+                <option value="arrow-none">am Anfang</option>
+                <option value="arrow-arrow">beidseitig</option>
+              </select>
+            </label>
+          )}
+          {showTurn && (
+            <label className="flex items-center gap-1.5">
+              Drehrichtung
+              <select
+                aria-label="Drehrichtung"
+                className={smallSelect}
+                value={sel?.kind === 'cylinder' ? sel.turn : style.turn}
+                onChange={(e) => updateStyle({ turn: e.target.value as Style['turn'] })}
+              >
+                <option value="cw">im Uhrzeigersinn</option>
+                <option value="ccw">gegen den Uhrzeigersinn</option>
+                <option value="none">ohne</option>
+              </select>
+            </label>
+          )}
+          {sel?.kind === 'cylinder' && sel.turn !== 'none' && (
             <button
               type="button"
               className={toolButton(false)}
-              onClick={duplicateSelected}
-              title="Duplizieren (Strg+D)"
-              aria-label="Duplizieren"
+              title="Drehrichtung umkehren"
+              aria-label="Drehrichtung umkehren"
+              onClick={() => updateStyle({ turn: sel.turn === 'cw' ? 'ccw' : 'cw' })}
             >
-              <Copy aria-hidden="true" size={16} />
+              <RotateCcw aria-hidden="true" size={17} />
             </button>
-            <button
-              type="button"
-              className={toolButton(false)}
-              onClick={() => reorder(true)}
-              title="In den Vordergrund"
-              aria-label="In den Vordergrund"
-            >
-              <BringToFront aria-hidden="true" size={16} />
-            </button>
-            <button
-              type="button"
-              className={toolButton(false)}
-              onClick={() => reorder(false)}
-              title="In den Hintergrund"
-              aria-label="In den Hintergrund"
-            >
-              <SendToBack aria-hidden="true" size={16} />
-            </button>
-            <button
-              type="button"
-              className={toolButton(false)}
-              onClick={removeSelected}
-              title="Löschen (Entf)"
-              aria-label="Form löschen"
-            >
-              <Trash2 aria-hidden="true" size={16} />
-            </button>
-          </div>
-        )}
-      </div>
-
-      <div className="bg-canvas p-3 sm:p-4">
+          )}
+          {showText && (
+            <>
+              <label className="flex items-center gap-1.5">
+                Grösse
+                <select
+                  className={smallSelect}
+                  value={sel?.kind === 'text' ? sel.size : style.fontSize}
+                  onChange={(e) => updateStyle({ fontSize: Number(e.target.value) })}
+                >
+                  {[12, 14, 18, 24, 32, 48].map((s) => (
+                    <option key={s} value={s}>
+                      {s} px
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-accent"
+                  checked={sel?.kind === 'text' ? sel.bold : style.bold}
+                  onChange={(e) => updateStyle({ bold: e.target.checked })}
+                />
+                fett
+              </label>
+            </>
+          )}
+          {sel && (
+            <div role="toolbar" aria-label="Ausgewählte Form" className="ml-auto flex items-center gap-0.5">
+              <button
+                type="button"
+                className={toolButton(false)}
+                onClick={duplicateSelected}
+                title="Duplizieren (Strg+D)"
+                aria-label="Duplizieren"
+              >
+                <Copy aria-hidden="true" size={16} />
+              </button>
+              <button
+                type="button"
+                className={toolButton(false)}
+                onClick={() => reorder(true)}
+                title="In den Vordergrund"
+                aria-label="In den Vordergrund"
+              >
+                <BringToFront aria-hidden="true" size={16} />
+              </button>
+              <button
+                type="button"
+                className={toolButton(false)}
+                onClick={() => reorder(false)}
+                title="In den Hintergrund"
+                aria-label="In den Hintergrund"
+              >
+                <SendToBack aria-hidden="true" size={16} />
+              </button>
+              <button
+                type="button"
+                className={toolButton(false)}
+                onClick={removeSelected}
+                title="Löschen (Entf)"
+                aria-label="Form löschen"
+              >
+                <Trash2 aria-hidden="true" size={16} />
+              </button>
+            </div>
+          )}
+        </div>
+      </details>
+      <div className="canvas-sheet bg-canvas p-3 sm:p-4">
         <div
           className="relative mx-auto"
           // Ganze Fläche sichtbar: Breite folgt der verfügbaren Fensterhöhe
-          style={{ maxWidth: `min(1000px, max(360px, calc((100vh - 21rem) * ${scene.w / scene.h})))` }}
+          style={
+            full
+              ? { width: 'min(100vw, calc(100vh * ' + scene.w / scene.h + '))' }
+              : { maxWidth: `min(1000px, max(360px, calc((100vh - 21rem) * ${scene.w / scene.h})))` }
+          }
         >
           <svg
             ref={svgRef}
+            {...guard}
             viewBox={`0 0 ${scene.w} ${scene.h}`}
             className="drawing-canvas block w-full touch-none select-none rounded-sm border border-border-strong"
             data-tool={tool}
@@ -895,7 +939,7 @@ export function DrawingEditor({
             onPointerDown={onCanvasDown}
             onPointerMove={onCanvasMove}
             onPointerUp={onCanvasUp}
-            onPointerCancel={onCanvasUp}
+            onPointerCancel={cancelDrag}
             onDoubleClick={(e) => {
               if (tool !== 'select' || selected === null) return;
               const shape = scene.shapes[selected];

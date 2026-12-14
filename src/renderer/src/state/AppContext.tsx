@@ -22,6 +22,12 @@ function withPreferences(state: AppState): AppState {
     const autoTerms = stored.autoTerms;
     return {
       ...state,
+      dot: stored.dot === 'aus' || stored.dot === 'meilensteine' ? stored.dot : 'immer',
+      windowsFocus: stored.windowsFocus !== false,
+      reminderTime:
+        typeof stored.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(stored.reminderTime)
+          ? stored.reminderTime
+          : state.reminderTime,
       appearance: appearance === 'dark' || appearance === 'system' ? appearance : state.appearance,
       accentColor: isAccentColor(stored.accentColor) ? stored.accentColor : state.accentColor,
       qvMinimum:
@@ -56,6 +62,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     accentColor,
     qvMinimum,
     zoomPercent,
+    dot,
+    windowsFocus,
+    reminderTime,
     journalReminderEnabled,
     journalReminderDays,
     journalReminderSnoozedUntil,
@@ -72,6 +81,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           accentColor,
           qvMinimum,
           zoomPercent,
+          dot,
+          windowsFocus,
+          reminderTime,
           journalReminderEnabled,
           journalReminderDays,
           journalReminderSnoozedUntil,
@@ -86,6 +98,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     accentColor,
     qvMinimum,
     zoomPercent,
+    dot,
+    windowsFocus,
+    reminderTime,
     journalReminderEnabled,
     journalReminderDays,
     journalReminderSnoozedUntil,

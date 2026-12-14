@@ -44,6 +44,19 @@ afterEach(() => {
 });
 
 describe('Journal-Dienst', () => {
+  it('verschiebt eine geplante Erinnerung erst nach dem Speichern eines Lernberichts', () => {
+    const j = journals.create();
+    expect(journals.reminderBase()).toBeNull();
+    clock = new Date('2026-03-16T16:30:00Z');
+    journals.updateMeta(j.id, {
+      title: 'Farbdichte',
+      workDate: '2026-03-14',
+      learningPlace: 'betrieb',
+      schoolYearOverride: null,
+    });
+    expect(journals.reminderBase()).toBe(clock.getTime());
+  });
+
   it('legt einen Entwurf mit Standardwerten an (heute, Betrieb, leere Abschnitte)', () => {
     const j = journals.create();
     expect(j).toMatchObject({

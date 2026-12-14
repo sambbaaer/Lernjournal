@@ -83,8 +83,10 @@ export async function exportArchive(saveFirst: () => Promise<boolean>): Promise<
 }
 
 // Import Schritt 1: Datei wählen und prüfen lassen
-export async function chooseArchive(): Promise<ArchivePreviewOutcome> {
-  const res = await window.lernjournal.archive.chooseImport().catch(() => null);
+export async function chooseArchive(launch = false): Promise<ArchivePreviewOutcome> {
+  const res = await window.lernjournal.archive
+    .chooseImport(launch ? { launch: true } : undefined)
+    .catch(() => null);
   if (!res || !res.ok)
     return { kind: 'error', message: errorText(res, 'Die Datei konnte nicht geprüft werden.') };
   if (res.data.status === 'canceled') return { kind: 'canceled' };

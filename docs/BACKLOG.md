@@ -135,3 +135,23 @@ Siehe [SPEC v1.30](SPEC.md), [ADR 0016](adr/0016-uek-arbeiten.md) und [Abnahme](
 | AJ-53 | Responsive Arbeitsfläche | Übersichten passen sich der verfügbaren Breite an. Der Editor wächst mit dem Fenster. |
 | AJ-54 | Digitales Fachbuch | Inhaltsverzeichnis, Themenkapitel, A–Z-Register und Blättern in der Leseansicht. |
 | AJ-55 | Exportkarten | Geführte Dialoge für QV-Abgabe, Fachbuch, eigene Auswahl und einzelne üK-Arbeiten. |
+
+## Windows-Integration, Dot und Schreibzeit (v1.32)
+
+| ID | Funktion | Umsetzung |
+|---|---|---|
+| AJ-56 | Zeichnen | Stiftpunkte, Handballenerkennung, Radierer, F11 auch beim Beschriften |
+| AJ-57 | Startaktionen | Gemeinsame Warteschlange für Kaltstart und weitere Aufrufe |
+| AJ-58 | Protokoll | Feste Aktionen über `lernjournal://` in MSIX und NSIS |
+| AJ-59 | Benachrichtigungen | Neues Journal und Windows-Schlummerfunktion |
+| AJ-60 | Sprungliste | Neues Journal und Fachbuchsuche |
+| AJ-61 | Taskleiste | Markierungen für Journal und Übergabe |
+| AJ-62 | Dot | SVG-Komponente und Bilder für Windows eingebunden |
+| AJ-63 | Hinweise | Lokale Auslöser, Meilensteine, drei Einstellungen |
+| AJ-64 | Schreibzeit | Timer im Hauptprozess, Schreibmodus, Pause, Taskleistensteuerung |
+| AJ-65 | Windows-Modul | Node-API, Paketidentität, Paketprüfung und Rückfall ohne Modul |
+| AJ-66 | Geplante Erinnerung | Nächster Werktag ab Fälligkeit, Uhrzeit einstellbar |
+| AJ-67 | Windows-Fokus | Eigene Sitzung mit Endzeit, manuelle Einstellungen ohne Freigabe |
+| AJ-68 | Explorer | Doppelklick und Importbefehl mit Prüfung und Vorschau |
+
+Quellcode umgesetzt. Native Kompilierung, installierte Pakete, x360, Barrierefreiheit und Zustellung auf dem Gerät sind noch zu prüfen. Die Microsoft-Freigabe für AJ-67 ist beantragt. Siehe [Prüfliste](PLAN-WINDOWS-INTEGRATION.md), [ADR 0017](adr/0017-startaktionen.md), [ADR 0018](adr/0018-windows-modul.md) und [ADR 0019](adr/0019-archiv-zuordnung.md).

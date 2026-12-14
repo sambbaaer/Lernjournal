@@ -47,6 +47,9 @@ export type AppState = {
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
   // Opt-in Erinnerung für ein neues Journal (Standard: aus, 30 Tage)
+  dot: 'immer' | 'meilensteine' | 'aus';
+  reminderTime: string;
+  windowsFocus: boolean;
   journalReminderEnabled: boolean;
   journalReminderDays: number;
   journalReminderSnoozedUntil: string | null;
@@ -148,7 +151,7 @@ export type AppState = {
   restoreDialog: { backupId: string } | null;
 };
 
-export type ArchiveDialogMode = 'export' | 'import';
+export type ArchiveDialogMode = 'export' | 'import' | 'launch';
 
 export type Appearance = 'light' | 'dark' | 'system';
 export type SettingsTab = 'general' | 'templates' | 'mcp' | 'uek';
@@ -171,6 +174,9 @@ export const initialState: AppState = {
   accentColor: 'brick',
   qvMinimum: DEFAULT_QV_MINIMUM,
   zoomPercent: 100,
+  dot: 'immer',
+  reminderTime: '17:00',
+  windowsFocus: true,
   journalReminderEnabled: false,
   journalReminderDays: JOURNAL_REMINDER.defaultDays,
   journalReminderSnoozedUntil: null,
@@ -220,6 +226,7 @@ export type Action =
   | { type: 'setQvMinimum'; minimum: number }
   | { type: 'setZoomPercent'; zoomPercent: number }
   | { type: 'setJournalReminder'; enabled?: boolean; days?: number; snoozedUntil?: string | null }
+  | { type: 'windowsSettings'; change: Partial<Pick<AppState, 'dot' | 'reminderTime' | 'windowsFocus'>> }
   | { type: 'setAutoTerms'; enabled: boolean }
   | { type: 'navigate'; view: View }
   | { type: 'showBackups' }
@@ -304,6 +311,8 @@ export function reducer(state: AppState, action: Action): AppState {
       const clamped = Math.max(80, Math.min(150, Math.round(action.zoomPercent)));
       return { ...state, zoomPercent: clamped };
     }
+    case 'windowsSettings':
+      return { ...state, ...action.change };
     case 'setAutoTerms':
       return {
         ...state,

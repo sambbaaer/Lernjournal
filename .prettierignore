@@ -7,3 +7,6 @@ package-lock.json
 *.md
 # Erzeugt von scripts/render-dot.mjs
 assets/dot/vorschau.html
+
+native/windows/build/
+native/windows/laf.generated.h

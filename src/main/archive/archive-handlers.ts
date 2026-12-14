@@ -28,7 +28,7 @@ export type ArchiveHandlerDeps = {
   documentsDir: string;
   // Native Dialoge; null = abgebrochen
   chooseExportPath: (suggestedName: string) => Promise<string | null>;
-  chooseArchiveFile: () => Promise<string | null>;
+  chooseArchiveFile: (launch?: boolean) => Promise<string | null>;
   chooseImportFolder: () => Promise<string | null>;
   showInFolder: (file: string) => void;
   progress: ProgressListener;
@@ -97,10 +97,10 @@ export function createArchiveHandlers(deps: ArchiveHandlerDeps): Pick<Handlers, 
       return { shown: true };
     },
 
-    'archive:chooseImport': () =>
+    'archive:chooseImport': (req) =>
       exclusive(async () => {
         pending = null;
-        const file = await deps.chooseArchiveFile();
+        const file = await deps.chooseArchiveFile(req?.launch);
         if (!file) return { status: 'canceled' as const };
         const summary = await deps.service.inspect(file);
         const target = deps.projects.freeFolder(deps.documentsDir, deps.service.folderNameFor(summary.title));

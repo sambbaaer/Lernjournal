@@ -2,7 +2,7 @@
 
 Zweck: Lernjournal soll während der «Schreibzeit» den Windows-Fokus («Nicht stören») selbst starten und beenden dürfen. Die nötige Schnittstelle `Windows.UI.Shell.FocusSessionManager` (`TryStartFocusSession`, `DeactivateFocus`) ist ein «Limited Access Feature» (LAF). Microsoft muss sie für unser Paket freischalten und schickt dafür einen Token.
 
-Stand: Entwurf, noch nicht eingereicht.
+Stand 14.12.2026 – Antrag eingereicht, Antwort von Microsoft offen. Der folgende Text dokumentiert die Anfrage. Die Umsetzung beendet ausschliesslich die eigene Sitzung über `FocusSession.End()`. Ohne Freigabe bleibt der manuelle Weg über die Windows-Einstellungen.
 
 ## 1. Vor dem Ausfüllen bereitlegen
 

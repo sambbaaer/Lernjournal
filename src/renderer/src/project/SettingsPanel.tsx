@@ -1,6 +1,7 @@
 // Einstellungen: Profil bearbeiten, Kategorien/Schlagwörter verwalten,
 // Suchindex neu aufbauen, Sicherungen (AJ-15), Speicherort anzeigen, Projekt schliessen.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useWriting } from '../shell/Writing';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
 import type { Profile } from '@shared/ipc';
@@ -17,6 +18,7 @@ import { useProjectActions } from './useProjectActions';
 export function SettingsPanel() {
   const { state, dispatch } = useApp();
   const project = state.project!;
+  const writing = useWriting();
   const counts = journalCounts(state);
   const [profile, setProfile] = useState<Profile>(project.profile);
   const [saving, setSaving] = useState(false);
@@ -81,6 +83,36 @@ export function SettingsPanel() {
             />
           </label>
         </div>
+        <label className="flex flex-wrap items-center gap-3 text-sm">
+          <span>Dot (Maskottchen)</span>
+          <select
+            className="rounded-md border border-border-strong bg-surface px-3 py-2"
+            aria-label="Dot (Maskottchen)"
+            value={state.dot}
+            onChange={(e) =>
+              dispatch({ type: 'windowsSettings', change: { dot: e.target.value as typeof state.dot } })
+            }
+          >
+            <option value="immer">Immer</option>
+            <option value="meilensteine">Nur Meilensteine</option>
+            <option value="aus">Aus</option>
+          </select>
+          <span className="text-ink-muted">
+            Dot gibt kurze Tipps und feiert abgeschlossene Journale mit dir.
+          </span>
+        </label>
+        {writing.focusAvailable && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={state.windowsFocus}
+              onChange={(e) =>
+                dispatch({ type: 'windowsSettings', change: { windowsFocus: e.target.checked } })
+              }
+            />
+            Windows-Fokus in der Schreibzeit
+          </label>
+        )}
         <AccentColorField
           label="Akzentfarbe"
           value={state.accentColor}
@@ -104,13 +136,27 @@ export function SettingsPanel() {
             <span>
               <span className="font-medium">Windows-Erinnerung für neue Journale</span>
               <span className="block text-ink-muted">
-                Zeigt eine dezente Windows-Benachrichtigung («Neues Journal» / «Nicht jetzt»), wenn längere
-                Zeit kein Auftrag festgehalten wurde.
+                Zeigt eine Windows-Benachrichtigung, wenn längere Zeit kein Auftrag festgehalten wurde.
               </span>
             </span>
           </label>
           {state.journalReminderEnabled && (
             <div className="ml-6 flex flex-wrap items-center gap-2">
+              <label className="flex items-center gap-2">
+                Werktags um{' '}
+                <input
+                  className="rounded-sm border border-border-strong bg-surface px-2 py-1"
+                  type="time"
+                  value={state.reminderTime}
+                  onChange={(e) => {
+                    if (e.target.value)
+                      dispatch({ type: 'windowsSettings', change: { reminderTime: e.target.value } });
+                  }}
+                />
+              </label>
+              <span className="text-ink-muted">
+                Bei geschlossener App nur in der Store-Version mit Windows-Erweiterung.
+              </span>
               <label htmlFor="settings-reminder-days">Erinnerungsabstand (Tage)</label>
               <input
                 id="settings-reminder-days"

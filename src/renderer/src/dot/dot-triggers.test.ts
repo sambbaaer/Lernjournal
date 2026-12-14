@@ -112,6 +112,14 @@ describe('Dot: darf er jetzt?', () => {
     expect(decide(e, { mode: 'meilensteine' })).toBe('show');
   });
 
+  it('holt einen Reflexionshinweis erst nach der Leseansicht und innerhalb des Hinweislimits nach', () => {
+    const e: DotEvent = { type: 'journal-abgeschlossen', count: 4, reflectionEmpty: true };
+    expect(decide(e, { readMode: true })).toBe('defer');
+    expect(decide(e)).toBe('show');
+    expect(decide(e, { hintsShown: 1 })).toBe('skip');
+    expect(decide(e, { errorVisible: true })).toBe('skip');
+  });
+
   it('zeigt höchstens einen ungefragten Hinweis pro Sitzung', () => {
     expect(decide({ type: 'keine-journale' })).toBe('show');
     expect(decide({ type: 'keine-journale' }, { hintsShown: 1 })).toBe('skip');

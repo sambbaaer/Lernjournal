@@ -416,6 +416,17 @@ export class JournalService {
   // Es wird erst zum Entwurf, wenn Lernende etwas schreiben oder einstellen.
   // Bleibt es unberührt, verwirft die Oberfläche es beim Verlassen. Geprüft
   // wird hier, im Hauptprozess: nie ein Journal löschen, das jemand bearbeitet hat.
+  // Ohne Text- oder Medieninhalte zu laden. Ein eben geöffnetes, unberührtes
+  // Journal darf den Termin auch beim Beenden nicht nach hinten schieben.
+  reminderBase(): number | null {
+    const row = this.db
+      .prepare(
+        `SELECT MAX(MAX(j.updated_at,j.work_date || 'T12:00:00.000Z')) AS base FROM journal j
+ WHERE j.kind='lernbericht' AND NOT (${this.untouchedSql()})`,
+      )
+      .get() as { base: string | null };
+    return row.base ? Date.parse(row.base) : null;
+  }
   private untouchedSql(alias = 'j'): string {
     return `${alias}.kind = 'lernbericht' AND ${alias}.status = 'draft' AND ${alias}.title = '' AND ${alias}.updated_at = ${alias}.created_at
       AND ${alias}.qv_selected = 0 AND ${alias}.completed_at IS NULL AND ${alias}.school_year_override IS NULL

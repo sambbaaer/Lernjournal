@@ -89,3 +89,17 @@ Der abschliessende AJ-17-Commit ändert nur Dokumentation; die CI läuft dafür 
 - [x] Word 365: Im Fachbuch-Testexport das üK-Kapitel im Inhaltsverzeichnis und fünf aktualisierte Seitenverweise im Register bestätigt.
 - [ ] Druckfassung auf A4 ausdrucken und Bindung prüfen.
 - [ ] üK-Ansicht und Zeichendetails unter Windows bei 200 %, mit Kontrastdesign und NVDA bedienen.
+
+## Windows-Integration, Dot und Schreibzeit (AJ-56 bis AJ-68)
+
+Lokale Prüfung unter Windows am 14.12.2026, Entwicklungsstand 0.4.2 mit SPEC v1.32.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm run check` | Typen, Lint, Formatierung und 784 Tests bestanden, 2 übersprungen |
+| Electron | 128 Tests bestanden. Nach den letzten Korrekturen 17 Tests zu Import, Startaktionen, Dot, Schreibzeit, Beschriftung und Zeichnung erneut bestanden. |
+| Vollbild | Bei 1280 × 800 CSS-Pixeln wuchs die Zeichenfläche von rund 465 auf 800 Pixel Höhe. F11, Esc und Abbrechen geprüft. |
+| Testpakete ohne Windows-Modul | MSIX und NSIS gebaut. Fuses, Anlegen und Wiederöffnen in der gepackten App bestanden. Manifest, Symbole und Archivinhalt geprüft. Die Paketprüfung beanstandet wie erwartet die fehlende `windows.node`. |
+| Native Funktionen | Lokal fehlen die Visual-Studio-C++-Buildtools. Kompilierung und Laden im installierten MSIX bleiben über die Windows-CI zu prüfen. Die Tests mit simulierter Fokussitzung belegen keine Freigabe durch Microsoft. |
+
+Die [manuelle Prüfung](PLAN-WINDOWS-INTEGRATION.md#manuelle-prüfung-auf-windows-11-nach-jedem-ticket-der-phasen-a-c-d) bleibt offen, insbesondere für Stift und Handballen am x360, NVDA, Taskleiste, Explorer, Benachrichtigungen bei geschlossener App, Fokus und Deinstallation. Keine Freigabe für den Store.

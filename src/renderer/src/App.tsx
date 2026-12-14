@@ -2,6 +2,7 @@
 // Brücke und zeigt Startbildschirm, Assistent oder die App-Shell.
 import { useEffect, useState } from 'react';
 import { DISTRIBUTION_LABELS } from '@shared/ipc';
+import { WritingProvider } from './shell/Writing';
 import { AppShell } from './shell/AppShell';
 import { AppProvider, useApp } from './state/AppContext';
 
@@ -61,7 +62,9 @@ export function App() {
     <AppProvider>
       <ProjectLoader />
       <McpLoader />
-      <AppShell version={version} variant={variant} />
+      <WritingProvider>
+        <AppShell version={version} variant={variant} />
+      </WritingProvider>
     </AppProvider>
   );
 }

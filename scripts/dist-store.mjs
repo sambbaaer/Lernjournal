@@ -62,6 +62,8 @@ const run = (command, args) => {
 };
 // 1) Programm bauen, 2) nur das MSIX paketieren
 run('npm', ['run', 'build']);
+run('npm', ['run', 'build:windows', '--', '--store']);
+env.LERNJOURNAL_INCLUDE_NATIVE = '1';
 const cli = createRequire(import.meta.url).resolve('electron-builder/cli.js');
 run(process.execPath, [cli, '--win', 'appx', '--x64', '--publish', 'never']);
 

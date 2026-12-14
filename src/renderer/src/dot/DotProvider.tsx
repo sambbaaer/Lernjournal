@@ -23,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { dotSequence, sequenceDuration, type DotAnimation } from './dot-animations';
@@ -107,6 +108,25 @@ function isEditable(target: EventTarget | null): boolean {
   );
 }
 
+// Auch die älteren Dialoge (aria-modal), die Leseseite im Fachbuch
+// und lokale Fehlermeldungen sperren eine bereits sichtbare Sprechblase.
+function blocked() {
+  return Boolean(
+    document.querySelector(
+      'dialog[open],[aria-modal="true"],[data-reading="true"],[role="alert"]:not(:empty)',
+    ),
+  );
+}
+function observeDialogs(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['open', 'aria-modal', 'data-reading'],
+  });
+  return () => observer.disconnect();
+}
 export function DotProvider({
   mode,
   config = DOT_DEFAULT_CONFIG,
@@ -120,6 +140,7 @@ export function DotProvider({
   size = 72,
   children,
 }: DotProviderProps) {
+  const hidden = useSyncExternalStore(observeDialogs, blocked);
   const [shown, setShown] = useState<Shown>(HIDDEN);
   const shownRef = useRef(shown);
   useLayoutEffect(() => {
@@ -170,7 +191,7 @@ export function DotProvider({
       mode: p.mode,
       now: Date.now(),
       lastTypingAt: s.lastTypingAt,
-      dialogOpen: document.querySelector('dialog[open]') !== null,
+      dialogOpen: blocked(),
       readMode: p.readMode,
       fullscreen: p.fullscreen,
       errorVisible: p.errorVisible,
@@ -300,13 +321,13 @@ export function DotProvider({
     emit({ type: 'dot-angeklickt', tipIndex: tipIndex.current++ });
   }, [emit]);
 
-  // Tippen erkennen: Dot zieht sich zurück (ausser bei Antworten/Schreibzeit)
+  // Sobald die Person weiter schreibt, verschwindet auch eine gerade sichtbare Antwort.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!isEditable(e.target)) return;
       session.current.lastTypingAt = Date.now();
       const cur = shownRef.current;
-      if (cur.visible && cur.category !== 'antwort' && cur.category !== 'schreibzeit') leave();
+      if (cur.visible) leave();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
@@ -359,7 +380,12 @@ export function DotProvider({
   useEffect(() => {
     const cur = shownRef.current;
     if (!cur.visible) return;
-    if (mode === 'aus') return leave();
+    if (mode === 'aus' || (cur.category === 'schreibzeit' && !writingActive)) return leave();
+    if (
+      mode === 'meilensteine' &&
+      (!cur.category || cur.category === 'hinweis' || cur.category === 'stimmung')
+    )
+      return leave();
     const disturbing = readMode || fullscreen || errorVisible;
     const keep =
       cur.category === 'antwort' || cur.category === 'schreibzeit' || cur.category === 'meilenstein';
@@ -376,7 +402,7 @@ export function DotProvider({
   return (
     <DotApiContext.Provider value={api}>
       {children}
-      {shown.visible && mode !== 'aus' && (
+      {shown.visible && !hidden && !errorVisible && !readMode && !fullscreen && mode !== 'aus' && (
         <div className="lj-dot-dock" data-testid="dot-dock">
           {shown.message && (
             <div

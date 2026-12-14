@@ -1,11 +1,19 @@
-<!-- Erweiterungen im MSIX-Manifest (eingefügt in <Extensions>, siehe build/appxmanifest.xml).
-     Einzige Erweiterung: Befehlszeilen-Aufruf «lernjournal» (App Execution Alias).
-     Er startet die App mit Paketidentität, so wie ein Klick im Startmenü – aber mit
-     Umgebungsvariablen und Argumenten des Aufrufers. Die CI nutzt das für den
-     Selbsttest der installierten Store-App (LERNJOURNAL_SMOKE_TEST). Bewusst keine
-     Dateizuordnung, kein Protokoll, kein Autostart (ADR 0007/0008). -->
+<!-- Nur feste Startaktionen und die geprüfte Importvorschau (ADR 0017/0019). -->
         <uap3:Extension Category="windows.appExecutionAlias" Executable="app\Lernjournal.exe" EntryPoint="Windows.FullTrustApplication">
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="lernjournal.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
+        <uap:Extension Category="windows.protocol" Executable="app\Lernjournal.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap:Protocol Name="lernjournal"/>
+        </uap:Extension>
+        <uap:Extension Category="windows.fileTypeAssociation" Executable="app\Lernjournal.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap:FileTypeAssociation Name="ajournal">
+            <uap:DisplayName>Lernjournal-Projekt</uap:DisplayName>
+            <desktop7:Logo>app\resources\ajournal.ico</desktop7:Logo>
+            <uap:SupportedFileTypes><uap:FileType>.ajournal</uap:FileType></uap:SupportedFileTypes>
+            <uap2:SupportedVerbs>
+              <uap3:Verb Id="open" Parameters="&quot;%1&quot;">In Lernjournal importieren</uap3:Verb>
+            </uap2:SupportedVerbs>
+          </uap:FileTypeAssociation>
+        </uap:Extension>

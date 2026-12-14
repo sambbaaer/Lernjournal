@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useDot } from '../dot/DotProvider';
 import { ArrowRight, FileText, Search } from 'lucide-react';
 import { MIN_WORD_LENGTH, SEARCH_FIELD_LABELS, SEARCH_QUERY_MAX, type SearchHit } from '@shared/search';
 import { saveIfNeeded } from '../editor/save-registry';
@@ -89,6 +90,10 @@ export function GlobalSearch({ available }: { available: boolean }) {
     }
   }
 
+  const { emit } = useDot();
+  useEffect(() => {
+    if (open && term && !pending && !failed && !hits.length) emit({ type: 'keine-treffer' });
+  }, [open, term, pending, failed, hits.length, emit]);
   const status = pending
     ? 'Sucht …'
     : failed

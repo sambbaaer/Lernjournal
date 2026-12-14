@@ -1,0 +1,129 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { it, expect, vi } from 'vitest';
+import { ipcContract } from '@shared/ipc';
+import { checkedArchive, parseLaunch } from './launch-actions';
+import { reminderXml, writingXml } from './toast-xml';
+import { WritingTimer } from './writing-timer';
+import { fallback, loadWindows } from './native/windows';
+import { nextReminder } from './reminder-schedule';
+
+it.each([
+  'new-journal',
+  'search',
+  'reminder-new-journal',
+  'reminder-snooze',
+  'writing-extend',
+  'writing-break',
+  'writing-finish',
+])('erkennt %s trotz Electron-Schaltern', (name) => {
+  expect(parseLaunch(['.', '--user-data-dir=C:/Temp', '--lj-action=' + name])).toBe(name);
+  expect(parseLaunch(['lernjournal://' + name])).toBe(name);
+  expect(parseLaunch(['lernjournal://' + name + '/'])).toBe(name);
+});
+it.each([
+  'lernjournal://tag/id',
+  'lernjournal://search?query=abc',
+  'lernjournal://search#x',
+  'lernjournal://%73earch',
+  '--lj-action=search ',
+  '--lj-action=import-archive',
+  '--inspect',
+  '--lj-action=' + 'x'.repeat(5000),
+])('verwirft fremde Startdaten %#', (arg) => expect(parseLaunch([arg])).toBeNull());
+it('verwirft widersprüchliche Aktionen', () =>
+  expect(parseLaunch(['lernjournal://search', '--lj-action=new-journal'])).toBeNull());
+it('nur eine reguläre absolute Übergabedatei mit Inhalt', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'lj-launch-'));
+  try {
+    const file = join(folder, 'Mit Leerzeichen.ajournal');
+    expect(() => checkedArchive(file)).toThrow();
+    writeFileSync(file, '');
+    expect(() => checkedArchive(file)).toThrow();
+    writeFileSync(file, 'test');
+    expect(parseLaunch([file])).toEqual({ file });
+    expect(checkedArchive(file)).toBe(file);
+    for (const bad of ['a.ajournal', folder, file + '.exe', '../x.ajournal', '//server/share/a.ajournal'])
+      expect(() => checkedArchive(bad)).toThrow();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+it('kodiert XML und trennt Protokoll und Windows-Schlummern', () => {
+  const xml = reminderXml('<Test> & "A"', 'file:///a&b', true);
+  expect(xml).toContain('&lt;Test&gt; &amp; &quot;A&quot;');
+  expect(xml).toContain('file:///a&amp;b');
+  expect(xml).toContain('activationType="system" arguments="snooze"');
+  for (const id of [60, 240, 1440]) expect(xml).toContain('id="' + id + '"');
+  for (const match of (xml + writingXml()).matchAll(/arguments="(lernjournal:[^"]+)"/g))
+    expect(parseLaunch([match[1]!])).toBeTruthy();
+});
+it('akzeptiert keine freien Adressen, Pfade, Zeitwerte oder Symbolnamen über IPC', () => {
+  for (const [schema, input] of [
+    [ipcContract['app:openFocusSettings'], { url: 'https://example.org' }],
+    [ipcContract['app:setFullScreen'], { enabled: 'true' }],
+    [ipcContract['app:setTaskbarBadge'], { kind: 'image' }],
+    [ipcContract['archive:chooseImport'], { launch: true, file: 'a.ajournal' }],
+    [ipcContract['app:writingTimer'], { action: 'start', minutes: 0, focus: false }],
+    [ipcContract['app:writingTimer'], { action: 'start', minutes: 2.5, focus: true }],
+    [
+      ipcContract['app:scheduleReminder'],
+      { enabled: true, days: 20, time: '24:00', dot: false, snoozedUntil: null },
+    ],
+  ] as const)
+    expect(schema.request.safeParse(input).success).toBe(false);
+});
+it('bleibt ohne MSIX vollständig funktionsfähig', () => {
+  const api = loadWindows(false);
+  expect(api.isPackaged()).toBe(false);
+  expect(api.tryStartFocus(0)).toBe(false);
+  expect(api.removeScheduledToasts()).toBe(false);
+  expect(api.scheduleToast('', 0)).toBe(false);
+});
+it('verwendet Endzeiten, pausiert und verlängert auch ohne Renderer', () => {
+  let now = 100;
+  const focus = { focusAvailable: () => true, tryStartFocus: vi.fn(() => true), endFocus: vi.fn(() => true) };
+  const timer = new WritingTimer(focus, vi.fn(), () => now);
+  timer.command({ action: 'start', minutes: 1, focus: true });
+  expect(focus.tryStartFocus).toHaveBeenCalledWith(60100);
+  now += 10000;
+  expect(timer.command({ action: 'pause' }).remaining).toBe(50000);
+  expect(focus.endFocus).toHaveBeenCalledOnce();
+  now += 800000;
+  expect(timer.command({ action: 'extend' }).remaining).toBe(350000);
+  timer.command({ action: 'resume' });
+  now += 349999;
+  expect(timer.command({ action: 'read' }).remaining).toBe(1);
+  now++;
+  timer.tick();
+  expect(timer.command({ action: 'read' }).mode).toBe('finished');
+  expect(focus.endFocus).toHaveBeenCalledTimes(2);
+  expect(timer.command({ action: 'break' }).remaining).toBe(300000);
+  now += 310000;
+  timer.tick();
+  expect(timer.command({ action: 'read' }).mode).toBe('rested');
+  expect(timer.command({ action: 'continue' }).remaining).toBe(600000);
+  expect(timer.command({ action: 'stop' }).mode).toBe('idle');
+  expect(focus.endFocus).toHaveBeenCalledTimes(3);
+});
+it('beendet keine fremde Sitzung', () => {
+  const endFocus = vi.fn(() => true);
+  const timer = new WritingTimer({ ...fallback, focusAvailable: () => true, endFocus }, vi.fn());
+  timer.command({ action: 'start', minutes: 25, focus: true });
+  timer.command({ action: 'stop' });
+  expect(endFocus).not.toHaveBeenCalled();
+});
+it('plant in Ortszeit frühestens ab Fälligkeit, überspringt Wochenenden und beachtet Aufschub', () => {
+  const cfg = { enabled: true, days: 1, time: '17:00', snoozedUntil: null, dot: false };
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  const fri = at(11, 15);
+  expect(nextReminder(cfg, fri, fri)).toBe(at(14, 17));
+  expect(nextReminder(cfg, at(14, 18), at(14, 18))).toBe(at(16, 17));
+  expect(nextReminder({ ...cfg, snoozedUntil: new Date(at(15, 18)).toISOString() }, fri, at(14, 12))).toBe(
+    at(16, 17),
+  );
+  expect(nextReminder(cfg, at(16, 15), fri)).toBeNull();
+  expect(nextReminder({ ...cfg, enabled: false }, fri, fri)).toBeNull();
+  expect(nextReminder(cfg, NaN, fri)).toBeNull();
+});

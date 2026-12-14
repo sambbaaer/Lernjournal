@@ -1,3 +1,4 @@
+import { useDot } from '../dot/DotProvider';
 // Dialog «Als Word exportieren» (AJ-12) – auch für das Sammel-DOCX (AJ-13,
 // «Mehrere Journale als Word exportieren»): gleicher Ablauf, dazu der Hinweis,
 // dass Word das Inhaltsverzeichnis beim Öffnen aktualisiert.
@@ -38,6 +39,7 @@ export function ExportDialog({
   format: requestedFormat,
 }: ExportDialogState) {
   const { state, dispatch } = useApp();
+  const { emit } = useDot();
   const [step, setStep] = useState<Step>({ kind: 'notice' });
   const [variant, setVariant] = useState<UekVariant>(uek === 'anonymous' ? 'anonymous' : 'print');
   const [format, setFormat] = useState<ExportFormat>(
@@ -90,6 +92,7 @@ export function ExportDialog({
           : await exportJournal(journalId, saveIfNeeded, format);
     if (outcome.kind === 'canceled') return close();
     setStep(outcome);
+    if (outcome.kind === 'saved') emit({ type: 'export-fertig' });
     if (outcome.kind === 'saved') dispatch({ type: 'notice', text: `Gespeichert: ${outcome.fileName}` });
   }
 

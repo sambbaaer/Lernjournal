@@ -3,7 +3,7 @@
 ## Voraussetzungen (Windows 11)
 - **Node.js 24 LTS** (https://nodejs.org) – bringt npm mit.
 - **Git**.
-- Kein Visual Studio, kein Python: Die App braucht keine nativen Module (ADR 0001).
+- Für die Entwicklung und die portable EXE genügt Node.js 24. Die Windows-Paketierung mit dem Store-Modul benötigt zusätzlich Python, Visual Studio und das Windows SDK (siehe unten).
 
 ## Erste Schritte
 ```bash
@@ -369,3 +369,11 @@ Ergebnis in `dist/`: `Lernjournal-Store-<Version>.msix` (unsigniert, für Partne
 - Versionen sind exakt gepinnt. Aktualisieren bewusst und mit `npm run check` + `npm run test:e2e`.
 - Bekannt: `npm audit` meldet eine mittlere Schwachstelle in `minimatch` innerhalb von electron-builder (nur Build-Zeit, nicht im Installer).
 - TypeScript bleibt auf 6.0, bis typescript-eslint TypeScript 7 unterstützt.
+
+## Windows, Dot und Schreibzeit (AJ-56 bis AJ-68)
+
+- `src/main/windows-shell.ts` verbindet Fenster, Benachrichtigungen, Taskleiste und Schreibzeit. `lj:launch-action` und `lj:timer-changed` melden Änderungen. Der Renderer fragt Zustand und Startaktion über die typisierte Brücke ab. Argumente und Archivpfade bleiben im Hauptprozess. Der Importdialog verbraucht die Übergabedatei einmalig und verlangt die übliche Bestätigung.
+- `src/renderer/src/shell/Desktop.tsx` verbindet Startaktionen und Dot mit dem App-Zustand. Das Menüband und die Statusleiste nutzen `Writing.tsx`. Der Timer speichert keine Sitzungsdaten. Symbole lassen sich mit `node scripts/taskbar-icons.mjs` neu erzeugen.
+- Für `npm run build:windows`, `npm run dist:win` und `npm run dist:store` unter Windows x64 Python 3, Visual Studio Build Tools mit «Desktopentwicklung mit C++» und Windows SDK 10.0.26100 oder neuer installieren. `node-gyp` bezieht beim ersten Build die Header der festgelegten Electron-Version. Das Modul liegt unter `resources/app.asar.unpacked/out/native/windows.node`. Nur die Store-Installation lädt es. Der Store-Selbsttest prüft die Paketidentität.
+- Für Windows-Fokus erst nach Microsoft-Freigabe gemeinsam `LERNJOURNAL_LAF_FEATURE_ID`, `LERNJOURNAL_LAF_TOKEN` und `LERNJOURNAL_LAF_ATTESTATION` für `npm run dist:store` setzen. Keine Werte in Git, Tests, Logs oder Screenshots speichern. Der Build entfernt den temporären Header auch bei Fehlern. Ein freigeschaltetes Binärpaket enthält die Werte. Ohne Variablen bleiben die manuellen Windows-Einstellungen erreichbar.
+- `npm run check` und `npm run test:e2e` prüfen Logik und Oberfläche. Die Windows-CI baut und prüft die Pakete. Für die manuelle Prüfung aus einer installierten Variante `Start-Process 'lernjournal://new-journal'` einmal bei geschlossener und einmal bei offener App ausführen. Eine gültige lokale `.ajournal` öffnen und die Vorschau abbrechen. Danach gemäss [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) auch Fälligkeit bei geschlossener App, bestehende fremde Fokussitzung und Deinstallation prüfen.
