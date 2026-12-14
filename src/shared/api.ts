@@ -12,6 +12,12 @@ type Call<C extends IpcChannel> =
 
 export interface LernjournalApi {
   app: {
+    setFullScreen: Call<'app:setFullScreen'>;
+    setTaskbarBadge: Call<'app:setTaskbarBadge'>;
+    takeLaunch: Call<'app:takeLaunch'>;
+    writingTimer: Call<'app:writingTimer'>;
+    openFocusSettings: Call<'app:openFocusSettings'>;
+    scheduleReminder: Call<'app:scheduleReminder'>;
     getInfo: Call<'app:getInfo'>;
     closeReady: Call<'app:closeReady'>;
     pasteInEditor: Call<'app:pasteInEditor'>;
@@ -24,8 +30,8 @@ export interface LernjournalApi {
     // Der Hauptprozess meldet «Fenster wird geschlossen – bitte speichern».
     // Gibt eine Funktion zum Abmelden zurück.
     onBeforeClose(listener: () => void): () => void;
-    // Aktion aus einer nativen Windows-Benachrichtigung («new-journal» oder «snooze»)
-    onReminderAction(listener: (action: 'new-journal' | 'snooze') => void): () => void;
+    onLaunchAction(listener: () => void): () => void;
+    onTimerChanged(listener: () => void): () => void;
   };
   project: {
     getState: Call<'project:getState'>;

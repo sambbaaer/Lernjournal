@@ -13,8 +13,24 @@ import type { DotExpression } from './dot-rig';
 // ---------------------------------------------------------------------------
 // Einstellungen
 // ---------------------------------------------------------------------------
-/** Einstellung in der App: «Dot: Immer · Nur Meilensteine · Aus» */
-export type DotMode = 'immer' | 'meilensteine' | 'aus';
+// «immer» bleibt der gespeicherte Schlüssel für den bisherigen Standard.
+export const DOT_MODES = [
+  {
+    id: 'lebendig',
+    label: 'Lebendig',
+    detail: 'Ich gebe öfter Tipps und zeige in den Übersichten meine Druckfarben.',
+  },
+  { id: 'immer', label: 'Standard', detail: 'Auf der Startseite und bei einzelnen Anlässen.' },
+  { id: 'meilensteine', label: 'Nur Meilensteine', detail: 'Ich feiere deine Fortschritte mit dir.' },
+  { id: 'aus', label: 'Aus', detail: 'Ich bleibe ausgeblendet.' },
+] as const;
+export type DotMode = (typeof DOT_MODES)[number]['id'];
+export function withHints(mode: DotMode) {
+  return mode === 'immer' || mode === 'lebendig';
+}
+export function savedDotMode(value: unknown): DotMode {
+  return DOT_MODES.find(({ id }) => id === value)?.id ?? 'immer';
+}
 
 export type DotConfig = {
   /**
@@ -34,7 +50,14 @@ export const DOT_DEFAULT_CONFIG: DotConfig = { milestones: [1, 6, 12], qvMinimum
 // ---------------------------------------------------------------------------
 // Ereignisse, die die App meldet
 // ---------------------------------------------------------------------------
+const OVERVIEW_TIPS = {
+  journale: 'Suchst du einen Entwurf? Mit dem Statusfilter zeigst du nur offene Journale an.',
+  fachbuch: 'Im Register findest du Fachbegriffe, Schlagwörter und deine Merkstellen.',
+  uek: 'Gib deiner üK-Arbeit einen Titel, der den Auftrag beschreibt. So findest du sie später leichter wieder.',
+};
+export type DotOverview = keyof typeof OVERVIEW_TIPS;
 export type DotEvent =
+  | { type: 'uebersicht'; view: DotOverview }
   // Erster Start überhaupt (nach dem Einrichten des ersten Lernjournals)
   | { type: 'erster-start' }
   // Startansicht wird angezeigt (Projekt offen)
@@ -55,7 +78,7 @@ export type DotEvent =
   | { type: 'journal-abgeschlossen'; count: number; reflectionEmpty: boolean }
   // Journal-Erinnerung ist fällig (die Infoleiste trägt die Botschaft)
   | { type: 'erinnerung-faellig' }
-  // Schreibzeit-Timer (AJ-54)
+  // Schreibzeit-Timer (AJ-64)
   | { type: 'schreibzeit-start' }
   | { type: 'schreibzeit-pause' }
   | { type: 'schreibzeit-weiter' }
@@ -81,8 +104,8 @@ export type DotEvent =
  * - antwort:     Antwort auf eine eigene Handlung (Klick auf Dot, Suche). Immer, ausser «Aus».
  * - schreibzeit: Begleitung des Timers, den die Person selbst gestartet hat. Immer, ausser «Aus».
  * - meilenstein: Erfolgsmoment. Auch bei «Nur Meilensteine»; wartet, falls gerade getippt wird.
- * - hinweis:     ungefragter Satz. Nur bei «Immer», höchstens einer pro Sitzung.
- * - stimmung:    nur Ausdruck/Animation ohne Sprechblase. Nur bei «Immer».
+ * - hinweis:     ungefragter Satz. Im Standard ein Hinweis, bei «Lebendig» bis zu drei.
+ * - stimmung:    nur Ausdruck/Animation ohne Sprechblase bei Standard und «Lebendig».
  */
 export type DotCategory = 'antwort' | 'schreibzeit' | 'meilenstein' | 'hinweis' | 'stimmung';
 
@@ -118,6 +141,14 @@ export const DOT_TIPS = [
 // Ereignis → Reaktion (ohne zu prüfen, ob Dot gerade darf)
 export function reactionFor(event: DotEvent, config: DotConfig = DOT_DEFAULT_CONFIG): DotReaction | null {
   switch (event.type) {
+    case 'uebersicht':
+      return {
+        id: 'tipp-' + event.view,
+        category: 'hinweis',
+        expression: 'neugierig',
+        message: OVERVIEW_TIPS[event.view],
+        cooldownMs: DAY,
+      };
     case 'erster-start':
       return {
         id: event.type,
@@ -329,6 +360,7 @@ export type DotContext = {
   writingActive: boolean;
   /** Ungefragte Hinweise in dieser Sitzung */
   hintsShown: number;
+  lastHintAt?: number;
   /** Sprechblasen, die schnell (< 3 s) weggeklickt wurden, in dieser Sitzung */
   quickDismissals: number;
   /** Zeitpunkt der letzten Anzeige je Reaktions-Kennung */
@@ -336,7 +368,7 @@ export type DotContext = {
 };
 
 export const DOT_TYPING_QUIET_MS = 30_000; // so lange nach dem Tippen bleibt Dot weg
-export const DOT_MAX_HINTS_PER_SESSION = 1;
+const ACTIVE_HINT_INTERVAL_MS = 90_000;
 export const DOT_QUICK_DISMISS_LIMIT = 3; // danach nur noch Meilensteine (für diese Sitzung)
 
 export type DotDecision =
@@ -346,7 +378,7 @@ export type DotDecision =
 
 // Wirksamer Modus: Wer Dot dreimal schnell wegklickt, bekommt nur noch Meilensteine.
 export function effectiveMode(ctx: Pick<DotContext, 'mode' | 'quickDismissals'>): DotMode {
-  if (ctx.mode === 'immer' && ctx.quickDismissals >= DOT_QUICK_DISMISS_LIMIT) return 'meilensteine';
+  if (withHints(ctx.mode) && ctx.quickDismissals >= DOT_QUICK_DISMISS_LIMIT) return 'meilensteine';
   return ctx.mode;
 }
 
@@ -372,6 +404,13 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
     return { kind: 'skip', reason: 'kürzlich gezeigt' };
   }
 
+  // Die asynchrone Suche kann mitten im Tippen oder erst nach dem
+  // Wechsel zur Leseansicht fertig werden.
+  if (reaction.id === 'keine-treffer') {
+    const busy = busyReasons(ctx);
+    if (busy.length) return { kind: 'skip', reason: busy.join(', ') };
+  }
+
   switch (reaction.category) {
     case 'antwort':
     case 'schreibzeit':
@@ -387,14 +426,19 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
     }
 
     case 'hinweis': {
-      if (mode !== 'immer') return { kind: 'skip', reason: 'nur Meilensteine' };
-      if (ctx.hintsShown >= DOT_MAX_HINTS_PER_SESSION) return { kind: 'skip', reason: 'Hinweis-Grenze' };
+      if (!withHints(mode)) return { kind: 'skip', reason: 'nur Meilensteine' };
+      if (ctx.hintsShown >= (mode === 'lebendig' ? 3 : 1)) return { kind: 'skip', reason: 'Hinweis-Grenze' };
+      if (ctx.lastHintAt !== undefined && ctx.now - ctx.lastHintAt < ACTIVE_HINT_INTERVAL_MS)
+        return { kind: 'skip', reason: 'erst kürzlich ein Hinweis' };
       const busy = busyReasons(ctx);
+      // Nach dem Abschliessen wechselt der Editor unmittelbar in die Leseansicht.
+      if (reaction.id === 'reflexion-leer' && busy.length && !ctx.errorVisible)
+        return { kind: 'defer', reaction };
       return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
     }
 
     case 'stimmung': {
-      if (mode !== 'immer') return { kind: 'skip', reason: 'nur Meilensteine' };
+      if (!withHints(mode)) return { kind: 'skip', reason: 'nur Meilensteine' };
       const busy = busyReasons(ctx);
       return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
     }

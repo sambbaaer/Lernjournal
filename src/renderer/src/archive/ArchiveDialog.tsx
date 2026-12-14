@@ -1,3 +1,4 @@
+import { useDot } from '../dot/DotProvider';
 // Dialoge «Projekt übergeben (.ajournal)» und «Projekt importieren
 // (.ajournal)» (AJ-14). Aufbau und Tastatur wie der Word-Exportdialog:
 // Fokus startet auf dem Hauptknopf, Tab bleibt im Dialog, Esc bricht ab
@@ -48,7 +49,10 @@ const secondary = 'rounded-sm border border-border-strong px-4 py-2 text-sm hove
 
 export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
   const { state, dispatch } = useApp();
-  const [step, setStep] = useState<Step>({ kind: 'intro' });
+  const { emit } = useDot();
+  const [step, setStep] = useState<Step>(
+    mode === 'launch' ? { kind: 'working', label: 'Datei wird geprüft …' } : { kind: 'intro' },
+  );
   const [progress, setProgress] = useState<ArchiveProgress | null>(null);
   const baseId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -82,6 +86,7 @@ export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
     const out = await exportArchive(saveIfNeeded);
     if (out.kind === 'canceled') return setStep({ kind: 'intro' });
     setStep(out);
+    if (out.kind === 'saved') emit({ type: 'export-fertig' });
     if (out.kind === 'saved') {
       dispatch({ type: 'notice', text: `Gespeichert: ${out.fileName}` });
       // Erinnerung nach 30 Tagen beginnt von vorn (AJ-15)
@@ -89,6 +94,18 @@ export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
     }
   }
 
+  // Nur den vom Hauptprozess freigegebenen Pfad einmal prüfen. Auch
+  // beim Doppelklick muss die Person den Import anschliessend bestätigen.
+  const started = useRef(false);
+  useEffect(() => {
+    if (mode !== 'launch' || started.current) return;
+    started.current = true;
+    void chooseArchive(true).then((out) =>
+      setStep(
+        out.kind === 'ready' ? { ...out, kind: 'preview' } : out.kind === 'error' ? out : { kind: 'intro' },
+      ),
+    );
+  }, [mode]);
   async function runChoose() {
     startWorking('Datei wird geprüft …');
     const out = await chooseArchive();
@@ -108,6 +125,7 @@ export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
     startWorking('Projekt wird importiert …');
     const out = await importArchive(saveIfNeeded);
     if (out.kind === 'imported') {
+      emit({ type: 'import-fertig' });
       // Hauptprozess hat das neue Projekt schon geöffnet → Oberfläche nachziehen
       dispatch({ type: 'projectOpened', project: out.project });
       dispatch({ type: 'notice', text: `Importiert: ${out.project.title}` });
@@ -192,7 +210,7 @@ export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
           </>
         )}
 
-        {step.kind === 'intro' && mode === 'import' && (
+        {step.kind === 'intro' && mode !== 'export' && (
           <>
             <div id={body} className="mt-4 space-y-3 text-sm">
               <p>{ARCHIVE_TEXTS.importIntro}</p>
@@ -345,7 +363,7 @@ export function ArchiveDialog({ mode }: { mode: ArchiveDialogMode }) {
               <CircleAlert aria-hidden="true" size={18} className="mt-0.5 shrink-0" />
               {step.message}
             </p>
-            {mode === 'import' && (
+            {mode !== 'export' && (
               <p className="mt-2 text-sm text-ink-muted">
                 Ein angefangener Import wird immer wieder entfernt. Dein bisheriges Lernjournal ist davon
                 nicht betroffen.

@@ -1,4 +1,5 @@
 // Statusleiste unten: Hinweise, Speicherstatus, direkter Zugang zu Sicherungen und Word-typischer Dokument-Zoom.
+import { WritingStatus } from './Writing';
 import { CircleAlert, LoaderCircle, Check, History, Minus, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { DEFAULT_UEK_SETTINGS, type UekAnalysis, type UekSettings } from '@shared/uek';
@@ -80,6 +81,7 @@ export function StatusBar({ version }: { version: string | null }) {
       tabIndex={-1}
       className="flex min-h-8 shrink-0 items-center gap-3 border-t border-border bg-ribbon px-3 text-xs text-ink-muted"
     >
+      <WritingStatus />
       <div className="flex min-w-0 flex-1 items-center gap-3" data-testid="statusbar-live">
         <span className="min-w-0 flex-1 truncate" aria-live="polite">
           {state.notice}

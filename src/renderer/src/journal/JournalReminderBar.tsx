@@ -1,8 +1,10 @@
 // Opt-in Erinnerung für ein neues Journal (Standard: alle 30 Tage).
 // Erscheint dezent unter dem Menüband UND löst einmal pro Fälligkeit eine
 // echte Windows-11-Toast-Benachrichtigung mit den Aktionen «Neues Journal»
-// und «Nicht jetzt» aus.
+// und «Später» aus. Die Leiste verschiebt die Erinnerung um sieben Tage.
 import { useEffect, useRef, useState } from 'react';
+import { useBadge } from '../shell/Desktop';
+import { useDot } from '../dot/DotProvider';
 import { BellRing } from 'lucide-react';
 import { JOURNAL_REMINDER, journalReminder, journalReminderText } from '@shared/backup';
 import { learningReports } from '@shared/journal';
@@ -46,6 +48,8 @@ export function JournalReminderBar() {
         })
       : { due: false as const };
 
+  const { emit } = useDot();
+  useBadge('reminder', reminder.due);
   const text = reminder.due ? journalReminderText(reminder) : null;
 
   // Einmal pro Sitzung/Projektstand echte Windows-Benachrichtigung senden
@@ -54,24 +58,9 @@ export function JournalReminderBar() {
     const key = `${project.id}|${latestJournalAt ?? 'none'}|${state.journalReminderSnoozedUntil ?? 'none'}`;
     if (notifiedKeyRef.current === key) return;
     notifiedKeyRef.current = key;
+    emit({ type: 'erinnerung-faellig' });
     void window.lernjournal.app.notifyJournalReminder({ body: text }).catch(() => null);
-  }, [reminder.due, text, project, latestJournalAt, state.journalReminderSnoozedUntil]);
-
-  // Klick auf «Neues Journal» oder «Nicht jetzt» direkt im Windows-11-Toast
-  useEffect(() => {
-    return window.lernjournal.app.onReminderAction((action) => {
-      if (action === 'new-journal') {
-        void createJournal(dispatch);
-      } else if (action === 'snooze') {
-        const until = new Date(Date.now() + JOURNAL_REMINDER.snoozeDays * DAY_MS).toISOString();
-        dispatch({ type: 'setJournalReminder', snoozedUntil: until });
-        dispatch({
-          type: 'notice',
-          text: `Erinnerung aufgeschoben bis ${formatDateTime(until)}.`,
-        });
-      }
-    });
-  }, [dispatch]);
+  }, [emit, reminder.due, text, project, latestJournalAt, state.journalReminderSnoozedUntil]);
 
   if (!reminder.due || !text) return null;
 

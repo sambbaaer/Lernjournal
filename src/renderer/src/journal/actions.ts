@@ -5,7 +5,7 @@ import type { JournalSummary } from '@shared/journal';
 import type { IpcResult } from '@shared/ipc';
 import type { JournalLinks } from '@shared/links';
 import type { Taxonomy, TaxonomyKind } from '@shared/taxonomy';
-import { saveIfNeeded } from '../editor/save-registry';
+import { saveIfNeeded, saveNow } from '../editor/save-registry';
 import type { Action } from '../state/app-state';
 
 type Dispatch = (a: Action) => void;
@@ -29,7 +29,14 @@ export async function createJournal(d: Dispatch, template?: TemplateRef): Promis
   if (creating) return;
   creating = true;
   try {
+    // Den bisherigen Editor noch vor dem Wechsel zum Speichern auffordern.
+    // Während die Datenbank antwortet, gehört die Tastatur schon dem neuen Titel.
+    const saving = saveNow();
     d({ type: 'journalCreating' });
+    if (saving && !(await saving)) {
+      d({ type: 'journalCreateFailed' });
+      return fail(d, 'Neues Journal nicht angelegt. Speichere deine Änderungen mit Strg+S.');
+    }
     const res = await window.lernjournal.journal
       .create(template ? { template } : undefined)
       .catch(() => null);
@@ -48,6 +55,7 @@ export async function createJournal(d: Dispatch, template?: TemplateRef): Promis
 }
 
 export async function openJournal(d: Dispatch, id: string): Promise<void> {
+  if (!(await saveIfNeeded())) return fail(d, 'Speichere deine Änderungen zuerst.');
   const res = await window.lernjournal.journal.get({ id });
   if (!res.ok) return fail(d, 'Journal konnte nicht geöffnet werden.');
   d({ type: 'journalOpened', journal: res.data });
@@ -84,6 +92,7 @@ export async function setJournalStatus(
 }
 
 export async function duplicateJournal(d: Dispatch, id: string): Promise<void> {
+  if (!(await saveIfNeeded())) return fail(d, 'Speichere deine Änderungen zuerst.');
   const res = await window.lernjournal.journal.duplicate({ id });
   if (!res.ok) return fail(d, 'Journal konnte nicht dupliziert werden.');
   d({ type: 'journalUpserted', journal: res.data });
@@ -93,6 +102,7 @@ export async function duplicateJournal(d: Dispatch, id: string): Promise<void> {
 }
 
 export async function deleteJournal(d: Dispatch, id: string): Promise<void> {
+  if (!(await saveIfNeeded())) return fail(d, 'Speichere deine Änderungen zuerst.');
   const res = await window.lernjournal.journal.delete({ id });
   if (!res.ok) return fail(d, 'Journal konnte nicht gelöscht werden.');
   d({ type: 'journalRemoved', id });
@@ -189,7 +199,6 @@ export function unlinkJournals(d: Dispatch, id: string, otherId: string) {
 // speichern – sonst sähe das Ziel einen eben eingefügten Text-Link noch nicht
 // als «Erwähnt in».
 export async function openLinkedJournal(d: Dispatch, id: string): Promise<void> {
-  await saveIfNeeded();
   await openJournal(d, id);
 }
 

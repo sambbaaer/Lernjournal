@@ -76,7 +76,7 @@ jobs:
       # 3) MSIX (Microsoft Store), portable EXE und NSIS-Testinstaller bauen (Fuses,
       #    Symbol, Logos). Unsigniert; das MSIX trägt die Platzhalter-Identität,
       #    solange keine LERNJOURNAL_STORE_* gesetzt sind (docs/STORE.md).
-      - name: MSIX, portable EXE und Testinstaller bauen
+      - name: Windows-Modul mit node-gyp, MSIX, portable EXE und Testinstaller bauen
         run: npm run dist:win
 
       # 4) MSIX mit einem Testzertifikat signieren, das nur in diesem Lauf entsteht:
@@ -108,7 +108,7 @@ jobs:
       # 5) Paket prüfen: Fuses wie konfiguriert, app.asar ohne Quellen/Tests/Spikes,
       #    Testinstaller, portable EXE und Programm verlangen keine Adminrechte;
       #    MSIX: Manifest (Identität, Version x.y.z.0, de-CH/de, nur runFullTrust,
-      #    nur Befehlszeilen-Aufruf), eigene Logos, gleiche app.asar; SHA-256 aller Dateien
+      #    Alias, Protokoll, Dateityp), Modul und Logos, gleiche app.asar; SHA-256 aller Dateien
       - name: Paket prüfen
         run: node scripts/verify-package.mjs --require-installers --checksums
 
@@ -228,6 +228,9 @@ jobs:
           $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Lernjournal.lnk'
           if (-not (Test-Path $startMenu)) { throw "Startmenü-Verknüpfung fehlt: $startMenu" }
           $user | ForEach-Object { Get-ItemProperty $_.PSPath } | Format-List DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString
+          foreach ($key in @('lernjournal','Lernjournal.Archive')) {
+            if (!(Test-Path "HKCU:\Software\Classes\$key\shell\open\command")) { throw "Registrierung fehlt für $key" }
+          }
           Write-Host "Installiert: $exe"
 
       - name: Selbsttest installierte App (Testinstaller)
@@ -255,6 +258,9 @@ jobs:
           $entry = { Get-ChildItem $uninstall | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -like 'Lernjournal*' } }
           for ($i = 0; $i -lt 60 -and ((Test-Path (Join-Path $dir 'Lernjournal.exe')) -or (& $entry)); $i++) { Start-Sleep -Seconds 1 }
           if (Test-Path (Join-Path $dir 'Lernjournal.exe')) { throw 'Programm nach dem Deinstallieren noch vorhanden' }
+          foreach ($key in @('lernjournal','Lernjournal.Archive')) {
+            if (Test-Path "HKCU:\Software\Classes\$key") { throw "Registrierung übrig für $key" }
+          }
           if (& $entry) { throw 'Deinstallationseintrag noch vorhanden' }
           if (-not (Test-Path $project)) { throw 'Projektordner wurde beim Deinstallieren gelöscht' }
           if (-not (Test-Path (Join-Path $appData 'markierung.txt'))) { throw 'App-Daten wurden beim Deinstallieren gelöscht' }

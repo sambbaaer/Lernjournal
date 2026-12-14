@@ -12,10 +12,10 @@ const extraArgs = process.env.E2E_EXTRA_ARGS ? process.env.E2E_EXTRA_ARGS.split(
 // Startet die App mit eigenem Testordner (Benutzerdaten + «Dokumente»), damit
 // Tests nie echte Daten berühren. Mit withProject wird über den Assistenten ein
 // Projekt angelegt. dir erlaubt einen Neustart mit denselben Daten.
-export async function launchApp({ withProject = true, dir } = {}) {
+export async function launchApp({ withProject = true, dir, args = [] } = {}) {
   const e2eDir = dir ?? mkdtempSync(path.join(tmpdir(), 'lj-e2e-'));
   const app = await electron.launch({
-    args: [...extraArgs, '.'],
+    args: [...extraArgs, '.', ...args],
     env: { ...process.env, NODE_ENV: 'production', LERNJOURNAL_E2E_DIR: e2eDir },
   });
   const page = await app.firstWindow();

@@ -4,24 +4,30 @@ Diese Übersicht beschreibt das Verhalten, das im Code umgesetzt ist (`src/rende
 
 ## Grundsätze
 
-1. **Dot ist kein Dauergast.** Er erscheint unten rechts, reagiert und verschwindet wieder. Sitzen bleiben (und blinzeln) darf er nur auf der **Startansicht**.
+1. **Dot erscheint unten rechts.** Im Standard darf er auf der Startansicht sitzen bleiben. Bei «Lebendig» ist er zusätzlich in den Übersichten für Journale, üK-Arbeiten und Fachbuch sichtbar.
 2. **Beim Schreiben ist Dot weg.** Wer im Editor oder in einem Feld tippt, sieht Dot für 30 Sekunden nicht. Eine sichtbare Sprechblase verschwindet beim ersten Tastenanschlag.
 3. **Nie bei Fehlern.** Ist eine Fehlermeldung sichtbar, zeigt sich Dot gar nicht, auch nicht auf Klick.
 4. **Nie in Exporten.** Word, PDF und `.ajournal` enthalten Dot nie.
-5. **Höchstens ein ungefragter Hinweis pro Sitzung.** Gleiche Hinweise haben zusätzlich Mindestabstände (z. B. Fachbegriff des Tages einmal täglich).
+5. **Im Standard ein ungefragter Hinweis pro Sitzung.** Bei «Lebendig» bis zu drei mit mindestens 90 Sekunden Abstand. Gleiche Hinweise haben zusätzlich Mindestabstände (z. B. Fachbegriff des Tages einmal täglich).
 6. **Wer Dot wegklickt, bekommt weniger Dot.** Dreimal eine Sprechblase innerhalb von 3 Sekunden geschlossen → für den Rest der Sitzung nur noch Meilensteine (die App kann die Einstellung dann anbieten).
-7. **Einstellung:** `Immer` · `Nur Meilensteine` · `Aus`.
+7. **Einstellung:** `Lebendig` · `Standard` · `Nur Meilensteine` · `Aus`. Dot fragt auf der Startseite einmal nach der gewünschten Häufigkeit.
 8. **Bewegung reduzieren** (Windows): keine Animation, Dot wechselt direkt in den Endzustand.
+
+## CMY bei «Lebendig»
+
+Die drei Farbflächen bewegen sich nacheinander um bis zu rund 10 sichtbare Pixel aus der Mitte und wieder zurück. Ein Durchlauf mit Ruhephase dauert 4,8 Sekunden. Das Gesicht bleibt ruhig. Das gilt auch für die Pause der Schreibzeit. Bei reduzierter Bewegung entfällt die Schleife.
+
+Nach 3,5 Sekunden in einer Übersicht kann Dot einen passenden Tipp geben. Der Wechsel in eine andere Ansicht bricht die Wartezeit ab. Die Regeln für Ruhephasen und die tägliche Sperre pro Übersicht bleiben wirksam.
 
 ## Arten von Reaktionen
 
 | Art | Wann erlaubt | Beispiel |
 |---|---|---|
-| **Antwort** | immer (ausser «Aus» oder Fehler), auch beim Tippen | Klick auf Dot, Suche ohne Treffer |
+| **Antwort** | bei direktem Klick sofort, bei leerem Suchergebnis erst in ruhiger Ansicht. «Aus» und Fehler haben Vorrang | Klick auf Dot, Suche ohne Treffer |
 | **Schreibzeit** | immer (ausser «Aus» oder Fehler) | Start, Pause, Ende des Timers |
-| **Meilenstein** | bei «Immer» und «Nur Meilensteine»; wartet, bis nicht mehr getippt wird oder kein Dialog offen ist | 1., 6., 12. abgeschlossenes Journal |
-| **Hinweis** | nur bei «Immer», höchstens einer pro Sitzung, nicht beim Tippen/Lesen/Vollbild/Dialog | «Magst du weiterschreiben?» |
-| **Stimmung** | nur bei «Immer», nicht beim Tippen/Lesen/Vollbild/Dialog; ohne Sprechblase | Dot freut sich nach dem Export |
+| **Meilenstein** | in allen Modi ausser «Aus», wartet, bis nicht mehr getippt wird oder kein Dialog offen ist | 1., 6., 12. abgeschlossenes Journal |
+| **Hinweis** | im Standard und bei «Lebendig», nicht beim Tippen/Lesen/Vollbild/Dialog | «Magst du weiterschreiben?» |
+| **Stimmung** | im Standard und bei «Lebendig», nicht beim Tippen/Lesen/Vollbild/Dialog; ohne Sprechblase | Dot freut sich nach dem Export |
 
 ## Ereignisse und Reaktionen
 
@@ -41,7 +47,7 @@ Diese Übersicht beschreibt das Verhalten, das im Code umgesetzt ist (`src/rende
 | | sonst | Stimmung | freude → freudig | – |
 | `erinnerung-faellig` | Journal-Erinnerung (Infoleiste) erscheint | Stimmung | erscheinen → mitfühlend | – (die Infoleiste spricht) |
 | `schreibzeit-start` | Timer gestartet | Schreibzeit | erscheinen → konzentriert, dann weg | «Schreibzeit läuft. Ich halte mich zurück.» (3 s) |
-| `schreibzeit-pause` | Pause beginnt | Schreibzeit | **atmen** (Schleife) → ruhig | «Pause! Kurz aufstehen …» (bleibt bis «Weiter») |
+| `schreibzeit-pause` | Pause beginnt | Schreibzeit | **atmen** oder bei «Lebendig» CMY-Versatz → ruhig | «Pause! Kurz aufstehen …» (bleibt bis «Weiter») |
 | `schreibzeit-weiter` | Pause vorbei | Schreibzeit | aufwachen → konzentriert, dann weg | – |
 | `schreibzeit-ende` | Timer abgelaufen | Schreibzeit | freude → freudig | «Geschafft: 25 Minuten Schreibzeit …» (8 s) |
 | `leerlauf` | **automatisch**: 10 Min. keine Eingabe, Dot sitzt auf der Startansicht | Stimmung | einschlafen → schlafend (z z z) | – |

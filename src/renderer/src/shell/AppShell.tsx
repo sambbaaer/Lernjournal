@@ -3,6 +3,8 @@
 //   │ Navigation │ Dokumentfläche (aktuelle Ansicht)        │
 //   └ Statusleiste ────────────────────────────────────────┘
 // Ausserdem: globale Tastenkürzel und F6-Bereichswechsel.
+import { Desktop } from './Desktop';
+import { WritingEnd, useWriting } from './Writing';
 import { ContextMenuHost } from '../contextmenu/ContextMenuHost';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useApp } from '../state/AppContext';
@@ -67,6 +69,8 @@ function windowContextOf(state: AppState): string | null {
 
 export function AppShell({ version, variant = null }: { version: string | null; variant?: string | null }) {
   const { state, dispatch } = useApp();
+  const writing = useWriting().mode !== 'idle';
+  const quiet = writing && state.view === 'journal' && !!(state.openJournal || state.creatingJournal);
   const fileButtonRef = useRef<HTMLButtonElement>(null);
   // Aktueller Zustand für den Tastatur-Listener (ohne ihn ständig neu anzumelden)
   const stateRef = useRef<AppState>(state);
@@ -120,7 +124,10 @@ export function AppShell({ version, variant = null }: { version: string | null; 
       if (e.key === 'F6' && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (s.backstage) return;
-        focusRegion(nextRegion(currentRegion(), e.shiftKey));
+        const visible = REGIONS.filter(
+          (region) => document.querySelector(`[data-region="${region}"]`)?.getClientRects().length,
+        );
+        if (visible.length) focusRegion(nextRegion(currentRegion(), e.shiftKey, visible));
         return;
       }
       // Strg++ / Strg+- / Strg+0: Dokument-Zoom wie in Word
@@ -191,7 +198,10 @@ export function AppShell({ version, variant = null }: { version: string | null; 
     const id = pristine;
     discarding.current.add(id);
     void (async () => {
-      await saveIfNeeded().catch(() => false);
+      if (!(await saveIfNeeded())) {
+        discarding.current.delete(id);
+        return;
+      }
       const res = await window.lernjournal.journal.discardUntouched({ id }).catch(() => null);
       discarding.current.delete(id);
       dispatch({ type: 'pristineDiscarded', journalId: id });
@@ -224,88 +234,97 @@ export function AppShell({ version, variant = null }: { version: string | null; 
   };
 
   return (
-    <EditorProvider>
-      <ContextMenuHost />
-      <div className="flex h-full flex-col">
-        <WindowTitleBar context={windowContext} projectKey={state.wizardOpen ? null : projectKey} />
-        {/* «Zum Inhalt springen» für Tastatur und Screenreader */}
-        <a
-          href="#document"
-          className="skip-link sr-only focus:not-sr-only focus:absolute focus:left-2 focus:z-50 focus:bg-surface focus:p-2"
-        >
-          Zum Inhalt springen
-        </a>
-        {!state.projectLoaded ? (
-          <main
-            className="flex flex-1 items-center justify-center bg-canvas text-sm text-ink-muted"
-            aria-busy="true"
+    <Desktop version={version}>
+      <EditorProvider>
+        <ContextMenuHost />
+        <div className="flex h-full flex-col">
+          <WindowTitleBar context={windowContext} projectKey={state.wizardOpen ? null : projectKey} />
+          {/* «Zum Inhalt springen» für Tastatur und Screenreader */}
+          <a
+            href="#document"
+            className="skip-link sr-only focus:not-sr-only focus:absolute focus:left-2 focus:z-50 focus:bg-surface focus:p-2"
           >
-            Lädt …
-          </main>
-        ) : state.wizardOpen ? (
-          <NewProjectWizard />
-        ) : !state.project ? (
-          <Welcome />
-        ) : state.backstage ? (
-          <Backstage
-            page={state.backstage}
-            version={version}
-            variant={variant}
-            onClose={() => dispatch({ type: 'closeBackstage' })}
-          />
-        ) : (
-          <>
-            <Ribbon fileButtonRef={fileButtonRef} />
-            {/* Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) und Opt-in Journal-Erinnerung */}
-            <ExportReminderBar />
-            <JournalReminderBar />
-            <div className="flex min-h-0 flex-1">
-              <NavigationPane />
-              <main
-                id="document"
-                // relative: Bezugsrahmen für absolut positionierte Elemente (z. B.
-                // unsichtbare Screenreader-Labels «sr-only»). Ohne ihn zählen sie zur
-                // Fensterhöhe, das ganze Fenster wird scrollbar und Menüband/Statusleiste
-                // können beim Springen aus dem Bild rutschen.
-                data-region="document"
-                tabIndex={-1}
-                aria-label={VIEW_LABELS[state.view]}
-                style={state.zoomPercent !== 100 ? { zoom: `${state.zoomPercent}%` } : undefined}
-                onWheel={(e) => {
-                  if (!e.ctrlKey) return;
-                  e.preventDefault();
-                  const idx = ZOOM_STEPS.indexOf(state.zoomPercent as (typeof ZOOM_STEPS)[number]);
-                  const next = e.deltaY < 0 ? ZOOM_STEPS[idx + 1] : ZOOM_STEPS[idx - 1];
-                  if (next) dispatch({ type: 'setZoomPercent', zoomPercent: next });
-                }}
-                className="workspace-canvas relative min-w-0 flex-1 overflow-auto bg-canvas"
-              >
-                {views[state.view]}
-              </main>
-            </div>
-            {/* Schnellsuche Strg+K (AJ-26) */}
-            {state.quickSearchOpen && <QuickSearch />}
-            {/* Word-Export (AJ-12/13): Hinweis R-10 → Speichern → Ergebnis */}
-            {state.exportDialog && (
-              <ExportDialog
-                journalIds={state.exportDialog.journalIds}
-                collection={state.exportDialog.collection}
-                book={state.exportDialog.book}
-                uek={state.exportDialog.uek}
-                format={state.exportDialog.format}
-              />
-            )}
-          </>
-        )}
-        <StatusBar version={version} />
-        {/* Projektübergabe .ajournal (AJ-14): auch auf dem Startbildschirm (Import) */}
-        {state.archiveDialog && <ArchiveDialog mode={state.archiveDialog} />}
-        {state.journalTemplatesOpen && <JournalTemplateDialog />}
-        {/* Wiederherstellung (AJ-15): bleibt über das erneute Öffnen hinweg stehen */}
-        {state.restoreDialog && (
-          <RestoreDialog key={state.restoreDialog.backupId} backupId={state.restoreDialog.backupId} />
-        )}
-      </div>
-    </EditorProvider>
+            Zum Inhalt springen
+          </a>
+          {!state.projectLoaded ? (
+            <main
+              className="flex flex-1 items-center justify-center bg-canvas text-sm text-ink-muted"
+              aria-busy="true"
+            >
+              Lädt …
+            </main>
+          ) : state.wizardOpen ? (
+            <NewProjectWizard />
+          ) : !state.project ? (
+            <Welcome />
+          ) : state.backstage ? (
+            <Backstage
+              page={state.backstage}
+              version={version}
+              variant={variant}
+              onClose={() => dispatch({ type: 'closeBackstage' })}
+            />
+          ) : (
+            <>
+              <div hidden={quiet}>
+                <Ribbon fileButtonRef={fileButtonRef} />
+              </div>
+              {/* Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) und Opt-in Journal-Erinnerung */}
+              {!writing && (
+                <>
+                  <ExportReminderBar />
+                  <JournalReminderBar />
+                </>
+              )}
+              <div className="flex min-h-0 flex-1">
+                {!quiet && <NavigationPane />}
+                <main
+                  id="document"
+                  // relative: Bezugsrahmen für absolut positionierte Elemente (z. B.
+                  // unsichtbare Screenreader-Labels «sr-only»). Ohne ihn zählen sie zur
+                  // Fensterhöhe, das ganze Fenster wird scrollbar und Menüband/Statusleiste
+                  // können beim Springen aus dem Bild rutschen.
+                  data-region="document"
+                  tabIndex={-1}
+                  aria-label={VIEW_LABELS[state.view]}
+                  style={state.zoomPercent !== 100 ? { zoom: `${state.zoomPercent}%` } : undefined}
+                  onWheel={(e) => {
+                    if (!e.ctrlKey) return;
+                    e.preventDefault();
+                    const idx = ZOOM_STEPS.indexOf(state.zoomPercent as (typeof ZOOM_STEPS)[number]);
+                    const next = e.deltaY < 0 ? ZOOM_STEPS[idx + 1] : ZOOM_STEPS[idx - 1];
+                    if (next) dispatch({ type: 'setZoomPercent', zoomPercent: next });
+                  }}
+                  className="workspace-canvas relative min-w-0 flex-1 overflow-auto bg-canvas"
+                >
+                  {views[state.view]}
+                </main>
+              </div>
+              {/* Schnellsuche Strg+K (AJ-26) */}
+              {state.quickSearchOpen && <QuickSearch />}
+              {/* Word-Export (AJ-12/13): Hinweis R-10 → Speichern → Ergebnis */}
+              {state.exportDialog && (
+                <ExportDialog
+                  journalIds={state.exportDialog.journalIds}
+                  collection={state.exportDialog.collection}
+                  book={state.exportDialog.book}
+                  uek={state.exportDialog.uek}
+                  format={state.exportDialog.format}
+                />
+              )}
+            </>
+          )}
+          <StatusBar version={version} />
+          {/* Projektübergabe .ajournal (AJ-14): auch auf dem Startbildschirm (Import) */}
+          {state.archiveDialog && <ArchiveDialog mode={state.archiveDialog} />}
+          {state.journalTemplatesOpen && <JournalTemplateDialog />}
+          {/* Wiederherstellung (AJ-15): bleibt über das erneute Öffnen hinweg stehen */}
+          {state.restoreDialog && (
+            <RestoreDialog key={state.restoreDialog.backupId} backupId={state.restoreDialog.backupId} />
+          )}
+        </div>
+        <WritingEnd />
+      </EditorProvider>
+    </Desktop>
   );
 }

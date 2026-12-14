@@ -146,8 +146,9 @@ export function checkAppFiles(
       problems.push(`Unerwartete Datei im Paket: ${f.path}`);
     }
     if (pkg !== null && (packages.devOnly.has(pkg) || !packages.production.has(pkg))) foreign.add(pkg);
-    // Keine nativen Module (ADR 0001) → nichts darf ausgepackt neben app.asar liegen
-    if (f.unpacked) problems.push(`Ausgepackt statt in app.asar: ${f.path}`);
+    // Nur das eigene, separat geprüfte Windows-Modul liegt neben app.asar.
+    if (f.unpacked && f.path !== 'out/native/windows.node')
+      problems.push(`Ausgepackt statt in app.asar: ${f.path}`);
   }
   for (const pkg of foreign) problems.push(`Keine Laufzeitabhängigkeit, aber im Paket: ${pkg}`);
   return problems;
@@ -334,11 +335,24 @@ export function checkAppxManifest(xml: string, expected: ExpectedAppxManifest): 
   );
   want('Fähigkeiten', capabilities.join(', '), 'runFullTrust');
 
-  // Erweiterungen: nur der Befehlszeilen-Aufruf, keine Dateizuordnung, kein
-  // Protokoll, kein Autostart, keine Dienste
-  const categories = [...xml.matchAll(/<(?:\w+:)?Extension\s+Category="([^"]+)"/g)].map((m) => m[1]!);
-  for (const c of categories.filter((c) => c !== 'windows.appExecutionAlias'))
-    problems.push(`Unerwartete Erweiterung im Manifest: ${c}`);
+  // Exakt drei registrierte Wege. Auch ungewollte zusätzliche Schemata
+  // und Dateitypen innerhalb einer erlaubten Erweiterung ablehnen.
+  const categories = [...xml.matchAll(/<(?:\w+:)?Extension\b[^>]*?\bCategory="([^"]+)"/g)].map((m) => m[1]!);
+  want(
+    'Erweiterungen',
+    categories.sort().join(', '),
+    'windows.appExecutionAlias, windows.fileTypeAssociation, windows.protocol',
+  );
+  want(
+    'Protokoll',
+    [...xml.matchAll(/<uap:Protocol\b[^>]*Name="([^"]+)"/g)].map((m) => m[1]).join(', '),
+    'lernjournal',
+  );
+  want(
+    'Dateityp',
+    [...xml.matchAll(/<uap:FileType\b[^>]*>([^<]+)</g)].map((m) => m[1]).join(', '),
+    '.ajournal',
+  );
   const aliases = [...xml.matchAll(/<(?:\w+:)?ExecutionAlias\s+Alias="([^"]+)"/g)].map((m) => m[1]!);
   want('Befehlszeilen-Aufruf', aliases.join(', '), 'lernjournal.exe');
   return problems;

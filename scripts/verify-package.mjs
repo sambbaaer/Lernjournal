@@ -2,11 +2,11 @@
 //   - Fuses in der EXE entsprechen electron-builder.ts
 //   - app.asar enthält den gebauten Code und genau die Laufzeitabhängigkeiten –
 //     keine Quellen, Tests, Spikes, Golden Files, Dokumentation, Dev-Pakete
-//   - nichts ausgepackt, keine Update-Konfiguration, nur die gewählten Sprachen
+//   - nur das eigene Windows-Modul ausgepackt, keine Update-Konfiguration, nur die gewählten Sprachen
 //   - Installer und portable EXE verlangen keine Adminrechte (Manifest asInvoker)
 //   - MSIX (Microsoft Store, AJ-16b): AppxManifest.xml mit Identität, Version
-//     (vierteilig, letzte Stelle 0), Sprachen, nur runFullTrust, nur der
-//     Befehlszeilen-Aufruf; eigene Logos statt Beispielbilder; Programm darin mit
+//     (vierteilig, letzte Stelle 0), Sprachen, nur runFullTrust, Befehlszeilen-Aufruf,
+//     Protokoll und Dateizuordnung; eigene Logos statt Beispielbilder; Programm darin mit
 //     denselben Fuses und genau derselben app.asar wie win-unpacked
 // Optional: SHA-256-Prüfsummen der EXE- und MSIX-Dateien nach dist/SHA256SUMS.txt (IT-Merkblatt).
 //
@@ -86,8 +86,9 @@ for (const u of unpacked) {
   // und kopiert es danach nach win-unpacked. Lernjournal ruft es nie auf; der
   // Installer hat es nicht (packElevateHelper: false, in der CI geprüft).
   const known = u.dir === 'win-unpacked' ? ['elevate.exe'] : [];
+  known.push('dot', 'taskbar', 'ajournal.ico', 'app.asar.unpacked');
   const resources = readdirSync(path.join(base, 'resources'));
-  for (const f of resources.filter((r) => known.includes(r))) {
+  for (const f of resources.filter((r) => r === 'elevate.exe' && known.includes(r))) {
     console.log(`HINWEIS ${f} neben app.asar (aus der portablen EXE, wird nie aufgerufen)`);
   }
   report(
@@ -141,10 +142,24 @@ if (existsSync(msixFile)) {
   const names = [];
   const files = unzipSync(readFileSync(msixFile), {
     filter: (f) => {
-      names.push(f.name);
+      // MakeAppx speichert das @ der @2x-Symbole als %40 im ZIP-Verzeichnis.
+      names.push(f.name.replaceAll('%40', '@'));
       return ['AppxManifest.xml', exeEntry, asarEntry].includes(f.name);
     },
   });
+  const required = [
+    'app.asar.unpacked/out/native/windows.node',
+    'ajournal.ico',
+    'dot/dot-freudig-96.png',
+    'dot/dot-neugierig-96.png',
+    ...['reminder', 'handover', 'pause', 'resume', 'extend', 'stop'].flatMap((name) =>
+      ['', '@2x'].map((s) => 'taskbar/' + name + s + '.png'),
+    ),
+  ];
+  report(
+    'Windows-Modul und Symbole',
+    required.filter((file) => !names.includes('app/resources/' + file)).map((file) => 'Fehlt: ' + file),
+  );
   const appx = config.appx ?? {};
   const manifest = files['AppxManifest.xml'] ? Buffer.from(files['AppxManifest.xml']).toString('utf8') : '';
   report(

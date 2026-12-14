@@ -5,3 +5,6 @@ out/
 *.tmp
 test-results/
 .codex-attachments/
+
+native/windows/build/
+native/windows/laf.generated.h

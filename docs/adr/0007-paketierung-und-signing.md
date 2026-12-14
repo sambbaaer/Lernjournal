@@ -1,5 +1,7 @@
 # ADR 0007 – Paketierung für Windows: Installer pro Benutzer, portable EXE, Signing über Umgebungsvariablen, Selbsttest
 
+> Aktualisierung vom 14.12.2026 – Für die installierten Varianten ersetzen [ADR 0017](0017-startaktionen.md) und [ADR 0019](0019-archiv-zuordnung.md) die früheren Beschlüsse zu Protokoll und Dateizuordnung. [ADR 0018](0018-windows-modul.md) ergänzt das Windows-Modul.
+
 - **Status:** angenommen (AJ-16, 2026-11-24)
 
 ## Kontext

@@ -21,6 +21,7 @@ import {
   type Annotation,
   type AnnotationColor,
 } from '@shared/annotations';
+import { useCanvasFullscreen, usePenGuard } from '../drawing/CanvasTools';
 import { moveAnnotation, nextNumber, shapeFromDrag } from './annotation-logic';
 
 type Tool = Annotation['type'];
@@ -42,6 +43,7 @@ export function AnnotationEditor({
   onSave: (list: Annotation[]) => void;
   onCancel: () => void;
 }) {
+  const screen = useCanvasFullscreen();
   const [shapes, setShapes] = useState<Annotation[]>(initial);
   const [history, setHistory] = useState<Annotation[][]>([]);
   const [tool, setTool] = useState<Tool>('arrow');
@@ -50,6 +52,7 @@ export function AnnotationEditor({
   const [selected, setSelected] = useState<number | null>(null);
   const [size, setSize] = useState({ w: 1, h: 1 });
   const [drag, setDrag] = useState<{ x: number; y: number; x2: number; y2: number } | null>(null);
+  const guard = usePenGuard(() => setDrag(null));
   const [message, setMessage] = useState('');
   const imgRef = useRef<HTMLImageElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -112,6 +115,7 @@ export function AnnotationEditor({
   }
 
   function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0) return;
     const p = relative(e);
     if (!p) return;
     if (tool === 'number' || tool === 'text') {
@@ -192,12 +196,14 @@ export function AnnotationEditor({
     } else if (e.key === 'Tab') {
       // Modal: Fokus im Dialog halten
       const items = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input, [tabindex="0"]') ??
-          [],
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input, summary, [tabindex="0"]',
+        ) ?? [],
       );
-      const i = items.indexOf(document.activeElement as HTMLElement);
+      const visible = items.filter((el) => el.getClientRects().length > 0);
+      const i = visible.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
-      items[(i + (e.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();
+      visible[(i + (e.shiftKey ? -1 : 1) + visible.length) % visible.length]?.focus();
     }
   }
 
@@ -211,14 +217,18 @@ export function AnnotationEditor({
     >
       <div
         ref={dialogRef}
+        data-annotation-full={screen.full}
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${baseId}-title`}
         className="flex max-h-full w-full max-w-6xl flex-col gap-3 rounded-md bg-surface p-4 shadow-xl"
       >
-        <h2 id={`${baseId}-title`} className="text-lg font-semibold">
-          Bild beschriften
-        </h2>
+        <div className="flex items-center justify-between">
+          <h2 id={`${baseId}-title`} className="text-lg font-semibold">
+            Bild beschriften
+          </h2>
+          {screen.button}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <div role="radiogroup" aria-label="Werkzeug" className="flex gap-1">
             {TOOLS.map(({ id, icon: Icon }) => (
@@ -235,25 +245,28 @@ export function AnnotationEditor({
               </button>
             ))}
           </div>
-          <div role="radiogroup" aria-label="Farbe" className="flex gap-1">
-            {(Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map((c) => (
-              <button
-                key={c}
-                type="button"
-                role="radio"
-                aria-checked={color === c}
-                onClick={() => setColor(c)}
-                className={`${button} ${color === c ? 'bg-selected outline outline-1 outline-accent' : ''}`}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-block size-3.5 rounded-full"
-                  style={{ background: ANNOTATION_COLORS[c] }}
-                />
-                {ANNOTATION_COLOR_LABELS[c]}
-              </button>
-            ))}
-          </div>
+          <details key={String(screen.full)} open={!screen.full} className="relative">
+            <summary className={screen.full ? 'cursor-pointer text-sm' : 'hidden'}>Farbe</summary>
+            <div role="radiogroup" aria-label="Farbe" className="flex gap-1">
+              {(Object.keys(ANNOTATION_COLORS) as AnnotationColor[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={color === c}
+                  onClick={() => setColor(c)}
+                  className={`${button} ${color === c ? 'bg-selected outline outline-1 outline-accent' : ''}`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="inline-block size-3.5 rounded-full"
+                    style={{ background: ANNOTATION_COLORS[c] }}
+                  />
+                  {ANNOTATION_COLOR_LABELS[c]}
+                </button>
+              ))}
+            </div>
+          </details>
           {tool === 'text' && (
             <label className="flex items-center gap-2 text-sm">
               Text
@@ -293,6 +306,7 @@ export function AnnotationEditor({
               <span
                 aria-hidden="true"
                 className="absolute inset-0 cursor-crosshair touch-none"
+                {...guard}
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}

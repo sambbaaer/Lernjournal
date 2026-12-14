@@ -77,6 +77,23 @@ test('Zeichnung mit Druck-Baustein einfügen, beschriften und wieder bearbeiten'
   await page.getByRole('button', { name: 'Zeichnung / Druck-Schema …' }).click();
   const editor = page.getByRole('dialog', { name: 'Zeichnung erstellen' });
   await editor.waitFor();
+  const paper = editor.locator('.drawing-canvas');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const beforeFull = await paper.boundingBox();
+  await page.keyboard.press('F11');
+
+  await editor.getByRole('button', { name: 'Zurück' }).waitFor();
+  await page.waitForFunction(
+    () => document.querySelector('.drawing-canvas').getBoundingClientRect().height >= 790,
+  );
+  const afterFull = await paper.boundingBox();
+  assert.ok(afterFull.height >= beforeFull.height * 1.7);
+  assert.equal(
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen()),
+    true,
+  );
+  await page.keyboard.press('Escape');
+  await editor.getByRole('button', { name: 'Vollbild' }).waitFor();
   await editor.getByRole('combobox').first().selectOption('offset-unit');
   const cylinders = editor.getByLabel('Zylinder / Walze auswählen');
   const direction = editor.getByLabel('Drehrichtung', { exact: true });
@@ -147,6 +164,12 @@ test('Zeichen-Editor: App-Kürzel wie Strg+N wirken nicht, solange der Dialog of
   await page.waitForTimeout(300);
   assert.equal(await editor.isVisible(), true);
   assert.equal(await page.getByLabel('Titel des Journals').inputValue(), 'Aufbau Offsetdruckwerk');
-  await page.keyboard.press('Escape');
+  await editor.getByRole('button', { name: 'Vollbild' }).click();
+  await editor.getByRole('button', { name: 'Zurück' }).waitFor();
+  await editor.getByRole('button', { name: 'Abbrechen' }).click();
   await editor.waitFor({ state: 'detached' });
+  assert.equal(
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen()),
+    false,
+  );
 });

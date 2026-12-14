@@ -1,3 +1,4 @@
+import { useDot } from '../dot/DotProvider';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Search, SearchX, X } from 'lucide-react';
 import { MIN_WORD_LENGTH, SEARCH_FIELD_LABELS, SEARCH_QUERY_MAX, type SearchHit } from '@shared/search';
@@ -241,6 +242,10 @@ export function FachbuchView() {
         : query.trim()
           ? `Suchbegriffe ab ${MIN_WORD_LENGTH} Zeichen eingeben.`
           : countLabel(items.length, 'Journal', 'Journale');
+  const { emit } = useDot();
+  useEffect(() => {
+    if (hits && !items.length && !pending && !search.failed) emit({ type: 'keine-treffer' });
+  }, [hits, items.length, pending, search.failed, emit]);
   const readIndex =
     currentReading && !showMerkstellen
       ? items.findIndex(({ journal }) => journal.id === currentReading.id)
@@ -255,6 +260,7 @@ export function FachbuchView() {
           <input
             type="search"
             aria-label="Im Fachbuch suchen"
+            data-reading={Boolean(currentReading)}
             maxLength={SEARCH_QUERY_MAX}
             value={query}
             placeholder={showIndex || showMerkstellen ? 'Im Register suchen' : 'Im Fachbuch suchen'}

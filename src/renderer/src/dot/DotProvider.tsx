@@ -13,6 +13,7 @@
 // Die Regeln, WANN Dot etwas zeigt, stehen in dot-triggers.ts; hier wird nur
 // umgesetzt: zeigen, Sprechblase ein-/ausblenden, wieder verschwinden,
 // Tippen/Leerlauf erkennen und zurückgestellte Meilensteine nachholen.
+import { DotChoice } from './DotChoice';
 import { X } from 'lucide-react';
 import {
   createContext,
@@ -23,6 +24,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { dotSequence, sequenceDuration, type DotAnimation } from './dot-animations';
@@ -31,6 +33,8 @@ import { DOT_POSES, type DotExpression } from './dot-rig';
 import {
   DOT_DEFAULT_CONFIG,
   DOT_QUICK_DISMISS_LIMIT,
+  DOT_TYPING_QUIET_MS,
+  withHints,
   bubbleDuration,
   busyReasons,
   decideDot,
@@ -41,26 +45,28 @@ import {
   type DotContext,
   type DotEvent,
   type DotMode,
+  type DotOverview,
   type DotReaction,
 } from './dot-triggers';
 
 export type DotApi = {
   /** Ereignis melden; Dot entscheidet selbst, ob und wie er reagiert */
-  emit(event: DotEvent): void;
+  emit(event: DotEvent): boolean;
   /** Aktuelle Einstellung (z. B. für die Einstellungsseite) */
   mode: DotMode;
 };
 
 // Ohne Provider (Tests, Vorschau) ist emit ein No-op – Komponenten dürfen
 // useDot() also immer aufrufen.
-const DotApiContext = createContext<DotApi>({ emit: () => undefined, mode: 'aus' });
+const DotApiContext = createContext<DotApi>({ emit: () => false, mode: 'aus' });
 export const useDot = () => useContext(DotApiContext);
 
 export type DotProviderProps = {
   mode: DotMode;
+  projectEpoch?: number | null;
   config?: DotConfig;
-  /** 'start' = Startansicht: dort darf Dot sitzen bleiben und blinzeln */
-  view?: 'start' | 'other';
+  view?: 'start' | DotOverview | 'other';
+  onChoose?: ((mode: DotMode) => void) | undefined;
   readMode?: boolean;
   fullscreen?: boolean;
   errorVisible?: boolean;
@@ -103,14 +109,38 @@ const RETRY_MS = 5000; // zurückgestellte Meilensteine so oft erneut prüfen
 function isEditable(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return (
-    target.isContentEditable || target.closest('input, textarea, select, [contenteditable="true"]') !== null
+    target.isContentEditable ||
+    target.closest(
+      'input:not([type]),input[type=text],input[type=search],textarea,[contenteditable="true"]',
+    ) !== null
   );
 }
 
+// Auch die älteren Dialoge (aria-modal), die Leseseite im Fachbuch
+// und lokale Fehlermeldungen sperren eine bereits sichtbare Sprechblase.
+function blocked() {
+  return Boolean(
+    document.querySelector(
+      'dialog[open],[aria-modal="true"],[data-reading="true"],[role="alert"]:not(:empty)',
+    ),
+  );
+}
+function observeDialogs(changed: () => void) {
+  const observer = new MutationObserver(changed);
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['open', 'aria-modal', 'data-reading'],
+  });
+  return () => observer.disconnect();
+}
 export function DotProvider({
   mode,
+  projectEpoch = null,
   config = DOT_DEFAULT_CONFIG,
   view = 'other',
+  onChoose,
   readMode = false,
   fullscreen = false,
   errorVisible = false,
@@ -120,7 +150,17 @@ export function DotProvider({
   size = 72,
   children,
 }: DotProviderProps) {
+  const hidden = useSyncExternalStore(observeDialogs, blocked);
+  const [typing, setTyping] = useState(false);
+  const [quiet, setQuiet] = useState(false);
   const [shown, setShown] = useState<Shown>(HIDDEN);
+  // Beim Projektwechsel dürfen alte Titel und zurückgestellte Reaktionen
+  // nicht in das nächste Projekt gelangen. Der Editor bleibt dabei montiert.
+  const [scope, setScope] = useState(projectEpoch);
+  if (scope !== projectEpoch) {
+    setScope(projectEpoch);
+    setShown(HIDDEN);
+  }
   const shownRef = useRef(shown);
   useLayoutEffect(() => {
     shownRef.current = shown;
@@ -154,6 +194,7 @@ export function DotProvider({
   const session = useRef({
     lastTypingAt: null as number | null,
     hintsShown: 0,
+    lastHintAt: undefined as number | undefined,
     quickDismissals: 0,
     lastShown: {} as Record<string, number>,
     pending: null as DotReaction | null,
@@ -170,22 +211,22 @@ export function DotProvider({
       mode: p.mode,
       now: Date.now(),
       lastTypingAt: s.lastTypingAt,
-      dialogOpen: document.querySelector('dialog[open]') !== null,
+      dialogOpen: blocked(),
       readMode: p.readMode,
       fullscreen: p.fullscreen,
       errorVisible: p.errorVisible,
       writingActive: p.writingActive,
       hintsShown: s.hintsShown,
+      lastHintAt: s.lastHintAt,
       quickDismissals: s.quickDismissals,
       lastShown: s.lastShown,
     };
   }, []);
 
-  // Darf Dot nach einer Reaktion sitzen bleiben? Nur auf der Startansicht, bei
-  // «Immer» und wenn nichts anderes läuft.
+  // Reaktionen auf der Startseite dürfen in eine ruhige Pose übergehen.
   const mayStay = useCallback(() => {
     const ctx = context();
-    return props.current.view === 'start' && effectiveMode(ctx) === 'immer' && busyReasons(ctx).length === 0;
+    return props.current.view === 'start' && withHints(effectiveMode(ctx)) && busyReasons(ctx).length === 0;
   }, [context]);
 
   const clearTimers = () => {
@@ -193,6 +234,12 @@ export function DotProvider({
     window.clearTimeout(timers.current.leave);
     window.clearTimeout(timers.current.linger);
   };
+
+  useLayoutEffect(() => {
+    clearTimers();
+    session.current.pending = null;
+    session.current.sleeping = false;
+  }, [projectEpoch]);
 
   // Dot verabschiedet sich (Animation «verschwinden», dann ausblenden)
   const leave = useCallback(() => {
@@ -234,7 +281,10 @@ export function DotProvider({
       clearTimers();
       const s = session.current;
       s.lastShown[reaction.id] = Date.now();
-      if (reaction.category === 'hinweis') s.hintsShown++;
+      if (reaction.category === 'hinweis') {
+        s.hintsShown++;
+        s.lastHintAt = s.lastShown[reaction.id];
+      }
       s.sleeping = reaction.id === 'leerlauf';
 
       const cur = shownRef.current;
@@ -280,6 +330,7 @@ export function DotProvider({
       } else if (decision.kind === 'defer') {
         session.current.pending = decision.reaction; // neuester Meilenstein gewinnt
       }
+      return decision.kind === 'show';
     },
     [context, present],
   );
@@ -289,7 +340,10 @@ export function DotProvider({
     const s = session.current;
     if (shownRef.current.message && Date.now() - s.bubbleAt < QUICK_DISMISS_MS) {
       s.quickDismissals++;
-      if (s.quickDismissals === DOT_QUICK_DISMISS_LIMIT) props.current.onQuickDismissLimit?.();
+      if (s.quickDismissals === DOT_QUICK_DISMISS_LIMIT) {
+        setQuiet(true);
+        props.current.onQuickDismissLimit?.();
+      }
     }
     hideBubble();
   }, [hideBubble]);
@@ -300,16 +354,28 @@ export function DotProvider({
     emit({ type: 'dot-angeklickt', tipIndex: tipIndex.current++ });
   }, [emit]);
 
-  // Tippen erkennen: Dot zieht sich zurück (ausser bei Antworten/Schreibzeit)
+  // Sobald die Person weiter schreibt, verschwindet auch eine gerade sichtbare Antwort.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!isEditable(e.target)) return;
+    let resume = 0;
+    const onKey = (e: Event) => {
+      if (!isEditable(e.target) || document.getElementById('wizard-title')) return;
       session.current.lastTypingAt = Date.now();
+      setTyping(true);
+      window.clearTimeout(resume);
+      resume = window.setTimeout(() => setTyping(false), DOT_TYPING_QUIET_MS);
       const cur = shownRef.current;
-      if (cur.visible && cur.category !== 'antwort' && cur.category !== 'schreibzeit') leave();
+      if (cur.visible) leave();
     };
     document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
+    // Eingefügten Text erst nach Reacts onChange beobachten. Ein Rendern
+    // während der Capture-Phase kann den Titel beim Wechsel vom temporären
+    // Eingabefeld zum gerade angelegten Journal verwerfen.
+    document.addEventListener('input', onKey);
+    return () => {
+      window.clearTimeout(resume);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('input', onKey);
+    };
   }, [leave]);
 
   // Leerlauf: ohne Eingabe einschlafen (nur wenn Dot ohnehin sitzt), bei Eingabe aufwachen
@@ -359,24 +425,48 @@ export function DotProvider({
   useEffect(() => {
     const cur = shownRef.current;
     if (!cur.visible) return;
-    if (mode === 'aus') return leave();
+    if (mode === 'aus' || (cur.category === 'schreibzeit' && !writingActive)) return leave();
+    if (
+      mode === 'meilensteine' &&
+      (!cur.category || cur.category === 'hinweis' || cur.category === 'stimmung')
+    )
+      return leave();
     const disturbing = readMode || fullscreen || errorVisible;
     const keep =
       cur.category === 'antwort' || cur.category === 'schreibzeit' || cur.category === 'meilenstein';
     if (disturbing && !(keep && !errorVisible)) return leave();
     if (writingActive && cur.category !== 'schreibzeit') return leave();
-    if (view !== 'start' && !cur.message && !keep) leave();
+    // Hinweise der Startseite dürfen nach der Navigation keine Listen überdecken.
+    if (view !== 'start' && !keep) leave();
   }, [mode, view, readMode, fullscreen, errorVisible, writingActive, leave]);
+
+  // Erst nach kurzem Verweilen in einer Übersicht. Die normalen Ruhephasen
+  // und das Hinweislimit werden beim Auslösen nochmals in decideDot geprüft.
+  useEffect(() => {
+    if (mode !== 'lebendig' || view === 'start' || view === 'other') return;
+    const timer = window.setTimeout(() => {
+      if (!shownRef.current.visible) emit({ type: 'uebersicht', view });
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [view, mode, emit]);
 
   // Aufräumen
   useEffect(() => () => clearTimers(), []);
 
   const api = useMemo<DotApi>(() => ({ emit, mode }), [emit, mode]);
 
+  // Die ruhige Figur braucht keine künstlich erzeugten Ereignisse. Auch
+  // nach Dialogen und der Tipp-Pause kehrt sie ohne neue Sprechblase zurück.
+  const clear = !hidden && !errorVisible && !readMode && !fullscreen;
+  const ask = clear && !typing && !writingActive ? onChoose : undefined;
+  const lively = mode === 'lebendig' && !quiet;
+  const companion = lively && view !== 'other' && !typing && !writingActive;
+  const visible = clear && mode !== 'aus' && (shown.visible || companion);
   return (
     <DotApiContext.Provider value={api}>
       {children}
-      {shown.visible && mode !== 'aus' && (
+      {ask && <DotChoice mode={mode} choose={ask} />}
+      {!ask && visible && (
         <div className="lj-dot-dock" data-testid="dot-dock">
           {shown.message && (
             <div
@@ -407,10 +497,12 @@ export function DotProvider({
             data-testid="dot-button"
           >
             <Dot
+              key={shown.visible ? 'reaction' : 'companion'}
               expression={shown.expression}
               sequence={shown.sequence}
               sequenceKey={shown.sequenceKey}
-              size={size}
+              className={lively && shown.expression !== 'schlafend' ? 'lj-dot--cmy' : ''}
+              size={lively ? 100 : size}
             />
           </button>
         </div>

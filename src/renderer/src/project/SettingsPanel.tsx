@@ -1,6 +1,9 @@
 // Einstellungen: Profil bearbeiten, Kategorien/Schlagwörter verwalten,
 // Suchindex neu aufbauen, Sicherungen (AJ-15), Speicherort anzeigen, Projekt schliessen.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Dot } from '../dot/Dot';
+import { DOT_MODES, savedDotMode } from '../dot/dot-triggers';
+import { useWriting } from '../shell/Writing';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
 import type { Profile } from '@shared/ipc';
@@ -15,8 +18,9 @@ import { TaxonomyManager } from './TaxonomyManager';
 import { useProjectActions } from './useProjectActions';
 
 export function SettingsPanel() {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, scheduledReminders } = useApp();
   const project = state.project!;
+  const writing = useWriting();
   const counts = journalCounts(state);
   const [profile, setProfile] = useState<Profile>(project.profile);
   const [saving, setSaving] = useState(false);
@@ -81,6 +85,41 @@ export function SettingsPanel() {
             />
           </label>
         </div>
+        <label className="flex flex-wrap items-center gap-3 text-sm">
+          <span>Dot (Maskottchen)</span>
+          <select
+            className="rounded-md border border-border-strong bg-surface px-3 py-2"
+            aria-label="Dot (Maskottchen)"
+            value={state.dot}
+            onChange={(e) =>
+              dispatch({ type: 'windowsSettings', change: { dot: savedDotMode(e.target.value) } })
+            }
+          >
+            {DOT_MODES.map(({ id, label }) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+          {state.dot === 'lebendig' && writing.mode === 'idle' && (
+            <span data-testid="dot-preview" aria-hidden="true">
+              <Dot expression="freudig" className="lj-dot--cmy" size={76} />
+            </span>
+          )}
+          <span className="text-ink-muted">{DOT_MODES.find(({ id }) => id === state.dot)?.detail}</span>
+        </label>
+        {writing.focusAvailable && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={state.windowsFocus}
+              onChange={(e) =>
+                dispatch({ type: 'windowsSettings', change: { windowsFocus: e.target.checked } })
+              }
+            />
+            Windows-Fokus in der Schreibzeit
+          </label>
+        )}
         <AccentColorField
           label="Akzentfarbe"
           value={state.accentColor}
@@ -104,13 +143,30 @@ export function SettingsPanel() {
             <span>
               <span className="font-medium">Windows-Erinnerung für neue Journale</span>
               <span className="block text-ink-muted">
-                Zeigt eine dezente Windows-Benachrichtigung («Neues Journal» / «Nicht jetzt»), wenn längere
-                Zeit kein Auftrag festgehalten wurde.
+                Zeigt eine Windows-Benachrichtigung, wenn längere Zeit kein Auftrag festgehalten wurde.
               </span>
             </span>
           </label>
           {state.journalReminderEnabled && (
             <div className="ml-6 flex flex-wrap items-center gap-2">
+              {scheduledReminders ? (
+                <label className="flex items-center gap-2">
+                  Werktags um{' '}
+                  <input
+                    className="rounded-sm border border-border-strong bg-surface px-2 py-1"
+                    type="time"
+                    value={state.reminderTime}
+                    onChange={(e) => {
+                      if (e.target.value)
+                        dispatch({ type: 'windowsSettings', change: { reminderTime: e.target.value } });
+                    }}
+                  />
+                </label>
+              ) : (
+                <span className="text-ink-muted">
+                  Diese Version erinnert dich, solange Lernjournal geöffnet ist.
+                </span>
+              )}
               <label htmlFor="settings-reminder-days">Erinnerungsabstand (Tage)</label>
               <input
                 id="settings-reminder-days"

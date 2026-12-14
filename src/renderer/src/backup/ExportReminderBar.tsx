@@ -5,6 +5,7 @@
 // EXPORT_REMINDER.snoozeDays ausblenden. Ob sie fällig ist, entscheidet die
 // reine Funktion exportReminder() (Grenzfälle in src/shared/backup.test.ts).
 import { useEffect, useState } from 'react';
+import { useBadge } from '../shell/Desktop';
 import { HardDriveUpload } from 'lucide-react';
 import { exportReminder, exportReminderText } from '@shared/backup';
 import { formatDateTime } from '../project/messages';
@@ -28,14 +29,17 @@ export function ExportReminderBar() {
   const now = useNow(60 * 60 * 1000);
   const [busy, setBusy] = useState(false);
   const project = state.project;
-  if (!project || !state.journalsLoaded) return null;
-  const reminder = exportReminder({
-    lastExportAt: project.lastExportAt,
-    snoozedUntil: project.exportReminderUntil,
-    projectCreatedAt: project.createdAt,
-    journalCount: journalCounts(state).total,
-    now,
-  });
+  const reminder =
+    project && state.journalsLoaded
+      ? exportReminder({
+          lastExportAt: project.lastExportAt,
+          snoozedUntil: project.exportReminderUntil,
+          projectCreatedAt: project.createdAt,
+          journalCount: journalCounts(state).total,
+          now,
+        })
+      : { due: false as const };
+  useBadge('handover', reminder.due);
   if (!reminder.due) return null;
 
   async function snooze() {

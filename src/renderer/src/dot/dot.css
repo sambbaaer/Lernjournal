@@ -27,10 +27,10 @@
 }
 
 /* Atmen in der Pause der Schreibzeit (Schleife) */
-.lj-dot--atmen [data-part='breath'] {
+.lj-dot--atmen:not(.lj-dot--cmy) [data-part='breath'] {
   animation: lj-dot-atmen 4s ease-in-out infinite;
 }
-.lj-dot--atmen [data-part='ring'] {
+.lj-dot--atmen:not(.lj-dot--cmy) [data-part='ring'] {
   animation: lj-dot-ring 4s ease-in-out infinite;
 }
 @keyframes lj-dot-atmen {
@@ -49,6 +49,40 @@
   }
   50% {
     stroke-opacity: 0.8;
+  }
+}
+
+/* «Lebendig» bewegt nur die drei Druckfarben. Das Gesicht bleibt lesbar.
+   Bei 100 px Kantenlänge werden bis zu 10 px breite Farbsicheln sichtbar.
+   Der Player steuert im Hintergrund weiterhin die Pose der Augen und des Körpers. */
+.lj-dot--cmy [data-part='ink-c'] {
+  --dot-offset: -18px, -10px;
+  --dot-delay: 0s;
+}
+.lj-dot--cmy [data-part='ink-m'] {
+  --dot-offset: 18px, -10px;
+  --dot-delay: 0.18s;
+}
+.lj-dot--cmy [data-part='ink-y'] {
+  --dot-offset: 0px, 20px;
+  --dot-delay: 0.36s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lj-dot--cmy [data-part^='ink-'] {
+    animation: lj-dot-cmy 4.8s ease-in-out var(--dot-delay) infinite both;
+  }
+}
+@keyframes lj-dot-cmy {
+  0%,
+  72%,
+  100% {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  30%,
+  40% {
+    transform: translate(var(--dot-offset));
+    opacity: 1;
   }
 }
 
@@ -143,6 +177,15 @@
   position: relative;
   max-width: 18rem;
   margin-bottom: 1.25rem;
+}
+.lj-dot-choice {
+  width: min(22rem, calc(100vw - 8rem));
+  max-width: none;
+  max-height: calc(100dvh - 6rem);
+  overflow: auto;
+}
+.lj-dot-choice::after {
+  display: none;
 }
 /* Kleines Dreieck Richtung Dot */
 .lj-dot-bubble::after {

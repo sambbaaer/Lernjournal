@@ -101,6 +101,19 @@ test('Projekt übergeben: Menüband → Hinweis → Speichern → geprüfte Date
   await exportDialog().waitFor({ state: 'detached' });
 });
 
+test('Doppelklick bei laufender App führt nur zur Vorschau', async () => {
+  await app.evaluate(
+    ({ app }, file) => app.emit('second-instance', {}, ['Lernjournal.exe', '--', file], '', {}),
+    archive,
+  );
+  await importDialog().getByText('1 Journal · 1 Bild').waitFor({ timeout: 10000 });
+  const target = await importDialog().getByTestId('archive-target').textContent();
+  await page.keyboard.press('Escape');
+  await importDialog().waitFor({ state: 'detached' });
+  assert.equal(await page.getByLabel('Titel des Journals').inputValue(), 'Farbmessung am Druckbogen');
+  assert.equal(existsSync(path.join(target, 'journal.sqlite')), false);
+});
+
 test('Import auf einem zweiten Computer: Startbildschirm → Vorschau → neues Projekt mit Journal und Bild', async () => {
   // «Zweiter Computer»: neue App mit leeren Benutzerdaten und eigenem «Dokumente»
   await app.close();

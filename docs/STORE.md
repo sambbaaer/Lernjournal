@@ -38,6 +38,16 @@ Die Werte genau kopieren (Gross-/Kleinschreibung, `CN=` am Anfang). Die Build-Ko
 Kontrolle, welche Identität verwendet würde: `npm run store:identity` (zeigt `"placeholder": false`, wenn die Werte gesetzt sind).
 
 ## 4. Store-Paket bauen
+
+### Lokale Fokus-Freigabe
+
+`npm run store:focus` prüft vorab die Konfiguration für Windows-Fokus, ohne ein Paket zu bauen. Für den nativen Build werden Visual Studio mit C++-Buildtools und das Windows SDK benötigt.
+
+- Auf dem eingerichteten Build-PC liegt die Freigabe unter `%LOCALAPPDATA%\Lernjournal-Build\focus.dpapi`. Sie ist an das Windows-Benutzerkonto gebunden. Der Build prüft Paketname und Herausgeber. Eine unlesbare oder fremde Freigabe stoppt den Build.
+- Auf anderen Rechnern oder für die CI können die drei Variablen `LERNJOURNAL_LAF_FEATURE_ID`, `LERNJOURNAL_LAF_TOKEN` und `LERNJOURNAL_LAF_ATTESTATION` gemeinsam bereitgestellt werden. Sie haben Vorrang. Fehlen alle drei und der lokale Eintrag, bleibt der manuelle Weg zu den Windows-Einstellungen verfügbar.
+- `npm run dist:store` reicht die Werte nur an den nativen Build weiter. Die freigeschaltete Binärdatei enthält die Werte. Keine Schlüssel, Build-Zwischendateien oder E-Mail-Screenshots ins Repository aufnehmen. Zum Entfernen der lokalen Freigabe die oben genannte Datei löschen. Das verändert bereits gebaute Pakete nicht.
+
+### MSIX erstellen
 Unter Windows 10/11 in PowerShell, im Projektordner:
 ```powershell
 npm ci
@@ -134,7 +144,15 @@ Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`)
 - Projekte, die mit 0.2.0 gespeichert wurden, brauchen Lernjournal 0.2.0 oder neuer.
 
 ## Was das Paket enthält und was nicht
-- Fähigkeit nur `runFullTrust`; **kein** Internetzugriff deklariert, keine Dateizuordnung, kein Autostart, keine Hintergrunddienste.
+- Fähigkeit nur `runFullTrust`; **kein** Internetzugriff deklariert, Zuordnung für `.ajournal` und Protokoll `lernjournal://`, kein Autostart, keine Hintergrunddienste.
 - Befehlszeilen-Aufruf `lernjournal` (startet die App; nützlich für Konsole und den automatischen Test der CI).
 - Logos aus dem eigenen Programmsymbol (`build/icon.svg` → `build/appx/`, `npm run icon`); keine fremden Bilder.
 - Anzeigename «Lernjournal», Sprachen `de-CH` (Standard) und `de`, Windows 10 ab Version 2004 (10.0.19041) und Windows 11, x64.
+
+## Entwurf für das nächste Update
+
+Zeichne mit dem Stift im Vollbild und beschrifte Fotos mit mehr Platz. Starte eine Schreibzeit und steuere sie direkt über die Taskleiste. Über einen Rechtsklick auf Lernjournal kommst du zum neuen Journal oder zur Fachbuchsuche. Dot gibt dir auf Wunsch kurze Hinweise.
+
+Vier Vorschauen mit dem erfundenen Beispielprojekt «Lea Muster» liegen unter [windows/](store/windows/). Sie zeigen die [Startseite mit Dot](store/windows/01-dot.png), die [Auswahl der Schreibzeit](store/windows/02-schreibzeit.png), den [Schreibmodus](store/windows/03-schreibmodus.png) und [Zeichnen im Vollbild](store/windows/04-zeichnung.png). Mit `npm run store:screenshots -- --windows` erneut aufnehmen, sobald die Versionsnummer für die Veröffentlichung feststeht.
+
+Vor der Veröffentlichung die [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) abschliessen. Importvorschau per Doppelklick, Erinnerungen bei geschlossener App und automatische Fokussitzungen erst für die jeweils geprüfte und freigegebene Paketversion ankündigen. Der Antrag für Windows-Fokus ist eingereicht. Die Antwort steht aus.

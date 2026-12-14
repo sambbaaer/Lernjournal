@@ -216,6 +216,10 @@ test('Bild beschriften: Pfeil und Nummer, gespeichert und nach dem Öffnen sicht
   await page.getByRole('button', { name: 'Bild beschriften …' }).click();
   const dialog = page.getByRole('dialog', { name: 'Bild beschriften' });
   await dialog.waitFor();
+  await dialog.getByRole('button', { name: 'Vollbild' }).click();
+  await dialog.getByRole('button', { name: 'Zurück' }).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Vollbild' }).waitFor();
   // Mit der Maus einen Kreis ziehen
   await dialog.getByRole('radio', { name: 'Kreis' }).click();
   const img = dialog.locator('img');

@@ -9,6 +9,12 @@ import { sanitizeContextMenuInfo } from '@shared/context-menu';
 
 const api: LernjournalApi = {
   app: {
+    setFullScreen: (req) => ipcRenderer.invoke('app:setFullScreen', req),
+    setTaskbarBadge: (req) => ipcRenderer.invoke('app:setTaskbarBadge', req),
+    takeLaunch: (req) => ipcRenderer.invoke('app:takeLaunch', req),
+    writingTimer: (req) => ipcRenderer.invoke('app:writingTimer', req),
+    openFocusSettings: (req) => ipcRenderer.invoke('app:openFocusSettings', req),
+    scheduleReminder: (req) => ipcRenderer.invoke('app:scheduleReminder', req),
     getInfo: () => ipcRenderer.invoke('app:getInfo'),
     closeReady: (req) => ipcRenderer.invoke('app:closeReady', req),
     pasteInEditor: (req) => ipcRenderer.invoke('app:pasteInEditor', req),
@@ -28,12 +34,15 @@ const api: LernjournalApi = {
       ipcRenderer.on('lj:before-close', wrapped);
       return () => ipcRenderer.removeListener('lj:before-close', wrapped);
     },
-    onReminderAction: (listener) => {
-      const wrapped = (_e: unknown, action: unknown) => {
-        if (action === 'new-journal' || action === 'snooze') listener(action);
-      };
-      ipcRenderer.on('lj:reminder-action', wrapped);
-      return () => ipcRenderer.removeListener('lj:reminder-action', wrapped);
+    onLaunchAction: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on('lj:launch-action', wrapped);
+      return () => ipcRenderer.removeListener('lj:launch-action', wrapped);
+    },
+    onTimerChanged: (listener) => {
+      const wrapped = () => listener();
+      ipcRenderer.on('lj:timer-changed', wrapped);
+      return () => ipcRenderer.removeListener('lj:timer-changed', wrapped);
     },
   },
   project: {
@@ -114,7 +123,7 @@ const api: LernjournalApi = {
   archive: {
     export: () => ipcRenderer.invoke('archive:export'),
     showFile: () => ipcRenderer.invoke('archive:showFile'),
-    chooseImport: () => ipcRenderer.invoke('archive:chooseImport'),
+    chooseImport: (req) => ipcRenderer.invoke('archive:chooseImport', req),
     chooseImportTarget: () => ipcRenderer.invoke('archive:chooseImportTarget'),
     import: () => ipcRenderer.invoke('archive:import'),
     // Nur dieses Ereignis, und nur die zwei erwarteten Felder weitergeben

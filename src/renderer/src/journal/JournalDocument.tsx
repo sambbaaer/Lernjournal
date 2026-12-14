@@ -285,7 +285,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
   // Beim Verlassen der Ansicht (Navigation, anderes Journal) sofort speichern
   useEffect(
     () => () => {
-      saveOnUnmount(flush);
+      flushRef.current = () => saveOnUnmount(flush);
+      void saveOnUnmount(flush);
     },
     [flush],
   );
@@ -436,9 +437,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
                   className={actionButton}
                   aria-label="Duplizieren"
                   title="Duplizieren"
-                  onClick={async () => {
-                    if (await flush()) void duplicateJournal(dispatch, journal.id);
-                  }}
+                  onClick={() => void duplicateJournal(dispatch, journal.id)}
                 >
                   <Copy aria-hidden="true" size={16} />
                 </button>
@@ -674,7 +673,6 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           onCancel={() => setConfirmDelete(false)}
           onConfirm={() => {
             setConfirmDelete(false);
-            pending.current = {}; // nichts mehr speichern, wird gelöscht
             void deleteJournal(dispatch, journal.id);
           }}
         >

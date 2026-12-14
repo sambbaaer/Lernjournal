@@ -74,11 +74,16 @@ describe('electron-builder.ts', () => {
     expect(nsis.createDesktopShortcut).toBe(true);
   });
 
-  it('kein Auto-Update, keine Dateizuordnung, keine nativen Module', () => {
+  it('kein Auto-Update, nur .ajournal und das eigene Windows-Modul', () => {
     expect(config.publish).toBeNull();
     expect(nsis.differentialPackage).toBe(false);
     expect(config.fileAssociations).toBeUndefined();
     expect(config.win?.fileAssociations).toBeUndefined();
+    expect(config.asarUnpack).toBe('out/native/windows.node');
+    expect(config.files).toContain('!out/native/**');
+    expect(createConfig({ LERNJOURNAL_INCLUDE_NATIVE: '1' }).files).not.toContain('!out/native/**');
+    expect(config.protocols).toBeUndefined();
+    expect(nsis.include).toBe('build/installer.nsh');
     expect(config.npmRebuild).toBe(false);
   });
 
@@ -552,10 +557,14 @@ describe('MSIX-Konfiguration', () => {
     expect(ours).not.toMatch(/internetClient|Capability Name=/);
   });
 
-  it('einzige Erweiterung: Befehlszeilen-Aufruf auf das Programm', () => {
+  it('Alias, Protokoll und Importvorschau', () => {
     const xml = readFileSync(path.join(root, appx.customExtensionsPath!), 'utf8');
     const categories = [...xml.matchAll(/Category="([^"]+)"/g)].map((m) => m[1]);
-    expect(categories).toEqual(['windows.appExecutionAlias']);
+    expect(categories).toEqual([
+      'windows.appExecutionAlias',
+      'windows.protocol',
+      'windows.fileTypeAssociation',
+    ]);
     expect(xml).toContain(`Executable="app\\${config.productName}.exe"`);
     expect(xml).toContain('Alias="lernjournal.exe"');
   });
@@ -622,8 +631,9 @@ describe('AppxManifest prüfen', () => {
       'Identity Version ist «0.1.0.1», erwartet «0.1.0.0»',
       'Version 0.1.0.1: vierteilig mit 0 an letzter Stelle verlangt (Store)',
       'Fähigkeiten ist «internetClient, runFullTrust», erwartet «runFullTrust»',
-      'Unerwartete Erweiterung im Manifest: windows.fileTypeAssociation',
-      'Unerwartete Erweiterung im Manifest: windows.startupTask',
+      'Erweiterungen ist «windows.fileTypeAssociation, windows.startupTask», erwartet «windows.appExecutionAlias, windows.fileTypeAssociation, windows.protocol»',
+      'Protokoll ist «», erwartet «lernjournal»',
+      'Dateityp ist «», erwartet «.ajournal»',
       'Befehlszeilen-Aufruf ist «», erwartet «lernjournal.exe»',
     ]);
   });

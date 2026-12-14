@@ -217,6 +217,8 @@ export function createConfig(env: Env): Configuration {
     // scripts/verify-package.mjs am fertigen Paket.
     files: [
       'out/**',
+      // Ein früherer Store-Build darf keine LAF-Daten in EXE-Builds hinterlassen.
+      ...(env['LERNJOURNAL_INCLUDE_NATIVE'] === '1' ? [] : ['!out/native/**']),
       '!out/**/*.map',
       'package.json',
       // Ballast der Abhängigkeiten, den das Programm nie lädt
@@ -225,7 +227,14 @@ export function createConfig(env: Env): Configuration {
       '!**/node_modules/zod/src/**', // TypeScript-Quellen von zod
     ],
     asar: true,
-    // Keine nativen Module (ADR 0001) – nichts neu zu kompilieren
+    asarUnpack: 'out/native/windows.node',
+    // Protokoll und Dateityp je Ziel separat, sonst doppelte MSIX-Registrierung.
+    extraResources: [
+      { from: 'assets/taskbar', to: 'taskbar', filter: ['*.png'] },
+      { from: 'assets/dot/toast', to: 'dot', filter: ['dot-neugierig-96.png', 'dot-freudig-96.png'] },
+      { from: 'build/ajournal.ico', to: 'ajournal.ico' },
+    ],
+    // Der separate Store-Build baut das Add-on mit den Electron-Headern.
     npmRebuild: false,
     // Kein Auto-Update (SPEC: offline, Update = neue Version installieren).
     // null verhindert auch die Datei app-update.yml im Paket.
@@ -276,6 +285,7 @@ export function createConfig(env: Env): Configuration {
     // HKEY_CURRENT_USER. Ein Klick, keine Ordnerwahl (Einfachheit; die Daten
     // liegen ohnehin im Projektordner, nicht im Programmordner).
     nsis: {
+      include: 'build/installer.nsh',
       oneClick: true,
       perMachine: false,
       packElevateHelper: false, // kein Hilfsprogramm zum Anfordern von Adminrechten

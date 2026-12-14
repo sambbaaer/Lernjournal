@@ -60,6 +60,7 @@ export const AppInfoSchema = z.object({
   version: z.string(),
   platform: z.string(),
   distribution: z.enum(DISTRIBUTIONS),
+  scheduledReminders: z.boolean(),
   versions: z.object({ electron: z.string(), chrome: z.string(), node: z.string() }),
 });
 export type AppInfo = z.infer<typeof AppInfoSchema>;
@@ -153,9 +154,16 @@ export const HexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'Farbe im Format #rr
 export const TitleBarColorSchema = z.strictObject({ color: HexColor, symbolColor: HexColor });
 export type TitleBarColor = z.infer<typeof TitleBarColorSchema>;
 
+import { Badge, Launch, TimerCommand, TimerState, ReminderSettings } from './windows';
 export const ipcContract = {
   // Liefert App-Version und Laufzeit – erster, harmloser Befehl, an dem
   // das ganze Sicherheitsmuster getestet wird.
+  'app:setFullScreen': { request: z.strictObject({ enabled: z.boolean() }), response: z.boolean() },
+  'app:setTaskbarBadge': { request: Badge, response: z.boolean() },
+  'app:takeLaunch': { request: z.undefined(), response: Launch },
+  'app:writingTimer': { request: TimerCommand, response: TimerState },
+  'app:openFocusSettings': { request: z.undefined(), response: z.boolean() },
+  'app:scheduleReminder': { request: ReminderSettings, response: z.boolean() },
   'app:getInfo': { request: z.undefined(), response: AppInfoSchema },
 
   // Antwort auf «Fenster wird geschlossen»: Ist alles gespeichert?
@@ -433,7 +441,10 @@ export const ipcContract = {
   // Zuletzt gespeicherte .ajournal-Datei im Explorer zeigen
   'archive:showFile': { request: z.undefined(), response: z.object({ shown: z.boolean() }) },
   // Import Schritt 1: Datei wählen und prüfen → Vorschau + vorgeschlagener Zielordner
-  'archive:chooseImport': { request: z.undefined(), response: ArchivePreviewSchema },
+  'archive:chooseImport': {
+    request: z.strictObject({ launch: z.literal(true) }).optional(),
+    response: ArchivePreviewSchema,
+  },
   // Import optional: anderen Zielordner wählen (null = abgebrochen, alter bleibt)
   'archive:chooseImportTarget': {
     request: z.undefined(),

@@ -19,6 +19,7 @@ import { DEFAULT_JOURNAL_TEMPLATE, learningReports } from '@shared/journal';
 import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
+import type { DotMode } from '../dot/dot-triggers';
 import type { AccentColor } from './accent-color';
 
 export type RecentProject = { path: string; title: string; lastOpened: string };
@@ -46,7 +47,10 @@ export type AppState = {
   uekLive?: { id: string; analysis: UekAnalysis };
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
-  // Opt-in Erinnerung für ein neues Journal (Standard: aus, 30 Tage)
+  dot: DotMode;
+  dotChoiceMade: boolean;
+  reminderTime: string;
+  windowsFocus: boolean;
   journalReminderEnabled: boolean;
   journalReminderDays: number;
   journalReminderSnoozedUntil: string | null;
@@ -148,7 +152,7 @@ export type AppState = {
   restoreDialog: { backupId: string } | null;
 };
 
-export type ArchiveDialogMode = 'export' | 'import';
+export type ArchiveDialogMode = 'export' | 'import' | 'launch';
 
 export type Appearance = 'light' | 'dark' | 'system';
 export type SettingsTab = 'general' | 'templates' | 'mcp' | 'uek';
@@ -171,6 +175,10 @@ export const initialState: AppState = {
   accentColor: 'brick',
   qvMinimum: DEFAULT_QV_MINIMUM,
   zoomPercent: 100,
+  dot: 'immer',
+  dotChoiceMade: false,
+  reminderTime: '17:00',
+  windowsFocus: true,
   journalReminderEnabled: false,
   journalReminderDays: JOURNAL_REMINDER.defaultDays,
   journalReminderSnoozedUntil: null,
@@ -220,6 +228,7 @@ export type Action =
   | { type: 'setQvMinimum'; minimum: number }
   | { type: 'setZoomPercent'; zoomPercent: number }
   | { type: 'setJournalReminder'; enabled?: boolean; days?: number; snoozedUntil?: string | null }
+  | { type: 'windowsSettings'; change: Partial<Pick<AppState, 'dot' | 'reminderTime' | 'windowsFocus'>> }
   | { type: 'setAutoTerms'; enabled: boolean }
   | { type: 'navigate'; view: View }
   | { type: 'showBackups' }
@@ -304,6 +313,12 @@ export function reducer(state: AppState, action: Action): AppState {
       const clamped = Math.max(80, Math.min(150, Math.round(action.zoomPercent)));
       return { ...state, zoomPercent: clamped };
     }
+    case 'windowsSettings':
+      return {
+        ...state,
+        ...action.change,
+        dotChoiceMade: state.dotChoiceMade || action.change.dot !== undefined,
+      };
     case 'setAutoTerms':
       return {
         ...state,

@@ -7,6 +7,7 @@ import {
   effectiveMode,
   milestoneText,
   reactionFor,
+  savedDotMode,
   type DotContext,
   type DotEvent,
 } from './dot-triggers';
@@ -85,15 +86,51 @@ describe('Dot: Reaktionen', () => {
 });
 
 describe('Dot: darf er jetzt?', () => {
+  it('lädt alte und neue Einstellungen und behandelt unbekannte Werte als Standard', () => {
+    for (const mode of ['immer', 'aus', 'meilensteine', 'lebendig']) expect(savedDotMode(mode)).toBe(mode);
+    for (const value of [true, null, 'unbekannt', undefined]) expect(savedDotMode(value)).toBe('immer');
+  });
+
+  it('lässt bei «Lebendig» bis zu drei Hinweise mit Abstand zu', () => {
+    const event = { type: 'keine-journale' } as const;
+    const active = { mode: 'lebendig', hintsShown: 2 } as const;
+    expect(decide(event, { ...active, lastHintAt: NOW - 90000 })).toBe('show');
+    expect(decide(event, { ...active, lastHintAt: NOW - 89999 })).toBe('skip');
+    expect(decide(event, { ...active, hintsShown: 3 })).toBe('skip');
+    expect(decide(event, { ...active, quickDismissals: 3 })).toBe('skip');
+    expect(decide({ type: 'startansicht', daysSinceLastJournal: null }, active)).toBe('show');
+  });
+
+  it.each([
+    { lastTypingAt: NOW - 1000 },
+    { dialogOpen: true },
+    { readMode: true },
+    { errorVisible: true },
+    { fullscreen: true },
+    { writingActive: true },
+  ])('respektiert Ruhephasen auch bei «Lebendig» %#', (busy) => {
+    expect(decide({ type: 'keine-journale' }, { mode: 'lebendig', ...busy })).toBe('skip');
+    expect(decide({ type: 'erinnerung-faellig' }, { mode: 'lebendig', ...busy })).toBe('skip');
+  });
+
   it('schweigt bei «Aus» immer', () => {
     expect(decide({ type: 'dot-angeklickt', tipIndex: 0 }, { mode: 'aus' })).toBe('skip');
     expect(decide({ type: 'erster-start' }, { mode: 'aus' })).toBe('skip');
   });
 
-  it('antwortet auf eigene Handlungen auch beim Tippen und bei «Nur Meilensteine»', () => {
-    expect(decide({ type: 'keine-treffer' }, { lastTypingAt: NOW - 1000, mode: 'meilensteine' })).toBe(
-      'show',
-    );
+  it('wartet bei leeren Suchergebnissen die Ruhephasen ab', () => {
+    for (const busy of [
+      { lastTypingAt: NOW - 1000 },
+      { readMode: true },
+      { writingActive: true },
+      { dialogOpen: true },
+    ])
+      expect(decide({ type: 'keine-treffer' }, busy)).toBe('skip');
+    expect(decide({ type: 'keine-treffer' }, { mode: 'meilensteine' })).toBe('show');
+  });
+
+  it('antwortet auf direkte Aktionen auch bei «Nur Meilensteine»', () => {
+    expect(decide({ type: 'dot-angeklickt', tipIndex: 0 }, { mode: 'meilensteine' })).toBe('show');
     expect(decide({ type: 'schreibzeit-start' }, { writingActive: true })).toBe('show');
   });
 
@@ -110,6 +147,14 @@ describe('Dot: darf er jetzt?', () => {
     expect(decide(e, { lastTypingAt: NOW - DOT_TYPING_QUIET_MS - 1 })).toBe('show');
     expect(decide(e, { dialogOpen: true })).toBe('defer');
     expect(decide(e, { mode: 'meilensteine' })).toBe('show');
+  });
+
+  it('holt einen Reflexionshinweis erst nach der Leseansicht und innerhalb des Hinweislimits nach', () => {
+    const e: DotEvent = { type: 'journal-abgeschlossen', count: 4, reflectionEmpty: true };
+    expect(decide(e, { readMode: true })).toBe('defer');
+    expect(decide(e)).toBe('show');
+    expect(decide(e, { hintsShown: 1 })).toBe('skip');
+    expect(decide(e, { errorVisible: true })).toBe('skip');
   });
 
   it('zeigt höchstens einen ungefragten Hinweis pro Sitzung', () => {

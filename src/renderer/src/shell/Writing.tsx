@@ -1,0 +1,236 @@
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Timer } from 'lucide-react';
+import { plainTextOf, type JournalDetail } from '@shared/journal';
+import { canExtendWriting, type TimerInput, type TimerSnapshot } from '@shared/windows';
+import { useApp } from '../state/AppContext';
+import { Dot } from '../dot/Dot';
+
+const idle: TimerSnapshot = { mode: 'idle', total: 0, remaining: 0, focusAvailable: false };
+const Writing = createContext(idle);
+export const useWriting = () => useContext(Writing);
+export function reflectionEmpty(journal: JournalDetail | null) {
+  return Boolean(
+    journal?.sections.some(
+      (s) => (s.id === 'reflexion' || s.heading?.toLowerCase() === 'reflexion') && !plainTextOf(s.doc).trim(),
+    ),
+  );
+}
+function command(request: TimerInput) {
+  return window.lernjournal.app.writingTimer(request);
+}
+export function WritingProvider({ children }: { children: ReactNode }) {
+  const [timer, set] = useState(idle);
+  useEffect(() => {
+    // Erst abonnieren, dann den Stand holen. Bei Reload bleibt die Uhr im
+    // Hauptprozess und eine verspätete Antwort überschreibt keinen neuen Stand.
+    let version = 0;
+    function sync() {
+      const token = ++version;
+      void command({ action: 'read' }).then((r) => {
+        if (token === version && r.ok) set(r.data);
+      });
+    }
+    const off = window.lernjournal.app.onTimerChanged(sync);
+    sync();
+    return () => {
+      version++;
+      off();
+    };
+  }, []);
+  return <Writing.Provider value={timer}>{children}</Writing.Provider>;
+}
+const action = 'min-h-7 rounded-md px-2 py-1 font-medium hover:bg-selected';
+export function WritingStart() {
+  const { state, dispatch } = useApp();
+  const { focusAvailable } = useWriting();
+  const dialog = useRef<HTMLDialogElement>(null);
+  function start(minutes: number) {
+    dialog.current?.close();
+    void command({ action: 'start', minutes, focus: state.windowsFocus });
+  }
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className="mb-1 ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-accent-strong hover:bg-selected"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <Timer size={16} aria-hidden="true" />
+        Schreibzeit
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label="Schreibzeit"
+        className="m-auto w-full max-w-sm rounded-xl border border-border bg-surface p-5 text-ink shadow-xl backdrop:bg-black/40"
+      >
+        <h2 className="text-lg font-semibold">Schreibzeit</h2>
+        <p className="my-3 text-sm text-ink-muted">
+          Wie lange möchtest du in Ruhe schreiben? Menüband und Erinnerungen pausieren. Deine Zeit wird nicht
+          gespeichert.
+        </p>
+        <div className="flex gap-2">
+          {[25, 45].map((m) => (
+            <button
+              key={m}
+              type="button"
+              className="flex-1 rounded-md bg-action py-2 font-semibold text-white hover:bg-action-hover"
+              onClick={() => start(m)}
+            >
+              {m} Min.
+            </button>
+          ))}
+        </div>
+        <form
+          className="my-4 flex items-end gap-2 text-sm"
+          onSubmit={(e) => {
+            e.preventDefault();
+            start(Number(new FormData(e.currentTarget).get('duration')));
+          }}
+        >
+          <label className="flex-1">
+            Eigene Dauer in Minuten
+            <input
+              className="mt-1 block w-full rounded-md border border-border-strong bg-surface p-2"
+              type="number"
+              name="duration"
+              required
+              min={1}
+              max={240}
+              defaultValue={15}
+            />
+          </label>
+          <button type="submit" className={action}>
+            Starten
+          </button>
+        </form>
+        <div className="flex items-center justify-between gap-2 text-sm">
+          {focusAvailable && state.windowsFocus ? (
+            <span>Windows-Fokus ist aktiviert.</span>
+          ) : (
+            <button
+              type="button"
+              className={action}
+              onClick={() =>
+                void window.lernjournal.app.openFocusSettings().then((r) => {
+                  if (!r.ok || !r.data) {
+                    dialog.current?.close();
+                    dispatch({
+                      type: 'notice',
+                      text: 'Die Windows-Einstellungen konnten nicht geöffnet werden.',
+                    });
+                  }
+                })
+              }
+            >
+              Windows-Fokus einstellen …
+            </button>
+          )}
+          <button className={action} type="button" onClick={() => dialog.current?.close()}>
+            Abbrechen
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+function time(ms: number) {
+  const seconds = Math.ceil(ms / 1000);
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+export function WritingStatus() {
+  const { mode, remaining, total } = useWriting();
+  if (mode === 'idle') return null;
+  const paused = mode === 'paused';
+  return (
+    <div role="group" aria-label="Schreibzeit" className="flex shrink-0 items-center gap-1">
+      <span role="timer" className="font-semibold tabular-nums text-ink">
+        {mode === 'break' ? 'Pause' : 'Schreibzeit'} {time(remaining)}
+      </span>
+      {(mode === 'writing' || paused) && (
+        <>
+          <button
+            type="button"
+            className={action}
+            onClick={() => void command({ action: paused ? 'resume' : 'pause' })}
+          >
+            {paused ? 'Weiter' : 'Pause'}
+          </button>
+          <button
+            type="button"
+            className={action}
+            disabled={!canExtendWriting(total)}
+            title={canExtendWriting(total) ? undefined : 'Die Schreibzeit darf höchstens 8 Stunden dauern.'}
+            onClick={() => void command({ action: 'extend' })}
+          >
+            +5 Min.
+          </button>
+        </>
+      )}
+      <button type="button" className={action} onClick={() => void command({ action: 'stop' })}>
+        Stopp
+      </button>
+    </div>
+  );
+}
+export function WritingEnd() {
+  const { mode, remaining } = useWriting();
+  const { state } = useApp();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const visible = mode === 'finished' || mode === 'break' || mode === 'rested';
+  useEffect(() => {
+    const el = dialog.current;
+    if (!el || !visible) return;
+    el.showModal();
+    return () => el.close();
+  }, [visible]);
+  if (!visible) return null;
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Ende der Schreibzeit"
+      onCancel={() => void command({ action: 'stop' })}
+      className="m-auto w-full max-w-md rounded-xl border border-border bg-surface p-6 text-center text-ink shadow-xl backdrop:bg-black/40"
+    >
+      {state.dot !== 'aus' && (
+        <div className="flex justify-center">
+          <Dot
+            expression={mode === 'finished' ? 'freudig' : 'ruhig'}
+            size={112}
+            className={state.dot === 'lebendig' && mode === 'break' ? 'lj-dot--cmy' : ''}
+          />
+        </div>
+      )}
+      <h2 className="text-xl font-semibold">
+        {mode === 'break'
+          ? 'Pause ' + time(remaining)
+          : mode === 'rested'
+            ? 'Pause beendet'
+            : 'Schreibzeit beendet'}
+      </h2>
+      {mode === 'finished' && reflectionEmpty(state.openJournal) && (
+        <p className="mt-3 text-sm">
+          Die Reflexion ist noch leer. Was würdest du beim nächsten Mal anders machen?
+        </p>
+      )}
+      <div className="mt-5 flex flex-wrap justify-center gap-2 text-sm">
+        {mode === 'finished' && (
+          <button className={action} onClick={() => void command({ action: 'break' })}>
+            5 Min. Pause
+          </button>
+        )}
+        {mode !== 'break' && (
+          <button className={action} onClick={() => void command({ action: 'continue' })}>
+            Noch 10 Min.
+          </button>
+        )}
+        <button
+          className="rounded-md bg-action px-4 py-2 font-semibold text-white"
+          onClick={() => void command({ action: 'stop' })}
+        >
+          Fertig
+        </button>
+      </div>
+    </dialog>
+  );
+}

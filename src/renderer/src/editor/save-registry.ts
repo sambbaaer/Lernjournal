@@ -1,30 +1,35 @@
-// «Jetzt speichern»: Die Dokumentansicht meldet hier ihre Speicherfunktion an.
-// Genutzt von Strg+S, «Erneut versuchen», Projektwechsel und vor dem Schliessen
-// des Fensters. Ergebnis: true = alles gespeichert (oder nichts ausstehend).
-let current: (() => Promise<boolean>) | null = null;
-const unmountSaves = new Set<Promise<boolean>>();
+// Strg+S, «Erneut versuchen», Projektwechsel und Fensterschliessen müssen
+// auch Änderungen aus bereits verlassenen Dokumentansichten berücksichtigen.
+type Save = () => Promise<boolean>;
+let current: Save | null = null;
+const detached = new Map<Save, Promise<boolean> | null>();
 
-export function registerSaveNow(fn: (() => Promise<boolean>) | null): void {
+export function registerSaveNow(fn: Save | null): void {
   current = fn;
 }
 
+// Parallel eintreffende Anfragen warten auf denselben Versuch. Bei einem
+// Fehler bleibt die Funktion bis zum nächsten erfolgreichen Versuch erreichbar.
+export function saveOnUnmount(flush: Save): Promise<boolean> {
+  const running = detached.get(flush);
+  if (running) return running;
+  const attempt = flush()
+    .catch(() => false)
+    .then((ok) => {
+      if (ok) detached.delete(flush);
+      else detached.set(flush, null);
+      return ok;
+    });
+  detached.set(flush, attempt);
+  return attempt;
+}
+
 export function saveNow(): Promise<boolean> | null {
-  return current ? current() : null;
+  const saves = [...detached.keys()].map(saveOnUnmount);
+  if (current && !detached.has(current)) saves.push(current().catch(() => false));
+  return saves.length ? Promise.all(saves).then((results) => results.every(Boolean)) : null;
 }
 
-export function saveOnUnmount(flush: () => Promise<boolean>): void {
-  const running = flush();
-  unmountSaves.add(running);
-  const remove = () => {
-    unmountSaves.delete(running);
-  };
-  void running.then(remove, remove);
-}
-
-// Für Projektwechsel/Schliessen: wartet auf das Speichern, falls ein Journal offen ist
 export async function saveIfNeeded(): Promise<boolean> {
-  const saves = [...unmountSaves];
-  const active = saveNow();
-  if (active) saves.push(active);
-  return (await Promise.all(saves)).every(Boolean);
+  return (await saveNow()) ?? true;
 }
