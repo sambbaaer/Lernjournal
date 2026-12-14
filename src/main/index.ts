@@ -42,6 +42,8 @@ import { createLinkHandlers } from './links/link-handlers';
 import { createWebPreviewHandler } from './links/web-preview';
 import { LinkService } from './links/link-service';
 import { MediaService } from './media/media-service';
+import { PhotoInboxService } from './media/photo-inbox';
+import { createPhotoInboxHandlers } from './media/photo-inbox-handlers';
 import { McpAccessStore } from './mcp/access';
 import { claudeCodeCommand, httpClientJson, writeMcpb } from './mcp/client-config';
 import { LocalMcpServer } from './mcp/local-server';
@@ -174,6 +176,18 @@ const taxonomy = new TaxonomyService(
 );
 // Zugangsschlüssel und «automatisch aktivieren» bleiben über Neustarts erhalten
 const mcpAccess = new McpAccessStore(path.join(app.getPath('userData'), 'mcp.json'));
+// Foto-Eingang: gerätebezogener Ordner für Handyfotos (z. B. OneDrive/iCloud/USB)
+const photoInbox = new PhotoInboxService(
+  path.join(app.getPath('userData'), 'photo-inbox.json'),
+  process.env,
+  (() => {
+    try {
+      return app.getPath('pictures');
+    } catch {
+      return undefined;
+    }
+  })(),
+);
 const mcp = new LocalMcpServer({
   version: app.getVersion(),
   access: mcpAccess,
@@ -277,6 +291,24 @@ function registerAppProtocol() {
     const mediaMatch = /^app:\/\/lernjournal\/media\/([0-9a-f-]{36})$/i.exec(request.url);
     if (mediaMatch) {
       const found = projects.isOpen ? media.resolve(mediaMatch[1]!) : null;
+      if (!found) return new Response('Nicht gefunden', { status: 404 });
+      try {
+        return new Response(await readFile(found.file), {
+          status: 200,
+          headers: {
+            'Content-Type': found.mime,
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store',
+          },
+        });
+      } catch {
+        return new Response('Nicht gefunden', { status: 404 });
+      }
+    }
+    // Vorschaubilder aus dem konfigurierten Foto-Eingang (nur über vom Hauptprozess vergebene ID)
+    const inboxMatch = /^app:\/\/lernjournal\/photo-inbox\/([0-9a-f]{24})$/i.exec(request.url);
+    if (inboxMatch) {
+      const found = photoInbox.resolve(inboxMatch[1]!);
       if (!found) return new Response('Nicht gefunden', { status: 404 });
       try {
         return new Response(await readFile(found.file), {
@@ -508,6 +540,19 @@ function registerIpc() {
         journals.assertEditable(journalId);
         return media.add({ journalId, data, originalName });
       },
+      ...createPhotoInboxHandlers({
+        service: photoInbox,
+        chooseFolder: (currentPath) =>
+          chooseOpenPath({
+            title: 'Foto-Eingang wählen (Ordner mit Handyfotos)',
+            buttonLabel: 'Ordner wählen',
+            defaultPath: currentPath ?? app.getPath('pictures'),
+            properties: ['openDirectory'],
+          }),
+        showFolder: (dir) => {
+          void shell.openPath(dir);
+        },
+      }),
       ...createExportHandlers({
         service: exporter,
         printPdf,

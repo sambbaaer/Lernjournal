@@ -40,6 +40,12 @@ import { FachwissenScanSchema } from './fachwissen/ipc';
 import { McpCopyFieldSchema, McpDecisionResultSchema, McpDecisionSchema, McpStatusSchema } from './mcp';
 import { SearchRequestSchema, SearchResultSchema } from './search';
 import { CategoryName, TAXONOMY_KINDS, TagName, TaxonomySchema } from './taxonomy';
+import {
+  PhotoInboxItemId,
+  PhotoInboxListSchema,
+  PhotoInboxStateSchema,
+  PhotoInboxSuggestionId,
+} from './photo-inbox';
 import { WebPreviewResponse, WebPreviewUrl } from './web-preview';
 
 const TaxonomyId = z.uuid();
@@ -282,6 +288,22 @@ export const ipcContract = {
       originalName: z.string().max(260),
     }),
     response: z.object({ id: z.string(), width: z.number(), height: z.number(), mime: z.string() }),
+  },
+  // --- Foto-Eingang (Smartphone-Ordner, lokal & offline) ---
+  // Der Renderer nennt nie Pfade: Ordner kommen nur aus dem nativen Dialog
+  // oder aus vom Hauptprozess geprüften Vorschlägen; Dateien nur über ihre ID.
+  'photoInbox:getState': { request: z.undefined(), response: PhotoInboxStateSchema },
+  'photoInbox:list': { request: z.undefined(), response: PhotoInboxListSchema },
+  'photoInbox:chooseFolder': { request: z.undefined(), response: PhotoInboxStateSchema },
+  'photoInbox:useSuggestion': {
+    request: z.strictObject({ id: PhotoInboxSuggestionId }),
+    response: PhotoInboxStateSchema,
+  },
+  'photoInbox:clearFolder': { request: z.undefined(), response: PhotoInboxStateSchema },
+  'photoInbox:showFolder': { request: z.undefined(), response: z.object({ shown: z.boolean() }) },
+  'photoInbox:readFile': {
+    request: z.strictObject({ id: PhotoInboxItemId }),
+    response: z.object({ data: z.instanceof(Uint8Array), name: z.string(), mime: z.string() }),
   },
   'journal:setStatus': {
     request: z.object({ id: JournalId, status: z.enum(['draft', 'completed', 'archived']) }),

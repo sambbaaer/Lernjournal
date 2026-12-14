@@ -49,7 +49,9 @@ export function isTrustedUrl(url: string, devServerUrl?: string): boolean {
 export function contentSecurityPolicy(devServerUrl?: string): string {
   const prod = [
     "default-src 'self'",
-    "script-src 'self'",
+    // 'wasm-unsafe-eval' nur für den lokalen HEIC-Decoder (libheif-js/WASM);
+    // erlaubt ausdrücklich KEIN JavaScript-eval() oder new Function().
+    "script-src 'self' 'wasm-unsafe-eval'",
     "style-src 'self' 'unsafe-inline'", // Tiptap/React setzen teils style-Attribute
     "img-src 'self' data: blob:",
     "font-src 'self'",
@@ -63,10 +65,10 @@ export function contentSecurityPolicy(devServerUrl?: string): string {
   const ws = devServerUrl.replace(/^http/, 'ws');
   return (
     prod
-      // Bilder kommen auch im Dev-Modus über app://lernjournal/media/…
+      // Bilder kommen auch im Dev-Modus über app://lernjournal/media/… und photo-inbox/…
       .map((d) => (d.startsWith('img-src') ? `img-src 'self' data: blob: ${APP_ORIGIN}` : d))
-      .map((d) => (d.startsWith('script-src') ? "script-src 'self' 'unsafe-inline'" : d))
-      .map((d) => (d.startsWith('connect-src') ? `connect-src 'self' ${ws}` : d))
+      .map((d) => (d.startsWith('script-src') ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'" : d))
+      .map((d) => (d.startsWith('connect-src') ? `connect-src 'self' ${APP_ORIGIN} ${ws}` : d))
       .join('; ')
   );
 }
@@ -109,6 +111,8 @@ const MIME: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.heic': 'image/heic',
+  '.heif': 'image/heif',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };

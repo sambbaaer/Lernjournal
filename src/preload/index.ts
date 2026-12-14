@@ -62,6 +62,15 @@ const api: LernjournalApi = {
   media: {
     add: (req) => ipcRenderer.invoke('media:add', req),
   },
+  photoInbox: {
+    getState: () => ipcRenderer.invoke('photoInbox:getState'),
+    list: () => ipcRenderer.invoke('photoInbox:list'),
+    chooseFolder: () => ipcRenderer.invoke('photoInbox:chooseFolder'),
+    useSuggestion: (req) => ipcRenderer.invoke('photoInbox:useSuggestion', req),
+    clearFolder: () => ipcRenderer.invoke('photoInbox:clearFolder'),
+    showFolder: () => ipcRenderer.invoke('photoInbox:showFolder'),
+    readFile: (req) => ipcRenderer.invoke('photoInbox:readFile', req),
+  },
   webLink: {
     preview: (req) => ipcRenderer.invoke('weblink:preview', req),
   },

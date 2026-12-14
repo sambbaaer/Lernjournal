@@ -7,6 +7,7 @@ export type EditorDialogs = {
   webLink: () => void;
   journalLink: () => void;
   drawing: (editor: Editor) => void;
+  photoInbox: (editor: Editor) => void;
 };
 
 let current: EditorDialogs | null = null;

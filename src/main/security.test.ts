@@ -37,9 +37,10 @@ describe('isTrustedUrl', () => {
 });
 
 describe('contentSecurityPolicy', () => {
-  it('ist in Produktion streng: keine Inline-Skripte, kein Netzwerk', () => {
+  it('ist in Produktion streng: keine Inline-Skripte, kein JS-eval, kein Netzwerk', () => {
     const csp = contentSecurityPolicy();
     expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain("'wasm-unsafe-eval'");
     expect(csp).not.toContain("'unsafe-eval'");
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
     expect(csp).toContain("connect-src 'self'");

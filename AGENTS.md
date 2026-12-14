@@ -19,21 +19,14 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Dot-Verbesserungen und neu strukturierte Einstellungen
-## Status: Dot-Mimik, dezentes CMY, sanftes Ausblenden, Schreib-Peek mit Zeichenanzahl sowie der neue Einstellungstab «Dot» und die aufgeräumte Einstellungsstruktur umgesetzt.
+## Current Focus: Smartphone-Fotoimport (HEIC-Unterstützung & lokaler Foto-Eingang)
+## Status: Completed – Lokale iPhone-HEIC-Umwandlung und Foto-Eingang-Ordner im Hauptprozess, IPC, Einstellungen und Editor umgesetzt sowie per Unit-, Build- und E2E-Tests geprüft.
 ## Last Actions:
-- Dot verfeinert: dezenteres CMY (`aus`/`dezent`/`deutlich`), lebendige Gesichts-Animationen im Leerlauf (`doppelblinzeln`, `umschauen-links`/`-rechts`, `zwinkern-kurz`, `gaehnen`, `kichern`, konfigurierbare Einschlafzeit), Augen-Blickverfolgung für Mauszeiger und Text-Schreibmarke (`dot-gaze.ts`, `followCursor`), spielerische Tamagotchi-Emotes inkl. Steinschleuder-Physik mit CMY-Gummiband, Wand-Bouncing und elastischer Rückkehr (Kitzeln, Schwindlig-Kreisen, Mehrfach-Stupsen, Wecken, Steinschleuder; `dot-gestures.ts`, `dot-slingshot.ts`, `useDotSlingshot.tsx`, `playfulEmotes`), weiches Ein-/Ausblenden bei Ansichts-/Tabwechseln (`@starting-style` + `transition-behavior: allow-discrete`), dauerhafte Präsenz auf der Startseite bei «Standard» und «Lebendig».
-- Schreib-Peek & Ein-Klick-Verknüpfung im Journal: Dot lugt beim Schreiben angeschnitten über der Statusleiste hervor, zeigt ein Akzent-Badge bei passenden Journal-/Themenvorschlägen (`dot-suggestions.ts`, `suggestLinks`) und übernimmt vorgeschlagene Journal-Verknüpfungen, Kategorien und Schlagwörter direkt per Klick auf Dot oder «Ja, verknüpfen» (`DotProvider.tsx`, `Desktop.tsx`, `JournalDocument.tsx`).
-- Einstellungen neu gegliedert (`Allgemein`, `Projekt & Daten`, `üK-Arbeiten`, `Vorlagen`, `Dot`, `MCP`): `DotSettingsPanel` steuert den echten Dot unten rechts als Live-Vorschau samt Animations-/Peek-Buttons; «Schreibzeit»-Knopf hervorgehoben, Dot bietet Schreibzeit, Entwurf-Öffnen und QV-Endspurt direkt mit Aktions-Buttons in der Sprechblase an und nickt auch im Journal-Peek bei Leerlauf ein.
-- AJ-67 am 14.12.2026 unter der Store-Identität geprüft. `npm run store:focus` prüft die Build-Konfiguration. Lokale Freigabe über Windows-DPAPI ausserhalb des Repositorys. Keine Zugangsdaten in Quellcode, Logs oder Screenshots übernehmen.
-- AJ-69–AJ-72: «Lebendig»-Modus, Erstabfrage, ausstehende Speicherversuche und Tastaturführung in der Schreibzeit.
-- AJ-56–AJ-68 mit ADR 0017–0019, Windows-Modul nur für Store-Installationen. Keine LAF-Daten im Repository.
-- AJ-35–AJ-39 (BACKLOG «Update 0.4.0»), SPEC v1.27, ADR 0014 (Fachbegriffe: `src/shared/fachwissen/`, `src/main/fachwissen/`, `src/renderer/src/fachwissen/`, Daten `scripts/fachwissen/*.txt` → `generate.mjs`).
-- Neues Journal: `pristineJournalId` im Zustand, `journal:discardUntouched`, `purgeUntouched()` beim Öffnen/Schliessen; untouched = nie gespeichert, keine Beziehungen.
-- Store-Texte und Screenshots für 0.4.0: `docs/store/`.
-- AJ-40–AJ-42 (SPEC v1.28) ergänzen Weblink-Karten (Datenformat 9, ADR 0015), entfernen externe Verweise aus den Fachbegriff-Karten und überarbeiten die Druck-Bausteine samt Drehrichtungen.
-- AJ-43–AJ-45 (SPEC v1.29) sperren abgeschlossene Journale für Bearbeitungen, stellen die globale Suche auf Strg+F um und öffnen Journale direkt zum Lesen im Fachbuch.
-- 0.4.1 mit Store-Paketversion 0.4.1.0 und unveränderter Store-Identität. `npm run check`, `npm run verify:store` und der portable Selbsttest (Anlegen und Wiederöffnen) bestanden. Pakete und SHA-256-Prüfsummen liegen unter `dist/`.
+- Lokale HEIC/HEIF-Unterstützung (100 % offline in der Sandbox): `libheif-js` (WASM-Bundle als lazy-loaded Renderer-Chunk, CSP `'wasm-unsafe-eval'` ohne JS-`eval`), automatische Erkennung über MIME/Endung/ISO-BMFF-Signatur (`heic-decode.ts`, `image-processing.ts`, `insert-image.ts`), Umwandlung auf max. 2400 px JPEG ohne Metadaten/GPS.
+- Foto-Eingang-Ordner (Zero-IT-Stress, 100 % offline): `PhotoInboxService` + `createPhotoInboxHandlers` (`src/main/media/photo-inbox*.ts`, `src/shared/photo-inbox.ts`) speichern den gerätebezogenen Ordner in `userData/photo-inbox.json`, erkennen typische OneDrive-/iCloud-/Windows-Ordner als sichere Vorschläge und liefern Dateien nur über geprüfte 24-stellige IDs (`app://lernjournal/photo-inbox/<id>` + `photoInbox:readFile`).
+- Editor & Einstellungen: neuer Kachel-Dialog «Handyfotos (Foto-Eingang)» (`PhotoInboxDialog.tsx`, inkl. sequentieller HEIC-Vorschau, Mehrfachauswahl, Doppelklick-Einfügen, Direkteinrichtung), erreichbar über Menüband «Einfügen → Handyfotos» und Dokument-Einfügemenu (`Ribbon.tsx`, `JournalInsertMenu.tsx`), sowie Einstellungs-Karte «Foto-Eingang (Smartphone)» unter «Allgemein» (`PhotoInboxSettings.tsx`).
+- Tests & Build: `npm run check` (74 Testdateien, 838 Tests), `npm run build` und `e2e/images.test.mjs` (7/7 inkl. Foto-Eingang und axe-Prüfung) grün.
+- Zuvor abgeschlossen: Dot-Verbesserungen (CMY, Mimik, Schreib-Peek, Steinschleuder, Tab «Dot»), AJ-67 Store-Fokus-Prüfung, AJ-69–AJ-72, AJ-35–AJ-68.
 ## Next Steps:
 - Windows-CI mit MSVC und Windows SDK, dann Geräteprüfung gemäss Windows-Plan. Fokus mit dem neu gebauten MSIX beim Starten, Pausieren, Fortsetzen und Stoppen prüfen.
 - Store-Paket 0.4.1 in Partner Center einreichen. Text für «Neuerungen in dieser Version» steht in `docs/STORE.md`.

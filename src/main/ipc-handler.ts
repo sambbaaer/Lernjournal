@@ -51,6 +51,7 @@ export function createIpcDispatcher(handlers: Handlers, isTrustedUrl: (url: stri
         (err instanceof Error &&
           [
             'MediaError',
+            'PhotoInboxError',
             'TaxonomyError',
             'LinkError',
             'ExportError',

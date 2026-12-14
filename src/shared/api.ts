@@ -51,6 +51,15 @@ export interface LernjournalApi {
   media: {
     add: Call<'media:add'>;
   };
+  photoInbox: {
+    getState: Call<'photoInbox:getState'>;
+    list: Call<'photoInbox:list'>;
+    chooseFolder: Call<'photoInbox:chooseFolder'>;
+    useSuggestion: Call<'photoInbox:useSuggestion'>;
+    clearFolder: Call<'photoInbox:clearFolder'>;
+    showFolder: Call<'photoInbox:showFolder'>;
+    readFile: Call<'photoInbox:readFile'>;
+  };
   webLink: {
     preview: Call<'weblink:preview'>;
   };

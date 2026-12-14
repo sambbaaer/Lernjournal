@@ -13,12 +13,21 @@ export async function insertImages(
   journalId: string,
   dispatch: (a: Action) => void,
   pos?: number,
-): Promise<void> {
-  const images = files.filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
-  if (images.length === 0) return;
+): Promise<number> {
+  const images = files.filter(
+    (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name),
+  );
+  if (images.length === 0) return 0;
   let insertAt = pos;
+  let inserted = 0;
   for (const file of images) {
-    dispatch({ type: 'notice', text: `Bild «${file.name}» wird eingefügt …` });
+    const converting = /\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type);
+    dispatch({
+      type: 'notice',
+      text: converting
+        ? `HEIC-Bild «${file.name}» wird umgewandelt …`
+        : `Bild «${file.name}» wird eingefügt …`,
+    });
     try {
       const { data, name } = await processImage(file);
       const res = await window.lernjournal.media.add({ journalId, data, originalName: name });
@@ -31,7 +40,14 @@ export async function insertImages(
       } else {
         editor.chain().focus().insertContent(node).run();
       }
-      dispatch({ type: 'notice', text: 'Bild eingefügt. Tipp: Eine Legende erklärt, was zu sehen ist.' });
+      inserted += 1;
+      dispatch({
+        type: 'notice',
+        text:
+          inserted > 1
+            ? `${inserted} Bilder eingefügt. Tipp: Eine Legende erklärt, was zu sehen ist.`
+            : 'Bild eingefügt. Tipp: Eine Legende erklärt, was zu sehen ist.',
+      });
     } catch (err) {
       dispatch({
         type: 'notice',
@@ -39,6 +55,7 @@ export async function insertImages(
       });
     }
   }
+  return inserted;
 }
 
 // Nativer Dateidialog über ein unsichtbares Dateifeld (funktioniert in der Sandbox)
@@ -46,7 +63,7 @@ export function pickImageFiles(): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'image/jpeg,image/png,image/webp';
+    input.accept = 'image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif';
     input.multiple = true;
     input.onchange = () => resolve(Array.from(input.files ?? []));
     input.oncancel = () => resolve([]);

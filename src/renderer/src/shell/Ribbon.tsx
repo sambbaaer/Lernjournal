@@ -8,6 +8,7 @@ import { useActiveEditor } from '../editor/EditorContext';
 import { CrossRefPicker } from '../editor/CrossRefPicker';
 import { registerEditorDialogs } from '../editor/editor-dialogs';
 import { LinkDialog } from '../editor/LinkDialog';
+import { PhotoInboxDialog } from '../editor/PhotoInboxDialog';
 import { webLinkText } from '../editor/web-preview';
 import { MerkstelleDialog } from '../editor/MerkstelleDialog';
 import { DrawingEditor } from '../drawing/DrawingEditor';
@@ -29,6 +30,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
   const [linkOpen, setLinkOpen] = useState(false);
   const [journalLinkOpen, setJournalLinkOpen] = useState(false);
   const [drawingTarget, setDrawingTarget] = useState<Editor | null>(null);
+  const [photoInboxTarget, setPhotoInboxTarget] = useState<Editor | null>(null);
   const fileCmd = commands['file.open'];
 
   // Dieselben Dialoge auch für das Rechtsklick-Menü
@@ -37,6 +39,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
       webLink: () => setLinkOpen(true),
       journalLink: () => setJournalLinkOpen(true),
       drawing: (e) => setDrawingTarget(e),
+      photoInbox: (e) => setPhotoInboxTarget(e),
     });
     return () => registerEditorDialogs(null);
   }, []);
@@ -48,6 +51,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
     openLinkDialog: () => setLinkOpen(true),
     openJournalLinkDialog: () => setJournalLinkOpen(true),
     openDrawingDialog: () => setDrawingTarget(editor),
+    openPhotoInboxDialog: () => setPhotoInboxTarget(editor),
   };
   const linkKind = activeLinkKind(editor);
   // Ziel des Journal-Links an der Einfügemarke (zum Öffnen aus dem Dialog)
@@ -154,6 +158,17 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
             setDrawingTarget(null);
             if (!insertDrawing(target, scene))
               dispatch({ type: 'notice', text: 'Zeichnung konnte hier nicht eingefügt werden.' });
+          }}
+        />
+      )}
+      {photoInboxTarget && state.openJournal && (
+        <PhotoInboxDialog
+          editor={photoInboxTarget}
+          journalId={state.openJournal.id}
+          onClose={() => {
+            const target = photoInboxTarget;
+            setPhotoInboxTarget(null);
+            if (!target.isDestroyed) target.commands.focus();
           }}
         />
       )}

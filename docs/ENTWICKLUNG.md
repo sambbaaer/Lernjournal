@@ -114,13 +114,20 @@ Querverweise «[[…]]» erkennt `handleTextInput` in `SectionEditor.tsx`; die A
 
 ## Bilder
 ```
-src/renderer/src/editor/image-processing.ts   Ausrichtung, max. 2400 px, neu kodieren (Metadaten weg)
+src/renderer/src/editor/heic-decode.ts        lokale HEIC/HEIF-Decodierung via libheif-js (WASM, lazy-loaded)
+src/renderer/src/editor/image-processing.ts   Ausrichtung, HEIC → JPEG, max. 2400 px, neu kodieren (Metadaten weg)
 src/renderer/src/editor/insert-image.ts       Dialog, Drag & Drop, Strg+V → media:add → Knoten «figure»
+src/renderer/src/editor/PhotoInboxDialog.tsx  Kachel-Auswahl «Handyfotos (Foto-Eingang)» (inkl. HEIC-Vorschau)
 src/renderer/src/editor/FigureView.tsx        Bild + Legendenfeld im Editor
+src/renderer/src/project/PhotoInboxSettings.tsx Einstellungskarte «Foto-Eingang (Smartphone)» unter «Allgemein»
 src/main/media/image-info.ts                  Format/Masse aus den Bytes (PNG, JPEG, WebP)
 src/main/media/media-service.ts               speichern (atomar, SHA-256), auflösen, kopieren, aufräumen
+src/main/media/photo-inbox.ts                 gerätebezogener Foto-Eingang (ID-Auflösung, Ordnervorschläge)
+src/main/media/photo-inbox-handlers.ts        IPC photoInbox:* (ohne Dateipfade vom Renderer)
 ```
 - Anzeige über `app://lernjournal/media/<uuid>` – aufgelöst über die Datenbank, nie über Pfade aus der URL.
+- Foto-Eingang-Vorschauen über `app://lernjournal/photo-inbox/<24-hex-id>` (flüchtige IDs aus `photoInbox:list`, Symlink- und Ordnerprüfung im Hauptprozess).
+- HEIC/HEIF-Dateien werden in der Renderer-Sandbox via `libheif-js` (WASM-Bundle, CSP `'wasm-unsafe-eval'`, kein JS-`eval`) lokal zu JPEG (max. 2400 px, ohne GPS/EXIF) umgewandelt; im Projekt liegen weiterhin ausschliesslich geprüfte JPEG-, PNG- oder WebP-Dateien.
 - Ein Journal darf nur eigene Bilder referenzieren (`checkAndSyncCaptions` beim Speichern).
 - Aus dem Inhalt entfernte Bilder bleiben bis zum nächsten Öffnen des Projekts (Rückgängig bleibt möglich) und werden dann aufgeräumt, wenn sie älter als 1 Stunde sind.
 

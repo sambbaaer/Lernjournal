@@ -9,6 +9,7 @@ import { useWriting } from '../shell/Writing';
 import { useApp } from '../state/AppContext';
 import type { Appearance } from '../state/app-state';
 import { AccentColorField } from './AccentColorField';
+import { PhotoInboxSettings } from './PhotoInboxSettings';
 
 const card = 'rounded-lg border border-border bg-surface p-5 space-y-4';
 
@@ -150,6 +151,9 @@ export function SettingsPanel() {
           </div>
         </div>
       </section>
+
+      {/* Foto-Eingang (Smartphone) */}
+      <PhotoInboxSettings />
 
       {/* Benachrichtigungen & Erinnerungen */}
       <section aria-labelledby="settings-reminders" className={card}>

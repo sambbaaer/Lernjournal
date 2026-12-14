@@ -35,6 +35,7 @@ import {
   Pilcrow,
   Redo2,
   Rows2,
+  Smartphone,
   Table,
   Tags,
   Trash2,
@@ -64,6 +65,7 @@ export type RibbonCtx = {
   openLinkDialog: () => void;
   openJournalLinkDialog: () => void;
   openDrawingDialog: () => void;
+  openPhotoInboxDialog: () => void;
 };
 
 const calloutItem = (kind: 'merke' | 'achtung' | 'tipp', label: string, icon: LucideIcon) =>
@@ -280,12 +282,19 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
       items: [
         {
           ...editorItem('image', 'Bild', Image, () => {}, { iconOnly: false }),
+          hint: 'JPEG, PNG, WebP oder iPhone-HEIC',
           // Öffnet den Windows-Dateidialog; auch Drag & Drop und Strg+V funktionieren
           run: ({ editor, state, dispatch }) => {
             const journalId = state.openJournal?.id;
             if (!editor || !journalId) return;
             void pickImageFiles().then((files) => insertImages(editor, files, journalId, dispatch));
           },
+        },
+        {
+          // Neueste Handyfotos aus dem lokal verknüpften Foto-Eingang einfügen
+          ...editorItem('photo-inbox', 'Handyfotos', Smartphone, () => {}, { iconOnly: false }),
+          hint: 'Letzte Aufnahmen aus dem Foto-Eingang',
+          run: (c) => c.openPhotoInboxDialog(),
         },
         {
           // Eigene Zeichnung oder Druck-Schema (Zylinder, Passkreuze, Farbbalken …)

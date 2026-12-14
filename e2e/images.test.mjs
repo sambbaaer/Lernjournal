@@ -2,7 +2,7 @@
 // Metadaten entfernt, Ausrichtung korrigiert, verkleinert, Neustart.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { launchApp, runAxe } from './helpers.mjs';
 
@@ -109,9 +109,46 @@ test('Nicht unterstützte oder kaputte Dateien: verständliche Meldung, nichts e
     );
   }, b64);
   await live()
-    .getByText(/HEIC-Format/)
+    .getByText(/nicht als HEIC-Bild gelesen werden/)
     .waitFor();
   assert.equal(await page.locator('.lj-figure').count(), 3);
+});
+
+test('Foto-Eingang (Handyfotos): Ordner wählen, Vorschau anzeigen und Foto einfügen', async () => {
+  const inboxDir = path.join(dir, 'Handy-Fotos');
+  mkdirSync(inboxDir, { recursive: true });
+  copyFileSync(fixture('screenshot.png'), path.join(inboxDir, 'maschine-1.png'));
+  copyFileSync(fixture('bild.webp'), path.join(inboxDir, 'maschine-2.webp'));
+
+  // Nativen Ordnerdialog für diesen Test auf unseren Testordner umleiten
+  await app.evaluate(({ dialog }, targetDir) => {
+    const orig = dialog.showOpenDialog.bind(dialog);
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = orig;
+      return { canceled: false, filePaths: [targetDir] };
+    };
+  }, inboxDir);
+
+  await editor('Reflexion').click();
+  await page.getByRole('tab', { name: 'Einfügen', exact: true }).click();
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Handyfotos' }).click();
+
+  const dlg = page.getByRole('dialog', { name: /Handyfotos/ });
+  await dlg.waitFor();
+  await dlg.getByRole('button', { name: /Ordner wählen/ }).click();
+
+  const tile = dlg.getByRole('button', { name: /maschine-1\.png/ });
+  await tile.waitFor();
+  assert.deepEqual(await runAxe(page), []);
+  await tile.click();
+  await dlg.getByRole('button', { name: 'Foto einfügen' }).click();
+
+  await page.waitForFunction(() => document.querySelectorAll('.lj-figure').length === 4);
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('.lj-figure img')].every((i) => i.complete && i.naturalWidth > 0),
+  );
+  await page.keyboard.press('Control+S');
+  await live().getByText('Gespeichert').waitFor();
 });
 
 test('Barrierefreiheit mit Bildern (Alternativtext = Legende)', async () => {
@@ -134,7 +171,7 @@ test('Bilder und Legenden überstehen einen Neustart', async () => {
   await page.getByRole('row', { name: /Bilder-Test/ }).dblclick();
   await page.waitForFunction(
     () =>
-      document.querySelectorAll('.lj-figure img').length === 3 &&
+      document.querySelectorAll('.lj-figure img').length === 4 &&
       [...document.querySelectorAll('.lj-figure img')].every((i) => i.complete && i.naturalWidth > 0),
   );
   assert.equal(
@@ -151,8 +188,12 @@ test('Bilder sind nur für das geöffnete Projekt abrufbar und nur per ID', asyn
     const b = await fetch('app://lernjournal/media/00000000-0000-4000-8000-000000000000')
       .then((x) => x.status)
       .catch(() => 'blockiert');
-    return [a, b];
+    const c = await fetch('app://lernjournal/photo-inbox/000000000000000000000000')
+      .then((x) => x.status)
+      .catch(() => 'blockiert');
+    return [a, b, c];
   });
   assert.notEqual(r[0], 200);
   assert.equal(r[1], 404);
+  assert.equal(r[2], 404);
 });

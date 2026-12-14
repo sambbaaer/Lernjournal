@@ -4,12 +4,13 @@
 // oder als Tabelle in den aktiven Abschnitt einzufügen.
 import { useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { ChevronUp, ClipboardPaste, FileText, Image, PencilRuler, Table } from 'lucide-react';
+import { ChevronUp, ClipboardPaste, FileText, Image, PencilRuler, Smartphone, Table } from 'lucide-react';
 import { DrawingEditor } from '../drawing/DrawingEditor';
 import { insertDrawing } from '../drawing/insert-drawing';
 import { BLOCKS, insertBlock, type BlockId } from '../editor/blocks';
 import { useActiveEditor } from '../editor/EditorContext';
 import { insertImages, pasteFromClipboard, pickImageFiles } from '../editor/insert-image';
+import { PhotoInboxDialog } from '../editor/PhotoInboxDialog';
 import { useApp } from '../state/AppContext';
 
 export function JournalInsertMenu({ journalId }: { journalId: string }) {
@@ -18,8 +19,9 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const toggle = useRef<HTMLElement>(null);
   const [availableHeight, setAvailableHeight] = useState(300);
-  // Zeichnen: Ziel-Editor merken, solange der Zeichen-Editor offen ist
+  // Zeichnen / Foto-Eingang: Ziel-Editor merken, solange der Dialog offen ist
   const [drawingTarget, setDrawingTarget] = useState<Editor | null>(null);
+  const [photoInboxTarget, setPhotoInboxTarget] = useState<Editor | null>(null);
 
   // Wenn noch kein Abschnitt angeklickt wurde, den letzten sichtbaren Abschnitt
   // der Journalseite fokussieren, damit «Einfügen» immer sofort funktioniert.
@@ -62,6 +64,16 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
       return;
     }
     void pickImageFiles().then((files) => insertImages(target, files, journalId, dispatch));
+  }
+
+  function runPhotoInbox() {
+    close();
+    const target = ensureActiveEditor() ?? editor;
+    if (!target || target.isDestroyed) {
+      dispatch({ type: 'notice', text: 'Zuerst in einen Abschnitt des Journals klicken.' });
+      return;
+    }
+    setPhotoInboxTarget(target);
   }
 
   function runDrawing() {
@@ -179,6 +191,14 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
         <button
           type="button"
           onMouseDown={(e) => e.preventDefault()}
+          onClick={runPhotoInbox}
+          className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
+        >
+          <Smartphone aria-hidden="true" size={16} /> Handyfotos (Foto-Eingang) …
+        </button>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
           onClick={runDrawing}
           className="flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left hover:bg-hover"
         >
@@ -238,6 +258,17 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
             setDrawingTarget(null);
             if (!insertDrawing(target, scene))
               dispatch({ type: 'notice', text: 'Zeichnung konnte hier nicht eingefügt werden.' });
+          }}
+        />
+      )}
+      {photoInboxTarget && (
+        <PhotoInboxDialog
+          editor={photoInboxTarget}
+          journalId={journalId}
+          onClose={() => {
+            const target = photoInboxTarget;
+            setPhotoInboxTarget(null);
+            if (!target.isDestroyed) target.commands.focus();
           }}
         />
       )}
