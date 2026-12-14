@@ -107,6 +107,18 @@ it('verwendet Endzeiten, pausiert und verlängert auch ohne Renderer', () => {
   expect(timer.command({ action: 'stop' }).mode).toBe('idle');
   expect(focus.endFocus).toHaveBeenCalledTimes(3);
 });
+it('verlängert nur um volle fünf Minuten bis höchstens acht Stunden', () => {
+  let now = 10000;
+  const timer = new WritingTimer(fallback, vi.fn(), () => now);
+  timer.command({ action: 'start', minutes: 239, focus: false });
+  now -= 5000;
+  expect(timer.command({ action: 'pause' }).remaining).toBe(239 * 60000);
+  for (let i = 0; i < 48; i++) timer.command({ action: 'extend' });
+  expect(timer.command({ action: 'extend' }).remaining).toBe(479 * 60000);
+  timer.command({ action: 'resume' });
+  expect(timer.command({ action: 'extend' }).total).toBe(479 * 60000);
+});
+
 it('beendet keine fremde Sitzung', () => {
   const endFocus = vi.fn(() => true);
   const timer = new WritingTimer({ ...fallback, focusAvailable: () => true, endFocus }, vi.fn());

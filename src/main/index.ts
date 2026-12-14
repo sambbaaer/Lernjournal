@@ -405,6 +405,7 @@ function registerIpc() {
         version: app.getVersion(),
         platform: process.platform,
         distribution,
+        scheduledReminders: desktop.scheduledReminders,
         versions: {
           electron: process.versions.electron,
           chrome: process.versions.chrome,

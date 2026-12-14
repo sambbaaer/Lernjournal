@@ -40,6 +40,9 @@ export async function saveJournal(s: AppState, d: (action: Action) => void): Pro
         d({ type: 'notice', text: 'Keine offenen Änderungen – Lernjournal speichert automatisch.' });
       return true;
     }
+  } else {
+    const saving = saveNow();
+    if (saving) return saving;
   }
   if (s.saveStatus.kind === 'idle' || s.saveStatus.kind === 'saved')
     d({ type: 'notice', text: 'Nichts zu speichern – Änderungen werden automatisch gespeichert.' });

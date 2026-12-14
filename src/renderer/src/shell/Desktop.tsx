@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } fr
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { isJournalReadOnly, learningReports } from '@shared/journal';
 import { fachbegriff } from '@shared/fachwissen/erkennen';
+import { withHints } from '../dot/dot-triggers';
 import { DotProvider, useDot } from '../dot/DotProvider';
 import { useApp } from '../state/AppContext';
 import { saveIfNeeded } from '../editor/save-registry';
@@ -97,7 +98,7 @@ function useLaunch() {
 }
 
 export function Desktop({ children, version }: { children: ReactNode; version: string | null }) {
-  const { state: s } = useApp();
+  const { state: s, dispatch } = useApp();
   const { mode } = useWriting();
   useLaunch();
   const start = Boolean(s.project && s.view === 'start' && !s.backstage && !s.wizardOpen);
@@ -118,13 +119,23 @@ export function Desktop({ children, version }: { children: ReactNode; version: s
         days,
         snoozedUntil,
         time,
-        dot: dot === 'immer',
+        dot: withHints(dot),
       });
   }, [project, enabled, days, snoozedUntil, time, dot]);
   return (
     <DotProvider
+      projectEpoch={s.project ? s.projectEpoch : null}
       mode={s.project && !s.wizardOpen && !s.backstage && s.view !== 'export' ? s.dot : 'aus'}
-      view={start ? 'start' : 'other'}
+      view={
+        s.view === 'start' || s.view === 'journale' || s.view === 'uek' || s.view === 'fachbuch'
+          ? s.view
+          : 'other'
+      }
+      onChoose={
+        start && s.journalsLoaded && !s.dotChoiceMade
+          ? (dot) => dispatch({ type: 'windowsSettings', change: { dot } })
+          : undefined
+      }
       config={{ milestones: [1, 6, s.qvMinimum], qvMinimum: s.qvMinimum }}
       readMode={readMode}
       errorVisible={s.saveStatus.kind === 'error' || Boolean(s.journalDetailSave.error)}
@@ -142,7 +153,7 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
   const { mode, total } = useWriting();
   const previous = useRef(s);
   const lastMode = useRef(mode);
-  const home = useRef<string | null>(null);
+  const home = useRef<{ epoch: number } | null>(null);
   useEffect(() => {
     const prev = previous.current;
     previous.current = s;
@@ -153,6 +164,7 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
       if (mode === 'paused') emit({ type: 'schreibzeit-pause' });
       if (mode === 'finished') emit({ type: 'schreibzeit-ende', minutes: Math.round(total / 60000) });
     }
+    if (!s.project || !start || !s.journalsLoaded) home.current = null;
     if (!s.project || !s.journalsLoaded || !version) return;
     const reports = learningReports(s.journals);
     if (
@@ -167,19 +179,34 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
         emit({ type: 'journal-abgeschlossen', count, reflectionEmpty: reflectionEmpty(s.openJournal) });
       else if (reports.length > before.length) emit({ type: 'journal-angelegt', count: reports.length });
     }
-    if (!start) {
-      home.current = null;
-      return;
-    }
-    if (home.current === s.project.path) return;
-    home.current = s.project.path;
+    if (!start) return;
+    const choseStandard = s.dot === 'immer' && s.dotChoiceMade && !prev.dotChoiceMade;
+    if (home.current?.epoch === s.projectEpoch && !choseStandard) return;
+    const visit = { epoch: s.projectEpoch };
+    home.current = visit;
+    const greet = () => {
+      if (home.current !== visit) return;
+      if (!reports.length) {
+        emit({ type: 'keine-journale' });
+        return;
+      }
+      const latest = reports.reduce((n, j) => Math.max(n, Date.parse(j.updatedAt)), 0);
+      emit({
+        type: 'startansicht',
+        daysSinceLastJournal: Math.floor((Date.now() - latest) / 86400000),
+        draftTitle: reports.find((j) => j.status === 'draft')?.title,
+      });
+    };
     const today = new Date().toDateString();
     try {
       const last = localStorage.getItem('lj-dot-version');
       localStorage.setItem('lj-dot-version', version);
-      if (!last && s.projectEpoch > 0 && !s.archiveDialog) return emit({ type: 'erster-start' });
+      // Die neue Auswahl ersetzt Begrüssung und Update-Hinweis. Die Version
+      // allein genügt nicht, um auch alte Profile derselben Version zu erreichen.
+      if (!s.dotChoiceMade) return;
+      if (!last && s.projectEpoch > 0 && !s.archiveDialog) return void emit({ type: 'erster-start' });
       if (last && version !== last)
-        return emit({
+        return void emit({
           type: 'update',
           version,
           highlight: 'Neu sind die Schreibzeit und das Zeichnen im Vollbild.',
@@ -187,32 +214,32 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
       if (
         s.autoTerms &&
         reports.length &&
-        s.dot === 'immer' &&
+        withHints(s.dot) &&
         localStorage.getItem('lj-dot-term') !== today
       ) {
         // Wie im Fachbuch nur Begriffe aus eigenen Einträgen verwenden.
         void window.lernjournal.search
           .fachbegriffe()
           .then((result) => {
-            if (!result.ok || home.current !== s.project?.path) return;
+            if (home.current !== visit) return;
+            if (!result.ok || !previous.current.autoTerms) return greet();
             const ids = Array.from(new Set(result.data.journals.flatMap((j) => j.terms)));
+            if (!ids.length) return greet();
             const term = fachbegriff(ids[Math.floor(Date.now() / 86400000) % ids.length] ?? '');
-            if (!term) return;
-            localStorage.setItem('lj-dot-term', today);
-            emit({ type: 'fachbegriff-des-tages', term: term.name });
+            if (!term || !emit({ type: 'fachbegriff-des-tages', term: term.name })) return greet();
+            try {
+              localStorage.setItem('lj-dot-term', today);
+            } catch {
+              // Ohne lokalen Speicher gilt weiterhin das Hinweislimit der Sitzung.
+            }
           })
-          .catch(() => {});
+          .catch(greet);
+        return;
       }
     } catch {
       /* Ohne lokalen Speicher bleiben die Hinweise sitzungsbezogen. */
     }
-    if (!reports.length) return emit({ type: 'keine-journale' });
-    const latest = reports.reduce((n, j) => Math.max(n, Date.parse(j.updatedAt)), 0);
-    emit({
-      type: 'startansicht',
-      daysSinceLastJournal: Math.floor((Date.now() - latest) / 86400000),
-      draftTitle: reports.find((j) => j.status === 'draft')?.title,
-    });
+    greet();
   }, [s, mode, total, start, version, emit]);
   return null;
 }

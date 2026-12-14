@@ -100,6 +100,34 @@ Lokale Prüfung unter Windows am 14.12.2026, Entwicklungsstand 0.4.2 mit SPEC v1
 | Electron | 128 Tests bestanden. Nach den letzten Korrekturen 17 Tests zu Import, Startaktionen, Dot, Schreibzeit, Beschriftung und Zeichnung erneut bestanden. |
 | Vollbild | Bei 1280 × 800 CSS-Pixeln wuchs die Zeichenfläche von rund 465 auf 800 Pixel Höhe. F11, Esc und Abbrechen geprüft. |
 | Testpakete ohne Windows-Modul | MSIX und NSIS gebaut. Fuses, Anlegen und Wiederöffnen in der gepackten App bestanden. Manifest, Symbole und Archivinhalt geprüft. Die Paketprüfung beanstandet wie erwartet die fehlende `windows.node`. |
-| Native Funktionen | Lokal fehlen die Visual-Studio-C++-Buildtools. Kompilierung und Laden im installierten MSIX bleiben über die Windows-CI zu prüfen. Die Tests mit simulierter Fokussitzung belegen keine Freigabe durch Microsoft. |
+| Native Funktionen | Lokal fehlen die Visual-Studio-C++-Buildtools. Kompilierung und Laden im installierten MSIX bleiben über die Windows-CI zu prüfen. Die separate API-Prüfung nach der Microsoft-Zusage ist unten dokumentiert. |
 
 Die [manuelle Prüfung](PLAN-WINDOWS-INTEGRATION.md#manuelle-prüfung-auf-windows-11-nach-jedem-ticket-der-phasen-a-c-d) bleibt offen, insbesondere für Stift und Handballen am x360, NVDA, Taskleiste, Explorer, Benachrichtigungen bei geschlossener App, Fokus und Deinstallation. Keine Freigabe für den Store.
+
+## Dot «Lebendig» (AJ-69)
+
+Am 14.12.2026 unter Windows geprüft. `npm run check` mit 792 bestandenen und zwei übersprungenen Tests. Alle 130 Electron-Tests bestanden.
+
+- Einrichtung und Bestandsprofil derselben Version getestet, einschliesslich «Aus», Schliessen ohne Änderung, Tastaturwahl, Neuladen und Wechsel in den Einstellungen.
+- In der laufenden App alle drei Farbkreise mit mehr als sieben Pixeln Abstand vom Körpermittelpunkt und danach weniger als einem halben Pixel gemessen. Mit reduzierter Bewegung keine laufende Animation. In der Schreibpause laufen bei «Lebendig» drei CMY-Animationen, im Standard weiterhin Atmen und Ring.
+- Tipp in der Journalliste, Ausblenden beim Filtern sowie sofortiges Einfügen in den vorläufigen Journaltitel geprüft. Der Titel bleibt nach dem Wechsel in das angelegte Journal bestehen.
+- Portable x64-Testversion in `dist/dot-lebendig/` mit Paketprüfung und Selbsttest zum Erstellen und Wiederöffnen eines Projekts bestanden. Keine Veröffentlichung.
+
+## Speichern, Schreibzeit und Dot (AJ-70 bis AJ-72)
+
+Am 14.12.2026 unter Windows geprüft. `npm run check` mit 801 bestandenen Tests. Die zwei optionalen LibreOffice-Tests wurden übersprungen. Alle 132 Electron-Tests bestanden im abschliessenden Durchlauf.
+
+- Eine SQLite-Schreibsperre lässt das Speichern im Editor und beim Verlassen scheitern. Nach Freigabe speichert «Erneut versuchen» in der Journalliste den fehlenden Text. Der Inhalt ist nach dem Neustart vorhanden.
+- Für den separaten Test mit Strg+N hält der Test die Antwort auf `journal:updateMeta` zurück. Der neue Titel nimmt sofort Eingaben an, beide Titel stimmen nach der Freigabe. Eine dauerhafte SQLite-Sperre prüft den Fehlerfall und eignet sich dafür nicht.
+- F6 und Umschalt+F6 erreichen während der Schreibzeit die sichtbaren Bereiche. Nach dem Neuladen ist die Navigation auf der Startseite erreichbar. Die portable Variante bietet keine Uhrzeit für geplante Benachrichtigungen an. Die Zeitgrenze und das Verhalten bei zurückgestellter Uhr sind durch automatisierte Tests abgedeckt.
+- Dot zeigt die CMY-Vorschau nur bei «Lebendig». Bei reduzierter Bewegung läuft keine Animation. Ein unterdrückter Fachbegriff bleibt bis zur Anzeige verfügbar.
+- Portable x64-Testversion in `dist/update-test/` mit Paketprüfung, SHA-256-Abgleich und Selbsttest zum Anlegen und Wiederöffnen eines Projekts. Keine Veröffentlichung. Die Prüfung der nativen Store-Funktionen am Gerät steht weiterhin aus.
+
+## Windows-Fokus nach der Microsoft-Zusage (AJ-67)
+
+Am 14.12.2026 auf Windows mit der installierten, vom Store signierten Version 0.4.2.0 geprüft.
+
+- Paketname und Herausgeber stimmen mit den Store-Build-Einstellungen überein. Ein lokaler Diagnoseprozess lief über [Invoke-CommandInDesktopPackage](https://learn.microsoft.com/en-us/powershell/module/appx/invoke-commandindesktoppackage) unter der Lernjournal-Paketidentität.
+- [TryUnlockFeature](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.limitedaccessfeatures.tryunlockfeature) meldete `Available`. [FocusSessionManager.IsSupported](https://learn.microsoft.com/en-us/uwp/api/windows.ui.shell.focussessionmanager.issupported) meldete `True`. Das Ergebnis war nach dem Entschlüsseln aus dem lokalen DPAPI-Eintrag identisch. Der Test startete und beendete keine Fokussitzung.
+- `npm run store:focus` erkennt den Eintrag unter dem eingerichteten Benutzerkonto. `npm run check` bestand mit 804 erfolgreichen und zwei übersprungenen Tests. Die Tests prüfen die Zuordnung zum Paket, Fehler ohne Ausgabe der Werte und den Vorrang vollständiger Build-Variablen.
+- Offen bleibt der Ende-zu-Ende-Test mit dem neu gebauten MSIX. Auf dem Testrechner fehlen MSVC und das Windows SDK. Auf dem Gerät Start, Pause, Fortsetzen, Verlängern und Stopp mit und ohne bereits bestehende fremde Fokussitzung überprüfen. Die vorhandene Installation blieb unverändert.

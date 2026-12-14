@@ -19,6 +19,7 @@ import { DEFAULT_JOURNAL_TEMPLATE, learningReports } from '@shared/journal';
 import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
+import type { DotMode } from '../dot/dot-triggers';
 import type { AccentColor } from './accent-color';
 
 export type RecentProject = { path: string; title: string; lastOpened: string };
@@ -46,8 +47,8 @@ export type AppState = {
   uekLive?: { id: string; analysis: UekAnalysis };
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
-  // Opt-in Erinnerung für ein neues Journal (Standard: aus, 30 Tage)
-  dot: 'immer' | 'meilensteine' | 'aus';
+  dot: DotMode;
+  dotChoiceMade: boolean;
   reminderTime: string;
   windowsFocus: boolean;
   journalReminderEnabled: boolean;
@@ -175,6 +176,7 @@ export const initialState: AppState = {
   qvMinimum: DEFAULT_QV_MINIMUM,
   zoomPercent: 100,
   dot: 'immer',
+  dotChoiceMade: false,
   reminderTime: '17:00',
   windowsFocus: true,
   journalReminderEnabled: false,
@@ -312,7 +314,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, zoomPercent: clamped };
     }
     case 'windowsSettings':
-      return { ...state, ...action.change };
+      return {
+        ...state,
+        ...action.change,
+        dotChoiceMade: state.dotChoiceMade || action.change.dot !== undefined,
+      };
     case 'setAutoTerms':
       return {
         ...state,

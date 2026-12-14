@@ -38,6 +38,16 @@ Die Werte genau kopieren (Gross-/Kleinschreibung, `CN=` am Anfang). Die Build-Ko
 Kontrolle, welche Identität verwendet würde: `npm run store:identity` (zeigt `"placeholder": false`, wenn die Werte gesetzt sind).
 
 ## 4. Store-Paket bauen
+
+### Lokale Fokus-Freigabe
+
+`npm run store:focus` prüft vorab die Konfiguration für Windows-Fokus, ohne ein Paket zu bauen. Für den nativen Build werden Visual Studio mit C++-Buildtools und das Windows SDK benötigt.
+
+- Auf dem eingerichteten Build-PC liegt die Freigabe unter `%LOCALAPPDATA%\Lernjournal-Build\focus.dpapi`. Sie ist an das Windows-Benutzerkonto gebunden. Der Build prüft Paketname und Herausgeber. Eine unlesbare oder fremde Freigabe stoppt den Build.
+- Auf anderen Rechnern oder für die CI können die drei Variablen `LERNJOURNAL_LAF_FEATURE_ID`, `LERNJOURNAL_LAF_TOKEN` und `LERNJOURNAL_LAF_ATTESTATION` gemeinsam bereitgestellt werden. Sie haben Vorrang. Fehlen alle drei und der lokale Eintrag, bleibt der manuelle Weg zu den Windows-Einstellungen verfügbar.
+- `npm run dist:store` reicht die Werte nur an den nativen Build weiter. Die freigeschaltete Binärdatei enthält die Werte. Keine Schlüssel, Build-Zwischendateien oder E-Mail-Screenshots ins Repository aufnehmen. Zum Entfernen der lokalen Freigabe die oben genannte Datei löschen. Das verändert bereits gebaute Pakete nicht.
+
+### MSIX erstellen
 Unter Windows 10/11 in PowerShell, im Projektordner:
 ```powershell
 npm ci

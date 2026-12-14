@@ -14,6 +14,11 @@ export const Launch = z
   .enum(['new-journal', 'search', 'reminder-new-journal', 'reminder-snooze', 'import-archive'])
   .nullable();
 export const Badge = z.strictObject({ kind: z.enum(['none', 'reminder', 'handover']) });
+export const WRITING_EXTENSION_MS = 5 * 60000;
+export function canExtendWriting(total: number): boolean {
+  return total + WRITING_EXTENSION_MS <= 480 * 60000;
+}
+
 export const TimerCommand = z.union([
   z.strictObject({ action: z.literal('start'), minutes: z.int().min(1).max(240), focus: z.boolean() }),
   z.strictObject({ action: z.enum(['pause', 'resume', 'stop', 'extend', 'break', 'continue', 'read']) }),

@@ -21,7 +21,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - «Gespeichert» in der Statusleiste zeigt den bestätigten Speicherstand an und öffnet die Liste der Projektsicherungen zur Wiederherstellung. Daneben steht ein Word-typischer Dokument-Zoom (`80–150 %`, `Strg+Mausrad`, `Strg++`/`Strg+-`/`Strg+0`).
 - Optionale, konfigurierbare Windows-11-Erinnerung (Opt-in im Einrichtungsassistenten und in den Einstellungen, Standard 30 Tage) mit «Neues Journal» und «Später» in der installierten App.
 - Freihandzeichnen mit Stift und Radierer, Vollbild für Zeichnungen und Fotobeschriftungen (`F11`).
-- Schreibzeit mit Pause und Restzeit, lokale Hinweise von Dot («Immer», «Nur Meilensteine» oder «Aus»).
+- Schreibzeit mit Pause und Restzeit, lokale Hinweise von Dot («Lebendig», «Standard», «Nur Meilensteine» oder «Aus»). Unter «Einstellungen → Allgemein» zeigt «Lebendig» eine Vorschau der drei Druckfarben.
 - Installierte Windows-App mit Sprungliste, Taskleistensteuerung und Importvorschau per Doppelklick auf `.ajournal`. Stand und Geräteprüfung im [Windows-Plan](docs/PLAN-WINDOWS-INTEGRATION.md).
 - Lokaler Projektordner; vollständiger portabler `.ajournal`-ZIP-Export.
 - Vier Exportkarten führen zu PDF und bearbeitbarem Word für «QV-Abgabe», «Fachbuch», «Eigene Auswahl» und «üK-Arbeit». Die QV-Abgabe übernimmt die vorgemerkten Lernberichte.

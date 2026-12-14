@@ -26,6 +26,7 @@
     "dist:win": "npm run build && npm run build:windows && node scripts/pack-windows.mjs",
     "dist:exe": "npm run build && electron-builder --win portable nsis --x64 --publish never",
     "dist:store": "node scripts/dist-store.mjs",
+    "store:focus": "node scripts/dist-store.mjs --check-focus",
     "store:identity": "node scripts/store-identity.mjs",
     "store:screenshots": "npm run build && node scripts/store-screenshots.mjs",
     "dist:dir": "npm run build && electron-builder --dir --publish never",

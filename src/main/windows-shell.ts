@@ -2,7 +2,7 @@ import { app, nativeImage, Notification, shell, type BrowserWindow } from 'elect
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { ReminderConfig, TimerInput, TimerSnapshot } from '@shared/windows';
+import { canExtendWriting, type ReminderConfig, type TimerInput, type TimerSnapshot } from '@shared/windows';
 import type { Distribution } from '@shared/ipc';
 import { loadWindows } from './native/windows';
 import { WritingTimer } from './writing-timer';
@@ -19,9 +19,13 @@ export class WindowsShell {
   private badge: Badge = 'none';
   private config?: ReminderConfig;
   private reminder?: Notification;
+  get scheduledReminders() {
+    return this.installed && this.native.isPackaged();
+  }
   private scheduled = false;
   private ending?: Notification;
   private previous: TimerSnapshot['mode'] = 'idle';
+  private extendable = true;
   private progress = -1;
   private readonly installed: boolean;
   private readonly timer: WritingTimer;
@@ -152,11 +156,15 @@ export class WindowsShell {
       w.setProgressBar(s.total && s.remaining ? Math.max(0.01, 1 - s.remaining / s.total) : -1, {
         mode: s.mode === 'paused' ? 'paused' : 'normal',
       });
-    if (!change) return;
-    this.setBadge(this.badge);
-    this.reschedule();
-    if (s.mode !== 'idle') this.reminder?.close();
-    this.ending?.close();
+    const extendable = canExtendWriting(s.total);
+    if (!change && extendable === this.extendable) return;
+    this.extendable = extendable;
+    if (change) {
+      this.setBadge(this.badge);
+      this.reschedule();
+      if (s.mode !== 'idle') this.reminder?.close();
+      this.ending?.close();
+    }
     const paused = s.mode === 'paused';
     const running = paused || s.mode === 'writing';
     w.setThumbarButtons(
@@ -171,7 +179,8 @@ export class WindowsShell {
                     click: () => this.command({ action: paused ? 'resume' : 'pause' }),
                   },
                   {
-                    tooltip: '5 Minuten hinzufügen',
+                    tooltip: extendable ? '5 Minuten hinzufügen' : 'Maximale Schreibzeit erreicht',
+                    flags: extendable ? [] : ['disabled' as const],
                     icon: this.icon('extend'),
                     click: () => this.command({ action: 'extend' }),
                   },
@@ -218,7 +227,7 @@ export class WindowsShell {
     }
   }
   private updateSchedule() {
-    if (!this.installed || !this.config || !this.native.isPackaged()) return false;
+    if (!this.config || !this.scheduledReminders) return false;
     if (!this.native.removeScheduledToasts()) return false;
     if (!this.config.enabled || this.previous !== 'idle') return true;
     const base = this.base();

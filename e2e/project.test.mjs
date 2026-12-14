@@ -95,6 +95,9 @@ test('Startseite spricht Lea an und zeigt Journale nach Monat, Entwurf und Erinn
     await reminder.waitFor();
     assert.equal(await reminder.evaluate((input) => input === document.activeElement), true);
     assert.equal(await reminder.isChecked(), false);
+    await reminder.check();
+    await page.getByText(/solange Lernjournal geöffnet ist/).waitFor();
+    assert.equal(await page.locator('input[type="time"]').count(), 0);
   } finally {
     await app.close();
   }

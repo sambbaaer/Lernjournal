@@ -1,8 +1,8 @@
 # Antrag bei Microsoft: Limited Access Feature «Fokussitzung»
 
-Zweck: Lernjournal soll während der «Schreibzeit» den Windows-Fokus («Nicht stören») selbst starten und beenden dürfen. Die nötige Schnittstelle `Windows.UI.Shell.FocusSessionManager` (`TryStartFocusSession`, `DeactivateFocus`) ist ein «Limited Access Feature» (LAF). Microsoft muss sie für unser Paket freischalten und schickt dafür einen Token.
+Zweck: Lernjournal soll während der «Schreibzeit» den Windows-Fokus («Nicht stören») selbst starten und beenden dürfen. Die nötige Schnittstelle `Windows.UI.Shell.FocusSessionManager` (`TryStartFocusSession`, `DeactivateFocus`) ist ein «Limited Access Feature» (LAF). Microsoft hat dafür einen paketgebundenen Token ausgestellt.
 
-Stand 14.12.2026 – Antrag eingereicht, Antwort von Microsoft offen. Der folgende Text dokumentiert die Anfrage. Die Umsetzung beendet ausschliesslich die eigene Sitzung über `FocusSession.End()`. Ohne Freigabe bleibt der manuelle Weg über die Windows-Einstellungen.
+Stand 14.12.2026 – Antrag und Zusage liegen vor. Windows meldet unter der installierten Paketidentität `Available` und `IsSupported = true`. Die [Abnahme](../ABNAHME.md) unterscheidet die API-Prüfung vom noch ausstehenden Test des neuen MSIX. Der folgende Text dokumentiert die Anfrage. Die Umsetzung beendet ausschliesslich die eigene Sitzung über `FocusSession.End()`. Ohne Freigabe bleibt der manuelle Weg über die Windows-Einstellungen.
 
 ## 1. Vor dem Ausfüllen bereitlegen
 

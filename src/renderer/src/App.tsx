@@ -1,7 +1,7 @@
 // Wurzel der Oberfläche: lädt App-Infos und Projektstand über die sichere
 // Brücke und zeigt Startbildschirm, Assistent oder die App-Shell.
 import { useEffect, useState } from 'react';
-import { DISTRIBUTION_LABELS } from '@shared/ipc';
+import { DISTRIBUTION_LABELS, type AppInfo } from '@shared/ipc';
 import { WritingProvider } from './shell/Writing';
 import { AppShell } from './shell/AppShell';
 import { AppProvider, useApp } from './state/AppContext';
@@ -44,26 +44,24 @@ function McpLoader() {
 }
 
 export function App() {
-  const [version, setVersion] = useState<string | null>(null);
-  // Verteilungsart für «Info» (z. B. «Microsoft Store»), hilft bei Rückfragen
-  const [variant, setVariant] = useState<string | null>(null);
+  const [info, setInfo] = useState<AppInfo | null>(null);
 
   useEffect(() => {
     window.lernjournal.app
       .getInfo()
-      .then((res) => {
-        setVersion(res.ok ? res.data.version : null);
-        setVariant(res.ok ? DISTRIBUTION_LABELS[res.data.distribution] : null);
-      })
-      .catch(() => setVersion(null));
+      .then((res) => setInfo(res.ok ? res.data : null))
+      .catch(() => setInfo(null));
   }, []);
 
   return (
-    <AppProvider>
+    <AppProvider scheduledReminders={info?.scheduledReminders ?? false}>
       <ProjectLoader />
       <McpLoader />
       <WritingProvider>
-        <AppShell version={version} variant={variant} />
+        <AppShell
+          version={info?.version ?? null}
+          variant={info ? DISTRIBUTION_LABELS[info.distribution] : null}
+        />
       </WritingProvider>
     </AppProvider>
   );

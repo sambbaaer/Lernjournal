@@ -58,7 +58,7 @@ export function FachbuchReader({
     : [];
   const namedSections = sections.filter(({ heading }) => heading);
   return (
-    <div className="min-w-0 space-y-3">
+    <div data-reading="true" className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"

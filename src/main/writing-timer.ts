@@ -1,4 +1,4 @@
-import type { TimerInput, TimerSnapshot } from '@shared/windows';
+import { canExtendWriting, WRITING_EXTENSION_MS, type TimerInput, type TimerSnapshot } from '@shared/windows';
 type Focus = { focusAvailable(): boolean; tryStartFocus(end: number): boolean; endFocus(): boolean };
 const minute = 60000;
 
@@ -18,7 +18,7 @@ export class WritingTimer {
     private now = Date.now,
   ) {}
   private remaining() {
-    return this.mode === 'paused' ? this.paused : Math.max(0, this.end - this.now());
+    return this.mode === 'paused' ? this.paused : Math.min(this.total, Math.max(0, this.end - this.now()));
   }
   private snapshot(): TimerSnapshot {
     return {
@@ -69,13 +69,14 @@ export class WritingTimer {
         if (this.mode === 'paused') this.run(this.paused);
         break;
       case 'extend':
-        if (this.total >= 480 * minute) break;
+        if (!canExtendWriting(this.total)) break;
         if (this.mode === 'paused') {
-          this.paused += 5 * minute;
-          this.total += 5 * minute;
+          this.paused += WRITING_EXTENSION_MS;
+          this.total += WRITING_EXTENSION_MS;
         } else if (this.mode === 'writing') {
-          this.total += 5 * minute;
-          this.run(this.remaining() + 5 * minute);
+          const remaining = this.remaining();
+          this.total += WRITING_EXTENSION_MS;
+          this.run(remaining + WRITING_EXTENSION_MS);
         }
         break;
       case 'break':

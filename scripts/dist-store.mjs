@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 // Partner-Center-Standardwerte (per Umgebungsvariable überschreibbar)
+import { nativeEnvironment, storeFocus, withoutFocus } from './store-focus.ts';
 import { PARTNER_CENTER_DEFAULTS } from './store-defaults.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -28,7 +29,7 @@ const builderConfig = await import('../electron-builder.ts').catch((err) => {
 });
 const { AZURE_SIGN_ENV, REQUIRE_STORE_IDENTITY_ENV, storeIdentity, storeVersion } = builderConfig;
 
-const env = { ...PARTNER_CENTER_DEFAULTS, ...process.env, [REQUIRE_STORE_IDENTITY_ENV]: '1' };
+const env = { ...PARTNER_CENTER_DEFAULTS, ...withoutFocus(process.env), [REQUIRE_STORE_IDENTITY_ENV]: '1' };
 for (const name of [
   'CSC_LINK',
   'CSC_KEY_PASSWORD',
@@ -42,27 +43,35 @@ for (const name of [
 
 let identity;
 let msixVersion;
+let focus;
 try {
   identity = storeIdentity(env);
   msixVersion = storeVersion(version);
+  focus = storeFocus(process.env, identity);
 } catch (err) {
   console.error(`Abbruch: ${err.message}`);
   process.exit(1);
 }
-console.log(`Store-Paket ${msixVersion} für ${identity.identityName} (${identity.publisher})`);
+console.log(
+  focus
+    ? 'Windows-Fokus für den Store-Build konfiguriert.'
+    : 'Keine Fokus-Freigabe. Manuelle Windows-Einstellungen bleiben verfügbar.',
+);
+if (process.argv.includes('--check-focus')) process.exit(focus ? 0 : 1);
+console.log(`Store-Paket ${msixVersion}`);
 
-const run = (command, args) => {
+const run = (command, args, childEnv = env) => {
   const r = spawnSync(command, args, {
     cwd: root,
-    env,
+    env: childEnv,
     stdio: 'inherit',
-    shell: process.platform === 'win32',
+    shell: command === 'npm' && process.platform === 'win32',
   });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
 // 1) Programm bauen, 2) nur das MSIX paketieren
 run('npm', ['run', 'build']);
-run('npm', ['run', 'build:windows', '--', '--store']);
+run(process.execPath, ['scripts/build-windows.mjs', '--store'], nativeEnvironment(env, focus));
 env.LERNJOURNAL_INCLUDE_NATIVE = '1';
 const cli = createRequire(import.meta.url).resolve('electron-builder/cli.js');
 run(process.execPath, [cli, '--win', 'appx', '--x64', '--publish', 'never']);

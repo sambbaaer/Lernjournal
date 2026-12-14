@@ -10,10 +10,11 @@ Alles für Dot ist fertig und getestet. Die Einbindung ist erfolgt. Die ursprün
 | `src/renderer/src/dot/dot-animations.ts` | 12 Animationen als Schlüsselbilder |
 | `src/renderer/src/dot/dot-player.ts` | Spielt Posen/Animationen ab (DOM, ohne React), Blinzeln, reduzierte Bewegung |
 | `src/renderer/src/dot/dot-triggers.ts` | Regeln: Ereignis → Reaktion, darf Dot jetzt? |
+| `src/renderer/src/dot/DotChoice.tsx` | Einmalige Moduswahl auf der Startseite, auch bei bestehenden Profilen (AJ-69) |
 | `src/renderer/src/dot/Dot.tsx` | React-Komponente für die Figur |
 | `src/renderer/src/dot/DotProvider.tsx` | Ablage unten rechts, Sprechblase, Tipp-/Leerlauf-Erkennung, `useDot()` |
 | `src/renderer/src/dot/dot.css` | Übergänge, Schleifen, Ablage, Dunkelmodus, Druck |
-| `src/renderer/src/dot/*.test.ts` | 35 Tests (Rig, Animationen, Player, Regeln) |
+| `src/renderer/src/dot/*.test.ts` | Tests für Rig, Animationen, Player und Regeln |
 | `scripts/render-dot.mjs` | Erzeugt `vorschau.html`, `vorschau-rig.png` und `toast/*.png` |
 | `assets/dot/ANIMATIONEN.md` | Wann welche Animation (Verhalten in Worten) |
 | `assets/dot/toast/` | Bilder für Windows-Benachrichtigungen (48/96/192 px) |
@@ -24,8 +25,8 @@ Keine neue Abhängigkeit, keine Änderung an bestehenden Dateien ausser `.pretti
 
 ### 1. Einstellung «Dot»
 
-- Neue Einstellung `dot: 'immer' | 'meilensteine' | 'aus'`, Standard `'immer'`. Speicherort wie die Journal-Erinnerung (siehe `src/renderer/src/project/SettingsPanel.tsx`).
-- In den Einstellungen: Auswahl «Dot (Maskottchen): Immer · Nur Meilensteine · Aus» mit kurzer Erklärung.
+- Neue Einstellung `dot: 'lebendig' | 'immer' | 'meilensteine' | 'aus'`, Standard `'immer'`. Speicherort wie die Journal-Erinnerung (siehe `src/renderer/src/project/SettingsPanel.tsx`).
+- In den Einstellungen: Auswahl «Dot (Maskottchen)» mit den Werten «Lebendig», «Standard», «Nur Meilensteine» und «Aus» mit kurzer Erklärung.
 - Optional: Wenn `onQuickDismissLimit` auslöst, einmal anbieten: «Dot seltener zeigen?» → Einstellung auf `meilensteine`.
 
 ### 2. Provider einbauen

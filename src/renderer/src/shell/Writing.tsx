@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Timer } from 'lucide-react';
 import { plainTextOf, type JournalDetail } from '@shared/journal';
-import type { TimerInput, TimerSnapshot } from '@shared/windows';
+import { canExtendWriting, type TimerInput, type TimerSnapshot } from '@shared/windows';
 import { useApp } from '../state/AppContext';
 import { Dot } from '../dot/Dot';
 
@@ -139,7 +139,7 @@ function time(ms: number) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 export function WritingStatus() {
-  const { mode, remaining } = useWriting();
+  const { mode, remaining, total } = useWriting();
   if (mode === 'idle') return null;
   const paused = mode === 'paused';
   return (
@@ -156,7 +156,13 @@ export function WritingStatus() {
           >
             {paused ? 'Weiter' : 'Pause'}
           </button>
-          <button type="button" className={action} onClick={() => void command({ action: 'extend' })}>
+          <button
+            type="button"
+            className={action}
+            disabled={!canExtendWriting(total)}
+            title={canExtendWriting(total) ? undefined : 'Die Schreibzeit darf höchstens 8 Stunden dauern.'}
+            onClick={() => void command({ action: 'extend' })}
+          >
             +5 Min.
           </button>
         </>
@@ -188,7 +194,11 @@ export function WritingEnd() {
     >
       {state.dot !== 'aus' && (
         <div className="flex justify-center">
-          <Dot expression={mode === 'finished' ? 'freudig' : 'ruhig'} size={112} />
+          <Dot
+            expression={mode === 'finished' ? 'freudig' : 'ruhig'}
+            size={112}
+            className={state.dot === 'lebendig' && mode === 'break' ? 'lj-dot--cmy' : ''}
+          />
         </div>
       )}
       <h2 className="text-xl font-semibold">

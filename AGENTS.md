@@ -19,9 +19,12 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Windows-Integration, Dot und Schreibzeit (AJ-56–AJ-68)
-## Status: Entwicklungsstand SPEC v1.32, Datenformat 10. Native CI, Geräteabnahme und Antwort auf den eingereichten LAF-Antrag offen.
+## Current Focus: Windows-Fokus im Store-Paket (AJ-67)
+## Status: Entwicklungsstand SPEC v1.35, Datenformat 10. LAF-Freigabe erhalten und unter der installierten Paketidentität geprüft. Native CI und Geräteabnahme des neuen MSIX offen.
 ## Last Actions:
+- AJ-67 am 14.12.2026 unter der Store-Identität geprüft. `npm run store:focus` prüft die Build-Konfiguration. Lokale Freigabe über Windows-DPAPI ausserhalb des Repositorys. Keine Zugangsdaten in Quellcode, Logs oder Screenshots übernehmen.
+- AJ-70–AJ-72 behalten ausstehende Speicherversuche nach dem Ansichtswechsel, verbessern die Tastaturführung während der Schreibzeit und berücksichtigen die verfügbaren Windows-Funktionen und Dots Ruhephasen.
+- AJ-69 ergänzt «Lebendig» mit CMY-Bewegung und der lokalen Erstabfrage auch bei Bestandsprofilen. Das bisherige «Immer» heisst «Standard» und behält den Schlüssel `immer`.
 - AJ-56–AJ-68 mit ADR 0017–0019, Windows-Modul nur für Store-Installationen. Keine LAF-Daten im Repository.
 - AJ-35–AJ-39 (BACKLOG «Update 0.4.0»), SPEC v1.27, ADR 0014 (Fachbegriffe: `src/shared/fachwissen/`, `src/main/fachwissen/`, `src/renderer/src/fachwissen/`, Daten `scripts/fachwissen/*.txt` → `generate.mjs`).
 - Neues Journal: `pristineJournalId` im Zustand, `journal:discardUntouched`, `purgeUntouched()` beim Öffnen/Schliessen; untouched = nie gespeichert, keine Beziehungen.
@@ -30,9 +33,9 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - AJ-43–AJ-45 (SPEC v1.29) sperren abgeschlossene Journale für Bearbeitungen, stellen die globale Suche auf Strg+F um und öffnen Journale direkt zum Lesen im Fachbuch.
 - 0.4.1 mit Store-Paketversion 0.4.1.0 und unveränderter Store-Identität. `npm run check`, `npm run verify:store` und der portable Selbsttest (Anlegen und Wiederöffnen) bestanden. Pakete und SHA-256-Prüfsummen liegen unter `dist/`.
 ## Next Steps:
-- Windows-CI mit MSVC und Windows SDK, dann Geräteprüfung gemäss Windows-Plan. Nach der Microsoft-Freigabe Windows-Fokus im Store-Paket prüfen.
+- Windows-CI mit MSVC und Windows SDK, dann Geräteprüfung gemäss Windows-Plan. Fokus mit dem neu gebauten MSIX beim Starten, Pausieren, Fortsetzen und Stoppen prüfen.
 - Store-Paket 0.4.1 in Partner Center einreichen. Text für «Neuerungen in dieser Version» steht in `docs/STORE.md`.
 - Sichtprüfung in Word 365, Pilot gemäss `docs/PILOT.md`.
 - AJ-21/22 (Kompetenzkatalog, Abdeckung) – kann auf den Leistungszielen aus ADR 0014 aufbauen.
 ## Active Plans:
-- `docs/SPEC.md` (v1.32), `docs/PLAN-WINDOWS-INTEGRATION.md`, `docs/BACKLOG.md`, `docs/adr/0015-weblink-vorschauen.md`
+- `docs/SPEC.md` (v1.35), `docs/PLAN-WINDOWS-INTEGRATION.md`, `docs/BACKLOG.md`, `docs/adr/0015-weblink-vorschauen.md`

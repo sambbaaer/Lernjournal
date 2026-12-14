@@ -96,6 +96,12 @@ test('Gesperrte Datenbank: «Speichern fehlgeschlagen», Wiederholversuch speich
     await live(page).getByText('Speichern fehlgeschlagen').waitFor({ timeout: 20000 });
     assert.doesNotMatch(await live(page).textContent(), /Gespeichert/);
 
+    // Auch der Versuch beim Verlassen scheitert. Der Speichern-Knopf in
+    // der Übersicht muss die Änderungen des geschlossenen Editors erreichen.
+    await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByText('Journale').click();
+    await page.getByLabel('Titel des Journals').waitFor({ state: 'hidden' });
+    await live(page).getByText('Speichern fehlgeschlagen').waitFor({ timeout: 20000 });
+
     // Sperre aufheben → «Erneut versuchen» speichert
     blocker.exec('ROLLBACK');
     blocker.close();
@@ -110,5 +116,47 @@ test('Gesperrte Datenbank: «Speichern fehlgeschlagen», Wiederholversuch speich
     assert.match(await editor(again.page, 'Reflexion').textContent(), /Text während der Sperre\./);
   } finally {
     await again.app.close();
+  }
+});
+
+test('Strg+N nimmt den neuen Titel schon während des vorherigen Speicherns an', async () => {
+  const { app, page } = await launchApp();
+  try {
+    page.setDefaultTimeout(10000);
+    const title = page.getByLabel('Titel des Journals');
+    await page.keyboard.press('Control+N');
+    await waitForNewSave(page, () => title.fill('Erster Auftrag'));
+    // Nur die Speicherantwort zurückhalten. Eine SQLite-Sperre blockiert
+    // auch die Tastatureingabe im Hauptprozess und führt zum Fehlerfall oben.
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers;
+      const save = handlers.get('journal:updateMeta');
+      if (!save) throw new Error('Speicherfunktion nicht gefunden');
+      const gate = new Promise((resolve) => {
+        globalThis.releaseSave = resolve;
+      });
+      handlers.set('journal:updateMeta', async (...args) => {
+        handlers.set('journal:updateMeta', save);
+        const result = await save(...args);
+        await gate;
+        return result;
+      });
+    });
+    try {
+      await title.fill('Erster Auftrag fertig');
+      await page.keyboard.press('Control+N');
+      await page.keyboard.type('Zweiter Auftrag');
+      assert.equal(await title.inputValue(), 'Zweiter Auftrag');
+      assert.equal(await page.getByText('Neues Journal wird angelegt …').isVisible(), true);
+    } finally {
+      await app.evaluate(() => globalThis.releaseSave());
+    }
+    await editor(page, 'Reflexion').waitFor();
+    await live(page).getByText('Gespeichert').waitFor();
+    assert.equal(await title.inputValue(), 'Zweiter Auftrag');
+    await openJournal(page, 'Erster Auftrag fertig');
+    assert.equal(await title.inputValue(), 'Erster Auftrag fertig');
+  } finally {
+    await app.close();
   }
 });

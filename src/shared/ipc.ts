@@ -60,6 +60,7 @@ export const AppInfoSchema = z.object({
   version: z.string(),
   platform: z.string(),
   distribution: z.enum(DISTRIBUTIONS),
+  scheduledReminders: z.boolean(),
   versions: z.object({ electron: z.string(), chrome: z.string(), node: z.string() }),
 });
 export type AppInfo = z.infer<typeof AppInfoSchema>;

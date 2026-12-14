@@ -2,10 +2,11 @@
 import { createContext, useContext, useLayoutEffect, useReducer, type ReactNode } from 'react';
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
+import { savedDotMode } from '../dot/dot-triggers';
 import { isAccentColor } from './accent-color';
 import { initialState, reducer, ZOOM_STEPS, type Action, type AppState } from './app-state';
 
-type Ctx = { state: AppState; dispatch: (a: Action) => void };
+type Ctx = { scheduledReminders: boolean; state: AppState; dispatch: (a: Action) => void };
 const AppContext = createContext<Ctx | null>(null);
 
 const PREFERENCES_KEY = 'lernjournal.preferences';
@@ -22,7 +23,10 @@ function withPreferences(state: AppState): AppState {
     const autoTerms = stored.autoTerms;
     return {
       ...state,
-      dot: stored.dot === 'aus' || stored.dot === 'meilensteine' ? stored.dot : 'immer',
+      dot: savedDotMode(stored.dot),
+      // Frühere Versionen speicherten auch den Vorgabewert. Nur die ausdrückliche
+      // Wahl oder das Schliessen der neuen Frage zählt als Antwort.
+      dotChoiceMade: stored.dotChoiceMade === true,
       windowsFocus: stored.windowsFocus !== false,
       reminderTime:
         typeof stored.reminderTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(stored.reminderTime)
@@ -55,7 +59,13 @@ function withPreferences(state: AppState): AppState {
   }
 }
 
-export function AppProvider({ children }: { children: ReactNode }) {
+export function AppProvider({
+  children,
+  scheduledReminders,
+}: {
+  children: ReactNode;
+  scheduledReminders: boolean;
+}) {
   const [state, dispatch] = useReducer(reducer, initialState, withPreferences);
   const {
     appearance,
@@ -63,6 +73,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     qvMinimum,
     zoomPercent,
     dot,
+    dotChoiceMade,
     windowsFocus,
     reminderTime,
     journalReminderEnabled,
@@ -82,6 +93,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           qvMinimum,
           zoomPercent,
           dot,
+          dotChoiceMade,
           windowsFocus,
           reminderTime,
           journalReminderEnabled,
@@ -99,6 +111,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     qvMinimum,
     zoomPercent,
     dot,
+    dotChoiceMade,
     windowsFocus,
     reminderTime,
     journalReminderEnabled,
@@ -106,7 +119,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     journalReminderSnoozedUntil,
     autoTerms,
   ]);
-  return <AppContext.Provider value={{ state, dispatch }}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={{ state, dispatch, scheduledReminders }}>{children}</AppContext.Provider>
+  );
 }
 
 export function useApp(): Ctx {

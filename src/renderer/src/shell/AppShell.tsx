@@ -69,7 +69,8 @@ function windowContextOf(state: AppState): string | null {
 
 export function AppShell({ version, variant = null }: { version: string | null; variant?: string | null }) {
   const { state, dispatch } = useApp();
-  const quiet = useWriting().mode !== 'idle';
+  const writing = useWriting().mode !== 'idle';
+  const quiet = writing && state.view === 'journal' && !!(state.openJournal || state.creatingJournal);
   const fileButtonRef = useRef<HTMLButtonElement>(null);
   // Aktueller Zustand für den Tastatur-Listener (ohne ihn ständig neu anzumelden)
   const stateRef = useRef<AppState>(state);
@@ -123,7 +124,10 @@ export function AppShell({ version, variant = null }: { version: string | null; 
       if (e.key === 'F6' && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         if (s.backstage) return;
-        focusRegion(nextRegion(currentRegion(), e.shiftKey));
+        const visible = REGIONS.filter(
+          (region) => document.querySelector(`[data-region="${region}"]`)?.getClientRects().length,
+        );
+        if (visible.length) focusRegion(nextRegion(currentRegion(), e.shiftKey, visible));
         return;
       }
       // Strg++ / Strg+- / Strg+0: Dokument-Zoom wie in Word
@@ -194,7 +198,10 @@ export function AppShell({ version, variant = null }: { version: string | null; 
     const id = pristine;
     discarding.current.add(id);
     void (async () => {
-      await saveIfNeeded().catch(() => false);
+      if (!(await saveIfNeeded())) {
+        discarding.current.delete(id);
+        return;
+      }
       const res = await window.lernjournal.journal.discardUntouched({ id }).catch(() => null);
       discarding.current.delete(id);
       dispatch({ type: 'pristineDiscarded', journalId: id });
@@ -263,7 +270,7 @@ export function AppShell({ version, variant = null }: { version: string | null; 
                 <Ribbon fileButtonRef={fileButtonRef} />
               </div>
               {/* Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) und Opt-in Journal-Erinnerung */}
-              {!quiet && (
+              {!writing && (
                 <>
                   <ExportReminderBar />
                   <JournalReminderBar />

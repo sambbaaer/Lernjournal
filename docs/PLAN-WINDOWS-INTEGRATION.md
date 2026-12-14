@@ -27,7 +27,7 @@ Dieser Plan beschreibt die geplanten Features als einzelne Tickets. Jedes Ticket
 | E | AJ-68 | `.ajournal` per Doppelklick und Kontextmenü (ADR 0019) | M | – | AJ-57 |
 
 **Empfohlene Reihenfolge:** A → B und C parallel → D → E.
-Phase A und B brauchen keinen nativen Code und lassen sich als ein Store-Update (0.5.0) ausliefern. Phase D hängt am nativen Modul und für AJ-67 zusätzlich am Microsoft-Token (Antrag: [store/laf-antrag-fokussitzung.md](store/laf-antrag-fokussitzung.md)). Der Antrag ist eingereicht. Microsoft hat noch nicht geantwortet.
+Phase A und B brauchen keinen nativen Code und lassen sich als ein Store-Update (0.5.0) ausliefern. Phase D hängt am nativen Modul und für AJ-67 zusätzlich am Microsoft-Token (Antrag: [store/laf-antrag-fokussitzung.md](store/laf-antrag-fokussitzung.md)). Microsoft hat den Token am 14.12.2026 ausgestellt. Die Windows-Prüfung unter der installierten Paketidentität war erfolgreich.
 
 **Nicht geplant** (bewusst verworfen): Widgets, Teilen-Ziel, modernes Explorer-Kontextmenü, Windows AI, Tray-App mit Autostart, Druckstärke beim Stift, Funktionen für die portable EXE.
 
@@ -367,15 +367,16 @@ Import-Dialog und Vorschau. Kein stiller Import.
 | Store-Update | Inhalt | Voraussetzung |
 |---|---|---|
 | 0.5.0 | Phase A, Phase B, AJ-64 | Windows-CI grün, manuelle Prüfung, Store-Texte/Screenshots in `docs/store/` |
-| 0.6.0 | AJ-65, AJ-66 (+ AJ-67, falls Token da) | Natives Modul in CI stabil |
-| später | AJ-67 (falls Token später), AJ-68 | Token bzw. Entscheid nach Pilot |
+| 0.6.0 | AJ-65, AJ-66, AJ-67 | Natives Modul in CI stabil |
+| später | AJ-68 | Entscheid nach Pilot |
 
 Nach jedem Update: SPEC-Version erhöhen, `AGENTS.md` (Current Focus) und `docs/BACKLOG.md` nachführen, Store-Texte («Neu in dieser Version») ergänzen.
 
 ## 9. Offene Entscheide
 
 - [x] SVG-Entwurf von Dot freigeben (Grundlage für AJ-62), abgelegt als `assets/dot/dot-entwurf.svg` (2026-12-14)
-- [x] LAF-Antrag eingereicht, Datum nicht angegeben. Antwort und Praxistest offen
+- [x] LAF-Antrag und Antwort vom 14.12.2026, Zugriff unter der installierten Store-Identität bestätigt
+- [ ] Vollständigen Ablauf der Schreibzeit im neu gebauten MSIX am Gerät prüfen
 - [x] Voreinstellung werktags 17:00 Uhr, individuell änderbar
 - [x] Dot verwendet 1, 6 und die eingestellte QV-Mindestzahl
 - [x] AJ-68 im Gesamtauftrag umgesetzt. Freigabe zur Veröffentlichung nach Geräteprüfung offen

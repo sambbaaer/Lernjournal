@@ -154,4 +154,18 @@ Siehe [SPEC v1.30](SPEC.md), [ADR 0016](adr/0016-uek-arbeiten.md) und [Abnahme](
 | AJ-67 | Windows-Fokus | Eigene Sitzung mit Endzeit, manuelle Einstellungen ohne Freigabe |
 | AJ-68 | Explorer | Doppelklick und Importbefehl mit Prüfung und Vorschau |
 
-Quellcode umgesetzt. Native Kompilierung, installierte Pakete, x360, Barrierefreiheit und Zustellung auf dem Gerät sind noch zu prüfen. Die Microsoft-Freigabe für AJ-67 ist beantragt. Siehe [Prüfliste](PLAN-WINDOWS-INTEGRATION.md), [ADR 0017](adr/0017-startaktionen.md), [ADR 0018](adr/0018-windows-modul.md) und [ADR 0019](adr/0019-archiv-zuordnung.md).
+Quellcode umgesetzt. Native Kompilierung, installierte Pakete, x360, Barrierefreiheit und Zustellung auf dem Gerät sind noch zu prüfen. Die Microsoft-Freigabe für AJ-67 liegt vor. Windows bestätigte am 14.12.2026 den Zugriff unter der installierten Paketidentität. Die Prüfung der Schreibzeit mit dem neuen nativen Modul steht aus. Siehe [Prüfliste](PLAN-WINDOWS-INTEGRATION.md), [ADR 0017](adr/0017-startaktionen.md), [ADR 0018](adr/0018-windows-modul.md) und [ADR 0019](adr/0019-archiv-zuordnung.md).
+
+## Dot «Lebendig» (v1.33)
+
+| ID | Funktion | Umsetzung |
+|---|---|---|
+| AJ-69 | Häufigere Auftritte und CMY-Animation | Einmalige Wahl auf der Startseite auch für bestehende Profile, spätere Änderung in den Einstellungen. Mehr Platz für Dot und zusätzliche Tipps in den Übersichten. Reduzierte Bewegung und Ruhephasen bleiben erhalten. |
+
+## Zuverlässigkeit und Bedienung (v1.34)
+
+| ID | Funktion | Abnahme |
+| --- | --- | --- |
+| AJ-70 | Speichern nach dem Ansichtswechsel | Bei gesperrter Datenbank bleiben Änderungen in der Übersicht erneut speicherbar. Schliessen, Projektwechsel und Journalaktionen berücksichtigen laufende und fehlgeschlagene Versuche. |
+| AJ-71 | Schreibzeit und Erinnerungen | F6 und Umschalt+F6 erreichen nur sichtbare Bereiche. Die Navigation bleibt ausserhalb des Editors verfügbar. Verlängerungen bleiben innerhalb von acht Stunden. Die Uhrzeit erscheint nur bei möglicher Windows-Planung. |
+| AJ-72 | Dot in den Einstellungen und auf der Startseite | Vorschau mit reduzierter Bewegung prüfen. Die Suche respektiert Ruhephasen. Nur gezeigte Tagesbegriffe zählen. Keine alten Hinweise nach einem Projektwechsel. |
