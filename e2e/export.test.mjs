@@ -134,16 +134,20 @@ test('Ansicht «Export»: Journal auswählen und exportieren', async () => {
     .getByRole('button', { name: 'Export' })
     .click();
   assert.deepEqual(await runAxe(page), []);
-  await page.getByRole('button', { name: 'Journal wählen und exportieren …' }).click();
-  await page.getByRole('dialog', { name: 'Journal als Word exportieren' }).waitFor();
-  await page.keyboard.type('Farbmess');
-  await page.keyboard.press('Enter');
+  const selection = page.getByRole('button', { name: 'Eigene Auswahl', exact: true });
+  await selection.click();
+  await page.getByRole('button', { name: 'Ein Journal', exact: true }).click();
+  const setup = page.getByRole('dialog', { name: 'Ein Journal exportieren' });
+  const journal = setup.getByRole('combobox', { name: 'Journal wählen' });
+  assert.match(await journal.locator('option:checked').textContent(), /Farbmessung am Druckbogen/);
+  await setup.getByRole('button', { name: 'Als Word exportieren …' }).click();
   await dialog()
     .getByRole('button', { name: /Verstanden, weiter/ })
     .click();
   await dialog().getByText('Auswahl.docx').waitFor({ timeout: 30000 });
   assert.ok(existsSync(target));
   await dialog().getByRole('button', { name: 'Schliessen' }).click();
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('Eigene Auswahl'));
 });
 
 const nav = (name) =>
@@ -207,8 +211,8 @@ test('Dunkelmodus und Vormerkungen bleiben erhalten, nur die QV-Auswahl kommt in
   ({ app, page } = await launchApp({ dir }));
   assert.equal(await colorScheme(), 'dark');
   await nav('Export').click();
-  await page.getByRole('button', { name: 'Vorgemerkte QV-Journale übernehmen (2)', exact: true }).click();
-  await page.getByText('2 von mindestens 13 Journalen ausgewählt.', { exact: false }).waitFor();
+  await page.getByRole('button', { name: 'QV-Abgabe', exact: true }).click();
+  await page.getByText('2 von mindestens 13 Lernberichten ausgewählt.', { exact: false }).waitFor();
   const selected = page.getByRole('list', { name: 'Reihenfolge im Dokument' });
   assert.equal(await selected.getByRole('listitem').count(), 2);
   await selected.getByText('Farbmessung am Druckbogen', { exact: true }).waitFor();

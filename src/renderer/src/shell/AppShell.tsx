@@ -11,7 +11,9 @@ import { commands } from '../state/commands';
 import { nextRegion, REGIONS, type Region } from '../state/regions';
 import { matchesShortcut } from '../state/shortcuts';
 import { FachbuchView } from '../fachbuch/FachbuchView';
-import { EinstellungenView, ExportView, JournaleView } from '../views/Views';
+import { EinstellungenView, JournaleView } from '../views/Views';
+import { ExportView } from '../export/ExportView';
+import { UekView } from '../uek/UekView';
 import { StartView } from '../views/StartView';
 import { EditorProvider } from '../editor/EditorContext';
 import { ArchiveDialog } from '../archive/ArchiveDialog';
@@ -208,6 +210,7 @@ export function AppShell({ version, variant = null }: { version: string | null; 
   const views = {
     start: <StartView />,
     journale: <JournaleView />,
+    uek: <UekView />,
     journal: state.creatingJournal ? (
       <NewJournalPending />
     ) : state.openJournal ? (
@@ -287,6 +290,8 @@ export function AppShell({ version, variant = null }: { version: string | null; 
               <ExportDialog
                 journalIds={state.exportDialog.journalIds}
                 collection={state.exportDialog.collection}
+                book={state.exportDialog.book}
+                uek={state.exportDialog.uek}
                 format={state.exportDialog.format}
               />
             )}

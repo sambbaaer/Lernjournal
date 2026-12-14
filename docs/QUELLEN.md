@@ -22,6 +22,7 @@ Stand: 2026-11-23. Dieses Dokument trennt strikt zwischen **offiziellen Vorgaben
 | Q8 | Bundesgesetz über den Datenschutz (DSG), SR 235.1 | Bund | in Kraft 1.9.2023 | fedlex.admin.ch | ✔ |
 | Q9 | Web Content Accessibility Guidelines (WCAG) 2.2 | W3C | 2023 | w3.org | ✔ |
 | Q10 | Fachbegriffe Print (Glossar «Ben-Wiki» der BiPla-Datenbank, Dossierbegriffe des Lexikons von Lern mit Ben) | Lern mit Ben | Abruf 08.12.2026 | BiPla-/Lexikon-Zugang (MCP), Auszug in `scripts/fachwissen/*.txt` | ◐ Hilfsmittel, kein amtliches Dokument |
+| Q11 | Leitfaden für die üK-Notengebung, Fachrichtung Print | viscom / Kommission für Berufsentwicklung und Qualität | genehmigt 25.03.2019 | [Leitfaden als PDF](https://dpsuisse.ch/hubfs/QV%20Unterlagen/Deutsch/Medientechnologe%20EFZ%20Print/09_medientechnologe_leitfaden_u_k_arbeit_print_d_432662.pdf?hsLang=de) | ✔ Original, am 09.12.2026 auf der [Unterlagenseite von dpsuisse](https://dpsuisse.ch/unterlagen-ausbildung-qv) gelistet |
 
 Q1, Q3 und Q3a wurden am 2026-11-23 im Original gelesen (Ticket AJ-00c). Zitate unten sind wörtlich.
 
@@ -75,6 +76,12 @@ Handlungskompetenzbereiche:
 ### 2.5 Datenschutz – Q8
 Die App verarbeitet Personendaten (Name der lernenden Person, evtl. Fotos von Mitarbeitenden) und **Geschäftsgeheimnisse** des Lehrbetriebs (Kundenaufträge, Maschinendaten, Kundenlogos). Lokale Speicherung ohne Übermittlung ist datenschutzfreundlich; das Risiko liegt beim **Export und Weitergeben**.
 
+### 2.6 üK-Arbeit, Fachrichtung Print – Q11
+
+Die Einzelarbeit entsteht im Anschluss an den üK und zeigt, wie das vorgegebene Thema im Lehrbetrieb umgesetzt wird. Der Leitfaden nennt eine Schriftgrösse von 12 pt und 6 800 bis 7 200 Zeichen. Inhaltsverzeichnis, Quellenverzeichnis, Anhang sowie Arbeitsplanung und Arbeitsjournal werden beim Umfang ausgenommen. Zum Aufbau gehören Titelblatt, Inhaltsverzeichnis, Vorwort, Ziele, Hauptteil, Schlussfolgerung, Eigenständigkeitserklärung, Bestätigung Betrieb und Quellenverzeichnis. Das Raster nennt zudem eine selbst erstellte Grafik. Der vereinbarte Termin liegt in der Regel vier Wochen nach Kursende. Abgabe im Doppel und digital als Word-Datei per Mail. In der digitalen Datei bleiben die Namen der Bearbeitenden und Lehrpersonen weg.
+
+**Produktentscheide.** Druckfassung mit Profilnamen und digitale Fassung mit neutralen Dokumenteigenschaften. Beide Fassungen können als PDF oder DOCX erstellt werden. Drei Plätze pro Projekt, beide Zählweisen, Standard mit Leerzeichen, einheitlich 2,5 cm Rand, konfigurierbare Schrift und Erklärungstexte. Das Fachbuch ordnet nach Kategorien und führt üK-Arbeiten in einem eigenen Kapitel. Die QV-Abgabe enthält die vorgemerkten Lernberichte nach Q3/Q3a. Das Bewertungsraster bleibt ausserhalb der App.
+
 ## 3. Abgeleitete Anforderungen
 
 | ID | Anforderung | Grundlage | Prio |
@@ -95,6 +102,7 @@ Die App verarbeitet Personendaten (Name der lernenden Person, evtl. Fotos von Mi
 | R-15 | **IPA-Bezug:** Beim Zusammenstellen der QV-Mappe Journale nach Stichwort, Kategorie, Tag und (P1) Kompetenz filtern, damit Lernberichte mit Bezug zur geplanten IPA schnell gefunden werden. Hinweis, dass die Mappe **mit der Aufgabenstellung** (vor der IPA) eingereicht wird. | 2.3 | P1 |
 | R-16 | **Hilfsmittel während der IPA:** Volltextsuche und Einzel-/Sammelexport funktionieren offline und schnell; Lernende können ihr Journal während der IPA nachschlagen. | 2.3 | P0 (durch Suche/Export abgedeckt) |
 | R-14 | Lernjournal ist ein **inoffizielles Hilfsmittel** (nicht von SBFI, dpsuisse oder Prüfungsorganen herausgegeben). Hinweis in «Über» und Onboarding; keine Logos der Verbände; Quellen mit Stand verlinken. | Produktentscheid | P0 |
+| R-17 | **üK-Arbeiten für Print:** Vorlage, Umfang und unverbindliche Hinweise nach Q11, Druck und digitale Fassung, in Fachbuch und Suche auffindbar. | Q11 und Produktentscheid, § 2.6 | P1 |
 
 ## 4. Geklärte Fragen (2026-11-23, Rückmeldung Projektleitung)
 1. **Mindestzahl 12** gilt weiterhin (laut Q3 für alle Fachrichtungen). **Fokus der App ist Print.**

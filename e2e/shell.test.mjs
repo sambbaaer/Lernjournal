@@ -70,6 +70,13 @@ test('Pfeiltasten wandern in der Navigation', async () => {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
+  await page.getByRole('heading', { level: 1, name: 'üK-Arbeiten' }).waitFor();
+  await page
+    .getByRole('navigation', { name: 'Hauptnavigation' })
+    .getByRole('button', { name: 'üK-Arbeiten' })
+    .focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await page.getByRole('heading', { level: 1, name: 'Fachbuch' }).waitFor();
 });
 
@@ -223,4 +230,41 @@ test('Kompakte Fenstergrösse, 150 % und 200 % Zoom ohne horizontales Scrollen',
     `bei 200 % Zoom (Fläche ${at200.viewport})`,
   );
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
+});
+
+test('Fachbuch und Exportkarten passen sich dem Arbeitsbereich an', async () => {
+  const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
+  const resize = async (width, height) => {
+    await app.evaluate(
+      ({ BrowserWindow }, [w, h]) => {
+        BrowserWindow.getAllWindows()[0].setContentSize(w, h);
+      },
+      [width, height],
+    );
+    await page.waitForFunction((w) => innerWidth >= w - 20 && innerWidth <= w + 20, width);
+  };
+  const layout = () =>
+    page.locator('#document').evaluate((workspace) => {
+      const contents = workspace.querySelector('.fachbuch-contents');
+      const frame = workspace.querySelector('.workspace-frame');
+      const columns = contents ? getComputedStyle(contents).gridTemplateColumns.split(' ').length : 0;
+      return { columns, width: frame?.clientWidth, scrolls: workspace.scrollWidth > workspace.clientWidth };
+    });
+  await nav.getByRole('button', { name: 'Fachbuch' }).click();
+  await resize(1600, 900);
+  const wide = await layout();
+  assert.equal(wide.columns, 2);
+  assert.ok(wide.width > 1200);
+  assert.equal(wide.scrolls, false);
+  await resize(760, 480);
+  const narrow = await layout();
+  assert.equal(narrow.columns, 1);
+  assert.equal(narrow.scrolls, false);
+  await nav.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('button', { name: 'üK-Arbeit', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'üK-Arbeit vorbereiten' });
+  await dialog.getByText(/Lege zuerst/).waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  assert.equal(await layout().then(({ scrolls }) => scrolls), false);
 });

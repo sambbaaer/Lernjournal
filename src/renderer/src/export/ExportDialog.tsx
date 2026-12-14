@@ -21,7 +21,9 @@ import {
 import { saveIfNeeded } from '../editor/save-registry';
 import { displayTitle } from '../journal/actions';
 import { useApp } from '../state/AppContext';
-import { exportCollection, exportJournal, type ExportOutcome } from './export-actions';
+import { exportBook, exportCollection, exportJournal, exportUek, type ExportOutcome } from './export-actions';
+import type { ExportDialogState } from '../state/app-state';
+import type { UekVariant } from '@shared/uek';
 
 type Step = { kind: 'notice' } | { kind: 'working' } | Exclude<ExportOutcome, { kind: 'canceled' }>;
 
@@ -31,28 +33,39 @@ const secondary = 'rounded-sm border border-border-strong px-4 py-2 text-sm hove
 export function ExportDialog({
   journalIds,
   collection,
-  format = 'docx',
-}: {
-  journalIds: string[];
-  collection?: { title: string }; // gesetzt = Sammel-DOCX in der Reihenfolge von journalIds
-  format?: ExportFormat;
-}) {
+  book,
+  uek,
+  format: requestedFormat,
+}: ExportDialogState) {
   const { state, dispatch } = useApp();
   const [step, setStep] = useState<Step>({ kind: 'notice' });
+  const [variant, setVariant] = useState<UekVariant>(uek === 'anonymous' ? 'anonymous' : 'print');
+  const [format, setFormat] = useState<ExportFormat>(
+    requestedFormat ?? (uek && uek !== 'anonymous' ? 'pdf' : 'docx'),
+  );
   const baseId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef<Element | null>(null);
   const journalId = journalIds[0]!;
   const label = format === 'pdf' ? 'PDF' : 'Word';
-  const heading = collection ? `Mehrere Journale als ${label} exportieren` : `Als ${label} exportieren`;
+  const heading = uek
+    ? 'üK-Arbeit exportieren'
+    : book
+      ? `Fachbuch als ${label} exportieren`
+      : collection
+        ? `Mehrere Journale als ${label} exportieren`
+        : `Als ${label} exportieren`;
   const word = format === 'docx';
+  const chooseUek = uek === 'choose' || (uek && !requestedFormat);
   // Unter der Überschrift: Journaltitel bzw. Titel der Sammlung mit Anzahl
   const subtitle = collection
     ? `«${collection.title.trim() || DEFAULT_COLLECTION_TITLE}» · ${journalIds.length} ${
         journalIds.length === 1 ? 'Journal' : 'Journale'
       }`
-    : `«${displayTitle(state.journals.find((j) => j.id === journalId)?.title ?? '')}»`;
+    : book
+      ? '«Fachbuch»'
+      : `«${displayTitle(state.journals.find((j) => j.id === journalId)?.title ?? '')}»`;
 
   const close = () => dispatch({ type: 'closeExport' });
 
@@ -68,9 +81,13 @@ export function ExportDialog({
 
   async function run() {
     setStep({ kind: 'working' });
-    const outcome = collection
-      ? await exportCollection(journalIds, collection.title, saveIfNeeded, format)
-      : await exportJournal(journalId, saveIfNeeded, format);
+    const outcome = uek
+      ? await exportUek(journalId, variant, saveIfNeeded, format)
+      : book
+        ? await exportBook(book, saveIfNeeded, format)
+        : collection
+          ? await exportCollection(journalIds, collection.title, saveIfNeeded, format, collection.mode)
+          : await exportJournal(journalId, saveIfNeeded, format);
     if (outcome.kind === 'canceled') return close();
     setStep(outcome);
     if (outcome.kind === 'saved') dispatch({ type: 'notice', text: `Gespeichert: ${outcome.fileName}` });
@@ -83,7 +100,8 @@ export function ExportDialog({
       if (step.kind !== 'working') close();
     } else if (e.key === 'Tab') {
       const focusables = Array.from(
-        dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [],
+        dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])') ??
+          [],
       );
       if (focusables.length === 0) return e.preventDefault();
       const i = focusables.indexOf(document.activeElement as HTMLElement);
@@ -112,6 +130,43 @@ export function ExportDialog({
         {step.kind === 'notice' && (
           <>
             <div id={`${baseId}-body`} className="mt-4 space-y-3 text-sm">
+              {chooseUek && (
+                <div className="flex flex-wrap gap-3 rounded-sm border border-border p-3">
+                  <label className="flex flex-col gap-1 font-semibold">
+                    Variante
+                    <select
+                      className="rounded-sm border border-border-strong bg-surface p-1"
+                      value={variant}
+                      onChange={(e) => {
+                        const next = e.target.value as UekVariant;
+                        setVariant(next);
+                        setFormat(next === 'print' ? 'pdf' : 'docx');
+                      }}
+                    >
+                      <option value="print">Druck</option>
+                      <option value="anonymous">Digital (anonym)</option>
+                    </select>
+                  </label>
+                  <label className="flex flex-col gap-1 font-semibold">
+                    Dateiformat
+                    <select
+                      className="rounded-sm border border-border-strong bg-surface p-1"
+                      value={format}
+                      onChange={(e) => setFormat(e.target.value as ExportFormat)}
+                    >
+                      <option value="pdf">PDF</option>
+                      <option value="docx">Word (DOCX)</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+              {uek && (
+                <p className="rounded-sm border border-border bg-paper p-3">
+                  {variant === 'print'
+                    ? 'Druckfassung für die gebundene Abgabe im Doppel. Unterschreibe auf Papier.'
+                    : 'Digitale Fassung für die anonyme Abgabe. Prüfe Text, Bilder, Quellen und Dateinamen auf Namen von Bearbeitenden und Lehrpersonen.'}
+                </p>
+              )}
               <h3 className="flex items-center gap-2 font-semibold">
                 <ShieldAlert aria-hidden="true" size={18} className="text-accent-strong" />
                 {EXPORT_NOTICE.title}
@@ -127,7 +182,7 @@ export function ExportDialog({
               {word && (
                 <p className="rounded-sm border-l-4 border-accent bg-selected p-3">{EXPORT_NOTICE.oneWay}</p>
               )}
-              {word && collection && <p className="text-ink-muted">{COLLECTION_TOC_HINT}</p>}
+              {word && (collection || book || uek) && <p className="text-ink-muted">{COLLECTION_TOC_HINT}</p>}
             </div>
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" onClick={close} className={secondary}>
@@ -156,6 +211,7 @@ export function ExportDialog({
                   Gespeichert als <strong className="break-all">{step.fileName}</strong> ({step.size}).
                 </span>
               </p>
+              {step.summary && <p>{step.summary}</p>}
               {step.warnings.length > 0 && (
                 <div className="rounded-sm border-l-4 border-danger bg-danger-bg p-3">
                   <p className="font-semibold">Bitte im Dokument prüfen:</p>
@@ -166,7 +222,7 @@ export function ExportDialog({
                   </ul>
                 </div>
               )}
-              {word && collection && <p>{COLLECTION_TOC_HINT}</p>}
+              {word && (collection || book || uek) && <p>{COLLECTION_TOC_HINT}</p>}
               {word && <p className="text-ink-muted">{EXPORT_NOTICE.oneWay}</p>}
             </div>
             <div className="mt-6 flex justify-end gap-2">

@@ -19,16 +19,17 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Nächstes Store-Update mit Lesemodus, Fachbuch-Leseansicht, schnellerem Einfügen und Speichern-Bestätigung
-## Status: Änderungen im Projektstand umgesetzt. Erneuter Store-Build und Einreichung im Partner Center offen.
+## Current Focus: Patch-Release 0.4.1 für Microsoft Store und portable EXE
+## Status: Beide Windows-x64-Pakete gebaut und geprüft. Einreichung im Partner Center durch die Projektleitung offen.
 ## Last Actions:
 - AJ-35–AJ-39 (BACKLOG «Update 0.4.0»), SPEC v1.27, ADR 0014 (Fachbegriffe: `src/shared/fachwissen/`, `src/main/fachwissen/`, `src/renderer/src/fachwissen/`, Daten `scripts/fachwissen/*.txt` → `generate.mjs`).
 - Neues Journal: `pristineJournalId` im Zustand, `journal:discardUntouched`, `purgeUntouched()` beim Öffnen/Schliessen; untouched = nie gespeichert, keine Beziehungen.
 - Store-Texte und Screenshots für 0.4.0: `docs/store/`.
 - AJ-40–AJ-42 (SPEC v1.28) ergänzen Weblink-Karten (Datenformat 9, ADR 0015), entfernen externe Verweise aus den Fachbegriff-Karten und überarbeiten die Druck-Bausteine samt Drehrichtungen.
 - AJ-43–AJ-45 (SPEC v1.29) sperren abgeschlossene Journale für Bearbeitungen, stellen die globale Suche auf Strg+F um und öffnen Journale direkt zum Lesen im Fachbuch.
+- 0.4.1 mit Store-Paketversion 0.4.1.0 und unveränderter Store-Identität. `npm run check`, `npm run verify:store` und der portable Selbsttest (Anlegen und Wiederöffnen) bestanden. Pakete und SHA-256-Prüfsummen liegen unter `dist/`.
 ## Next Steps:
-- Store-Paket für 0.4.0 mit den aktuellen Änderungen neu bauen und im Partner Center mit den Texten und Screenshots aus `docs/store/` einreichen.
+- Store-Paket 0.4.1 in Partner Center einreichen. Text für «Neuerungen in dieser Version» steht in `docs/STORE.md`.
 - Sichtprüfung in Word 365, Pilot gemäss `docs/PILOT.md`.
 - AJ-21/22 (Kompetenzkatalog, Abdeckung) – kann auf den Leistungszielen aus ADR 0014 aufbauen.
 ## Active Plans:

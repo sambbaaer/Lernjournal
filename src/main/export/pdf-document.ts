@@ -8,12 +8,21 @@ import {
   cleanText,
   formatDateCH,
   hasContent,
+  markBookmarkFor,
   plainText,
   type DocxImage,
   type TiptapNode,
 } from './docx-content';
-import { collectionTitle, periodText, professionText, type CollectionInfo } from './docx-collection';
+import {
+  collectionTitle,
+  periodText,
+  professionText,
+  type BookChapter,
+  type BookRegister,
+  type CollectionInfo,
+} from './docx-collection';
 import { displayTitle, journalMetaLines, type ExportAuthor, type ExportJournal } from './docx-journal';
+import type { UekDocument } from './uek-document';
 
 export type PdfDocument = { html: string; images: ReadonlyMap<string, DocxImage> };
 
@@ -23,6 +32,9 @@ type PdfInput = {
   images: ReadonlyMap<string, DocxImage>;
   linkTitles: ReadonlyMap<string, string>;
   collection?: CollectionInfo;
+  chapters?: BookChapter[];
+  register?: BookRegister[];
+  uek?: UekDocument;
 };
 
 const entities: Record<string, string> = {
@@ -58,6 +70,7 @@ a { color: #3a3771; text-decoration: underline; }
 .contents, .collection article { break-before: page; }
 .contents li { padding: 1.5mm 0; break-inside: avoid; }
 .contents time { color: #555; margin-left: 2mm; }
+.toc-page { display: inline-block; min-width: 2.5em; text-align: right; color: #494958; }
 .meta { font-size: 9.5pt; color: #494958; border-bottom: .5pt solid #bab8c3; padding-bottom: 3mm; }
 .empty { color: #646474; }
 table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0 0 3mm; }
@@ -88,7 +101,12 @@ table.calc th { width: 30mm; background: none; }
 table.calc tr.result td { font-weight: 700; }
 `;
 
-function renderCover(journals: ExportJournal[], author: ExportAuthor, info: CollectionInfo): string {
+function renderCover(
+  journals: ExportJournal[],
+  author: ExportAuthor,
+  info: CollectionInfo,
+  contents?: string,
+): string {
   const profile = [author.displayName.trim(), author.company?.trim(), professionText(info.specialization)]
     .filter(Boolean)
     .map((line) => `<p>${html(line!)}</p>`)
@@ -98,12 +116,15 @@ function renderCover(journals: ExportJournal[], author: ExportAuthor, info: Coll
   return `<header class="cover"><h1>${html(collectionTitle(info.title))}</h1><div class="profile">${profile}</div>
     ${period ? `<p>Zeitraum: ${html(period)}</p>` : ''}<p>${count}</p>
     <p class="origin">Erstellt am ${html(formatDateCH(info.createdOn))} mit Lernjournal (inoffizielles Hilfsmittel)</p></header>
-    <nav class="contents" aria-label="Inhaltsverzeichnis"><h2>Inhaltsverzeichnis</h2><ol>${journals
-      .map(
-        (j) =>
-          `<li><a href="#journal-${html(j.id)}">${html(displayTitle(j.title))}</a><time>${html(formatDateCH(j.workDate))}</time></li>`,
-      )
-      .join('')}</ol></nav>`;
+    <nav class="contents" aria-label="Inhaltsverzeichnis"><h2>Inhaltsverzeichnis</h2><ol>${
+      contents ??
+      journals
+        .map(
+          (j) =>
+            `<li><a href="#journal-${html(j.id)}">${html(displayTitle(j.title))}</a><time>${html(formatDateCH(j.workDate))}</time></li>`,
+        )
+        .join('')
+    }</ol></nav>`;
 }
 
 export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warnings: string[] } {
@@ -111,6 +132,12 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
   const warnings: string[] = [];
   let missingImage = false;
   let figureNumber = 0;
+  let uekMain = false;
+  let bookJournalId: string | undefined;
+  const seenMarks = new Set<string>();
+  const toc: { id: string; label: string; level: number }[] = [];
+  const tocLink = (id: string, label: string, page = false) =>
+    `<a href="#${html(id)}">${html(label)}${page ? ` <span class="toc-page" data-page-for="${html(id)}">–</span>` : ''}</a>`;
 
   function render(node: TiptapNode): string {
     const children = () => node.content?.map(render).join('') ?? '';
@@ -128,6 +155,14 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
             case 'underline':
               text = `<u>${text}</u>`;
               break;
+            case 'merkstelle': {
+              const id = mark.attrs?.id;
+              if (bookJournalId && typeof id === 'string' && !seenMarks.has(id)) {
+                seenMarks.add(id);
+                text = `<span id="${markBookmarkFor(bookJournalId, id)}">${text}</span>`;
+              }
+              break;
+            }
             case 'link': {
               const id = journalIdFromHref(mark.attrs?.['href']);
               if (!id) break; // Webadressen bleiben Text.
@@ -144,6 +179,12 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
         return `<p>${children() || '<br>'}</p>`;
       case 'heading': {
         const tag = node.attrs?.['level'] === 3 ? 'h4' : 'h3';
+        if (uekMain) {
+          const level = tag === 'h4' ? 3 : 2;
+          const id = `uek-heading-${toc.length}`;
+          toc.push({ id, label: plainText(node), level });
+          return `<h${level + 1} id="${id}">${children()}</h${level + 1}>`;
+        }
         return `<${tag}>${children()}</${tag}>`;
       }
       case 'hardBreak':
@@ -227,41 +268,121 @@ export function buildPdfDocument(input: PdfInput): { document: PdfDocument; warn
     }
   }
 
-  const articles = input.journals
-    .map((j) => {
-      missingImage = false;
-      const metadata = journalMetaLines(j, input.author)
-        .map(
-          (line) =>
-            `<p>${line
-              .map(([label, value]) =>
-                label ? `<strong>${html(label)}:</strong> ${html(value)}` : html(value),
-              )
-              .join(' · ')}</p>`,
+  if (input.uek) {
+    const { title, sections, cover, settings } = input.uek;
+    const body = sections
+      .map(({ heading, doc, before, declaration, signature, main }, i) => {
+        const id = `uek-section-${i}`;
+        if (heading) toc.push({ id, label: heading, level: 1 });
+        uekMain = Boolean(main);
+        const rich = doc && hasContent(doc) ? render(doc) : '';
+        return `<section${signature ? ' class="signature"' : ''}>${heading ? `<h2 id="${id}">${html(heading)}</h2>` : ''}
+        ${before ? `<p>${html(before)}</p>` : ''}${rich}
+        ${signature ? `<p>${html(declaration ?? '')}</p><p>Ort und Datum __________________________</p><p>__________________________  ${html(signature)}</p>` : ''}</section>`;
+      })
+      .join('');
+    if (missingImage) warnings.push('Ein Bild wurde nicht gefunden und ist als «[Bild fehlt]» markiert.');
+    const contents = toc
+      .map(({ id, label, level }) => `<li class="toc-level-${level}">${tocLink(id, label, true)}</li>`)
+      .join('');
+    return {
+      document: {
+        html: `<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><title>${html(title || 'üK-Arbeit')}</title>
+          <style>${STYLES}
+          @page { margin: 25mm; }
+          body { font: ${settings.fontSize}pt/1.42 '${settings.font}', Arial, sans-serif; }
+          h2 { font-size: 1.25em; } h3 { font-size: 1.12em; } h4 { font-size: 1.05em; }
+          figcaption { font-size: ${Math.max(10, settings.fontSize - 2)}pt; }
+          .web-preview a { font-size: inherit; }
+          .signature { break-inside: avoid; }
+          .signature p:last-child { margin-top: 16mm; }
+          .contents ol { list-style: none; padding: 0; }
+          .toc-level-2 { padding-left: 5mm !important; } .toc-level-3 { padding-left: 10mm !important; }
+          .toc-page { float: right; min-width: 2.5em; text-align: right; color: #494958; }
+          </style></head><body class="collection">
+          <header class="cover"><h1>üK-Arbeit</h1>${title ? `<p class="work-title">${html(title)}</p>` : ''}
+          <div class="profile">${cover.map((line) => `<p>${html(line)}</p>`).join('')}</div></header>
+          <nav class="contents" aria-label="Inhaltsverzeichnis"><h2>Inhaltsverzeichnis</h2><ol>${contents}</ol></nav>
+          <article>${body}</article></body></html>`,
+        images: input.images,
+      },
+      warnings,
+    };
+  }
+
+  function renderArticle(j: ExportJournal, chapterTitle?: string, chapterId?: string): string {
+    bookJournalId = input.register?.length ? j.id : undefined;
+    seenMarks.clear();
+    missingImage = false;
+    const metadata = journalMetaLines(j, input.author)
+      .map(
+        (line) =>
+          `<p>${line
+            .map(([label, value]) =>
+              label ? `<strong>${html(label)}:</strong> ${html(value)}` : html(value),
+            )
+            .join(' · ')}</p>`,
+      )
+      .join('');
+    const sections = j.sections
+      .map(({ heading, doc }) => {
+        const tag = input.chapters ? 'h3' : 'h2';
+        const title = heading ? `<${tag}>${html(heading)}</${tag}>` : '';
+        const body = hasContent(doc) ? render(doc) : heading ? '<p class="empty">–</p>' : '';
+        return `${title}${body}`;
+      })
+      .join('');
+    const title = displayTitle(j.title);
+    if (missingImage)
+      warnings.push(`«${title}»: Ein Bild wurde nicht gefunden und ist als «[Bild fehlt]» markiert.`);
+    const tag = input.chapters ? 'h2' : 'h1';
+    const chapter = chapterTitle ? `<h1 id="${chapterId}">${html(chapterTitle)}</h1>` : '';
+    const label = [j.kind === 'uek_arbeit' ? 'üK-Arbeit' : '', j.draftLabel].filter(Boolean).join(' · ');
+    const target = ` id="journal-${html(j.id)}"`;
+    return `<article${input.chapters ? '' : target}>${chapter}<${tag}${input.chapters ? target : ''}>${html(title)}</${tag}><div class="meta">${label ? `<p>${html(label)}</p>` : ''}${metadata}</div>${sections}</article>`;
+  }
+  const byId = new Map(input.journals.map((j) => [j.id, j]));
+  const articles = input.chapters
+    ? input.chapters
+        .map((chapter, i) =>
+          chapter.ids
+            .map((id, j) => renderArticle(byId.get(id)!, j === 0 ? chapter.title : undefined, `chapter-${i}`))
+            .join(''),
         )
-        .join('');
-      const sections = j.sections
-        .map(({ heading, doc }) => {
-          const title = heading ? `<h2>${html(heading)}</h2>` : '';
-          const body = hasContent(doc) ? render(doc) : heading ? '<p class="empty">–</p>' : '';
-          return `${title}${body}`;
-        })
-        .join('');
-      const title = displayTitle(j.title);
-      if (missingImage)
-        warnings.push(`«${title}»: Ein Bild wurde nicht gefunden und ist als «[Bild fehlt]» markiert.`);
-      return `<article id="journal-${html(j.id)}"><h1>${html(title)}</h1><div class="meta">${metadata}</div>${sections}</article>`;
-    })
+        .join('')
+    : input.journals.map((j) => renderArticle(j)).join('');
+  const contents = input.chapters
+    ?.map(
+      (chapter, i) =>
+        `<li>${tocLink(`chapter-${i}`, chapter.title, true)}<ol>${chapter.ids.map((id) => `<li>${tocLink(`journal-${id}`, displayTitle(byId.get(id)!.title), true)}</li>`).join('')}</ol></li>`,
+    )
     .join('');
+  const register = input.register?.length
+    ? `<article><h1 id="book-register">Register</h1>${input.register
+        .map(
+          ({ title, entries }) =>
+            `<h2>${html(title)}</h2><ul>${entries.map(({ label, references }) => `<li>${html(label)} · ${references.map(({ journalId, markId }) => tocLink(markId ? markBookmarkFor(journalId, markId) : `journal-${journalId}`, displayTitle(byId.get(journalId)!.title), true)).join(', ')}</li>`).join('')}</ul>`,
+        )
+        .join('')}</article>`
+    : '';
 
   const title = input.collection
     ? collectionTitle(input.collection.title)
     : displayTitle(input.journals[0]!.title);
-  const cover = input.collection ? renderCover(input.journals, input.author, input.collection) : '';
+  const cover = input.collection
+    ? renderCover(
+        input.journals,
+        input.author,
+        input.collection,
+        contents === undefined
+          ? undefined
+          : contents + (register ? `<li>${tocLink('book-register', 'Register', true)}</li>` : ''),
+      )
+    : '';
   return {
     document: {
       html: `<!doctype html><html lang="de-CH"><head><meta charset="utf-8"><title>${html(title)}</title>
-      <style>${STYLES}</style></head><body class="${input.collection ? 'collection' : ''}">${cover}${articles}</body></html>`,
+      <style>${STYLES}</style></head><body class="${input.collection ? 'collection' : ''}">${cover}${articles}${register}</body></html>`,
       images: input.images,
     },
     warnings,

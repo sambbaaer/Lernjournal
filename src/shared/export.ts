@@ -46,6 +46,8 @@ export const DEFAULT_COLLECTION_TITLE = 'Lerndokumentation';
 export const COLLECTION_LIMITS = { maxJournals: 500, maxTitleLength: 150 } as const;
 
 export type ExportFormat = 'docx' | 'pdf';
+export type BookOptions = { includeDrafts: boolean; includeArchived: boolean };
+export type CollectionMode = 'qv' | 'selection';
 export const DEFAULT_QV_MINIMUM = 12; // QUELLEN 2.3 / R-08
 
 // Hinweis zum Inhaltsverzeichnis. Die Seitenzahlen kennt erst Word (es
@@ -63,6 +65,7 @@ export const ExportResultSchema = z.discriminatedUnion('status', [
     fileName: z.string(),
     bytes: z.number().int().nonnegative(),
     warnings: z.array(z.string()),
+    summary: z.string().optional(),
   }),
   z.object({ status: z.literal('canceled') }),
 ]);

@@ -5,9 +5,11 @@ import { handleRovingKeys } from '../shell/roving';
 import { McpSettings } from './McpSettings';
 import { SettingsPanel } from './SettingsPanel';
 import { TemplateManager } from '../templates/TemplateManager';
+import { UekSettingsPanel } from '../uek/UekSettingsPanel';
 
 const tabs: { id: SettingsTab; title: string }[] = [
   { id: 'general', title: 'Allgemein' },
+  { id: 'uek', title: 'üK-Arbeiten' },
   { id: 'templates', title: 'Vorlagen' },
   { id: 'mcp', title: 'MCP' },
 ];
@@ -27,7 +29,7 @@ export function SettingsTabs() {
       <div
         role="tablist"
         aria-label="Einstellungsbereiche"
-        className="flex gap-1 border-b border-border"
+        className="flex flex-wrap gap-1 border-b border-border"
         onKeyDown={(event) => handleRovingKeys(event, 'horizontal', '[role="tab"]')}
       >
         {tabs.map((tab) => {
@@ -72,6 +74,14 @@ export function SettingsTabs() {
             Vorlagen gehören zu einem Projekt. Zuerst ein Projekt öffnen.
           </p>
         )}
+      </div>
+      <div
+        role="tabpanel"
+        id={`${id}-panel-uek`}
+        aria-labelledby={`${id}-tab-uek`}
+        hidden={state.settingsTab !== 'uek'}
+      >
+        {state.project && <UekSettingsPanel key={state.project.id} />}
       </div>
       <div
         role="tabpanel"

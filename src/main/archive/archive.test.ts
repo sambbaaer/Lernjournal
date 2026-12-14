@@ -143,6 +143,30 @@ async function importInto(file: string, dir = path.join(root, 'ziel')) {
 }
 
 describe('Export: versioniertes ZIP mit Prüfsummen', () => {
+  it('übergibt üK-Arbeiten und weist manipulierte QV-Werte auch bei korrekten Hashes ab', async () => {
+    const src = await sampleProject();
+    const work = src.journals.createUek(2);
+    const file = path.join(root, 'uek.ajournal');
+    await src.archive.exportTo(file);
+    const target = await importInto(file);
+    expect(target.journals.get(work.id)).toMatchObject({
+      kind: 'uek_arbeit',
+      uek: { slot: 2 },
+      qvSelected: false,
+    });
+    const changed = rezip(
+      file,
+      (files) =>
+        patchDb(
+          files,
+          `PRAGMA ignore_check_constraints = ON; UPDATE journal SET qv_selected = 1 WHERE id = '${work.id}';`,
+        ),
+      { fixHashes: true },
+    );
+    await expect(src.archive.importTo(changed, path.join(root, 'manipuliert'))).rejects.toMatchObject({
+      code: 'database',
+    });
+  });
   it('enthält Datenbank, alle Bilder und ein Manifest mit Version, Zeit, Grössen und SHA-256', async () => {
     const { src, file, result } = await exported();
     expect(result).toMatchObject({ journals: 3, media: 2, warnings: [] });

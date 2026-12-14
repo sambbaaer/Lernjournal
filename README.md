@@ -21,7 +21,8 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - «Gespeichert» in der Statusleiste zeigt den bestätigten Speicherstand an und öffnet die Liste der Projektsicherungen zur Wiederherstellung. Daneben steht ein Word-typischer Dokument-Zoom (`80–150 %`, `Strg+Mausrad`, `Strg++`/`Strg+-`/`Strg+0`).
 - Optionale, konfigurierbare Windows-11-Erinnerung (Opt-in im Einrichtungsassistenten und in den Einstellungen, Standard 30 Tage) mit den Aktionen «Neues Journal» und «Nicht jetzt».
 - Lokaler Projektordner; vollständiger portabler `.ajournal`-ZIP-Export.
-- PDF und bearbeitbares Word als Einzel- oder Sammelexport. Für die IPA/QV vorgemerkte Journale lassen sich im Export übernehmen und als PDF zusammenstellen.
+- Vier Exportkarten führen zu PDF und bearbeitbarem Word für «QV-Abgabe», «Fachbuch», «Eigene Auswahl» und «üK-Arbeit». Die QV-Abgabe übernimmt die vorgemerkten Lernberichte.
+- «üK-Arbeiten» für Print mit Titelblatt, Vorlage, Zeichenzähler und freiwilligen Hinweisen. Einzelne Arbeiten lassen sich für den Druck oder die digitale Abgabe exportieren. Sie sind auch im Fachbuch und in der Suche auffindbar.
 - Weblinks lassen sich als Vorschaukarte einfügen. Die verfügbare Seitenvorschau wird beim Einfügen abgerufen und mit der ausgeschriebenen Adresse in Journal, Word und PDF gezeigt.
 - Zeichen-Bausteine für Bogenoffset, Farbwerk und Bogenlauf. Die Drehrichtung lässt sich je Zylinder und Walze umstellen oder ausblenden.
 - Fachspezifische Bausteine unter «Einfügen»: Hinweisboxen «Merke», «Achtung», «Tipp», abhakbare Checklisten, Rechenblock (Gegeben → Formel → Rechnung → Ergebnis) und Störungstabelle (Symptom → Ursache → Massnahme).
@@ -33,7 +34,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - Schnellsuche mit Strg+Umschalt+K über Journale, Schlagwörter, Text und Befehle. Startseite mit Fortschritt (Journale pro Semester, QV-Vormerkungen) ohne doppelte Listen.
 - Einstellbares Farbschema mit Hell, Dunkel und Systemeinstellung.
 - Optionaler lokaler MCP-Zugang unter «Einstellungen → MCP». Vorhandene Journale suchen, lesen, überarbeiten und verknüpfen. Neue Entwürfe lassen sich separat freigeben. Für Claude Desktop per Erweiterung mit einem Klick eingerichtet. [Was ist MCP und wie richte ich es ein?](docs/MCP.md).
-- Eigenständige Windows-Titelleiste mit App-Symbol, nativen Fensterknöpfen und globaler Journalsuche (`Strg+F` oder `Strg+Umschalt+F`). Im Fachbuch lassen sich abgeschlossene Journale und gekennzeichnete Entwürfe direkt lesen und nach Themen, Fachbegriffen und Merkstellen erschliessen.
+- Eigenständige Windows-Titelleiste mit App-Symbol, nativen Fensterknöpfen und globaler Journalsuche (`Strg+F` oder `Strg+Umschalt+F`). Im Fachbuch führen das Inhaltsverzeichnis zu den Themenkapiteln und das Register A–Z zu Fachbegriffen, Schlagwörtern und Merkstellen. In der Leseansicht lässt sich zwischen den Einträgen blättern.
 - Schweizer Hochdeutsch: «…», ss statt ß.
 
 ## Für Coding-Agents

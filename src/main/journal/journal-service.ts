@@ -6,10 +6,12 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_JOURNAL_TEMPLATE,
+  EMPTY_DOCUMENT,
   isJournalReadOnly,
   JOURNAL_READ_ONLY_NOTICE,
   type JournalDetail,
   type JournalMeta,
+  type JournalKind,
   type JournalSummary,
   type JournalTemplateId,
   type Sections,
@@ -21,6 +23,9 @@ import { transaction, type Db } from '../db/connection';
 import type { LinkService } from '../links/link-service';
 import type { MediaService } from '../media/media-service';
 import { SearchIndex } from '../search/search-index';
+import { UEK_SECTIONS, type UekWork } from '@shared/uek';
+import { analyzeUek } from '@shared/uek-analysis';
+import { readUekSettings, UEK_COVER_COLUMNS } from './uek-data';
 
 type Row = {
   id: string;
@@ -28,6 +33,7 @@ type Row = {
   template: JournalTemplateId;
   work_date: string;
   status: JournalSummary['status'];
+  kind: JournalKind;
   qv_selected: 0 | 1;
   learning_place: JournalSummary['learningPlace'];
   school_year_override: number | null;
@@ -40,7 +46,7 @@ type Row = {
 type Assigned = { categoryIds: string[]; tagIds: string[] };
 
 const COLUMNS =
-  'id, title, template, work_date, status, qv_selected, learning_place, school_year_override, sections_json, created_at, updated_at, completed_at';
+  'id, title, template, work_date, status, kind, qv_selected, learning_place, school_year_override, sections_json, created_at, updated_at, completed_at';
 
 export class JournalNotFoundError extends Error {
   constructor(id: string) {
@@ -98,14 +104,38 @@ export class JournalService {
     return map;
   }
 
-  private toSummary(r: Row, start: string | null, assigned?: Assigned): JournalSummary {
+  private toSummary(
+    r: Row,
+    start: string | null,
+    assigned?: Assigned,
+    covers?: Map<string, UekWork>,
+  ): JournalSummary {
     const a = assigned ?? this.assignments(r.id).get(r.id);
+    const cover =
+      r.kind === 'uek_arbeit'
+        ? covers
+          ? covers.get(r.id)
+          : (this.db.prepare(`SELECT ${UEK_COVER_COLUMNS} FROM uek_work WHERE journal_id = ?`).get(r.id) as
+              UekWork | undefined)
+        : undefined;
     return {
       id: r.id,
       title: r.title,
       template: r.template,
       workDate: r.work_date,
       status: r.status,
+      kind: r.kind,
+      ...(cover && {
+        uek: {
+          slot: cover.slot,
+          mainTopic: cover.mainTopic,
+          course: cover.course,
+          className: cover.className,
+          dueDate: cover.dueDate,
+          school: cover.school,
+          analysis: analyzeUek(JSON.parse(r.sections_json) as Sections),
+        },
+      }),
       qvSelected: r.qv_selected === 1,
       learningPlace: r.learning_place,
       schoolYear: effectiveSchoolYear(start, r.work_date, r.school_year_override),
@@ -124,6 +154,8 @@ export class JournalService {
 
   setQvSelected(id: string, selected: boolean): JournalSummary {
     // Vormerken ändert weder den redaktionellen Stand noch den Suchtext.
+    if (this.row(id).kind === 'uek_arbeit')
+      throw new InvalidContentError('üK-Arbeiten gehören nicht zur QV-Abgabe.');
     const result = this.db
       .prepare('UPDATE journal SET qv_selected = ? WHERE id = ?')
       .run(Number(selected), id);
@@ -142,15 +174,27 @@ export class JournalService {
     this.search.sync(id);
   }
 
-  list(options: { includeArchived: boolean }): JournalSummary[] {
-    const where = options.includeArchived ? '' : "WHERE status <> 'archived'";
+  list(options: { includeArchived: boolean; kind?: JournalKind }): JournalSummary[] {
+    const where = [
+      options.includeArchived ? '' : "status <> 'archived'",
+      options.kind ? 'kind = ?' : '',
+    ].filter(Boolean);
     const rows = this.db
-      .prepare(`SELECT ${COLUMNS} FROM journal ${where} ORDER BY work_date DESC, updated_at DESC`)
-      .all() as Row[];
+      .prepare(
+        `SELECT ${COLUMNS} FROM journal ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY work_date DESC, updated_at DESC`,
+      )
+      .all(...(options.kind ? [options.kind] : [])) as Row[];
     const start = this.apprenticeshipStart();
     const assigned = this.assignments();
     const none: Assigned = { categoryIds: [], tagIds: [] };
-    return rows.map((r) => this.toSummary(r, start, assigned.get(r.id) ?? none));
+    const covers = new Map(
+      (
+        this.db.prepare(`SELECT journal_id, ${UEK_COVER_COLUMNS} FROM uek_work`).all() as (UekWork & {
+          journal_id: string;
+        })[]
+      ).map((cover) => [cover.journal_id, cover]),
+    );
+    return rows.map((r) => this.toSummary(r, start, assigned.get(r.id) ?? none, covers));
   }
 
   get(id: string): JournalDetail {
@@ -163,34 +207,64 @@ export class JournalService {
   }
 
   create(
-    input: { title?: string; workDate?: string; template?: JournalTemplateId; sections?: Sections } = {},
+    input: {
+      title?: string;
+      workDate?: string;
+      template?: JournalTemplateId;
+      sections?: Sections;
+      uekSlot?: number;
+    } = {},
   ): JournalDetail {
     const id = randomUUID();
     const ts = this.now().toISOString();
     const template = input.template ?? DEFAULT_JOURNAL_TEMPLATE;
+    const isUek = input.uekSlot !== undefined;
     if (input.sections) validateSections(input.sections);
     transaction(this.db, () => {
+      if (
+        input.uekSlot !== undefined &&
+        (input.uekSlot > readUekSettings(this.db).slots ||
+          this.db.prepare('SELECT 1 FROM uek_work WHERE slot = ?').get(input.uekSlot))
+      ) {
+        throw new InvalidContentError('Dieser Platz ist nicht verfügbar.');
+      }
       this.db
         .prepare(
-          `INSERT INTO journal (id, title, template, work_date, status, learning_place, sections_json, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 'draft', 'betrieb', ?, ?, ?)`,
+          `INSERT INTO journal (id, title, template, work_date, status, learning_place, sections_json, created_at, updated_at, kind)
+           VALUES (?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
           input.title ?? '',
           template,
           input.workDate ?? localIsoDate(this.now()),
+          isUek ? 'uek' : 'betrieb',
           JSON.stringify(input.sections ?? newJournalSections(template)),
           ts,
           ts,
+          isUek ? 'uek_arbeit' : 'lernbericht',
         );
+      if (input.uekSlot !== undefined)
+        this.db.prepare('INSERT INTO uek_work (journal_id, slot) VALUES (?, ?)').run(id, input.uekSlot);
       this.syncFts(id);
     });
     return this.get(id);
   }
 
+  createUek(slot: number): JournalDetail {
+    const sections = UEK_SECTIONS.map(({ id, heading, counted }) => ({
+      id,
+      heading,
+      countForUek: counted,
+      doc: EMPTY_DOCUMENT,
+    }));
+    return this.create({ uekSlot: slot, template: 'blank', sections });
+  }
+
   updateMeta(id: string, meta: JournalMeta): JournalSummary {
     this.assertEditable(id);
+    const isUek = this.row(id).kind === 'uek_arbeit';
+    if (meta.uek && !isUek) throw new InvalidContentError('Das Titelblatt gehört zu einer üK-Arbeit.');
     transaction(this.db, () => {
       this.db
         .prepare(
@@ -200,11 +274,19 @@ export class JournalService {
         .run(
           meta.title,
           meta.workDate,
-          meta.learningPlace,
+          isUek ? 'uek' : meta.learningPlace,
           meta.schoolYearOverride,
           this.now().toISOString(),
           id,
         );
+      if (meta.uek) {
+        const { mainTopic, course, className, dueDate, school } = meta.uek;
+        this.db
+          .prepare(
+            'UPDATE uek_work SET main_topic = ?, course = ?, class_name = ?, due_date = ?, school = ? WHERE journal_id = ?',
+          )
+          .run(mainTopic, course, className, dueDate, school, id);
+      }
       this.syncFts(id);
     });
     return this.toSummary(this.row(id), this.apprenticeshipStart());
@@ -228,7 +310,11 @@ export class JournalService {
   assertEditable(id: string): void {
     const row = this.row(id);
     if (isJournalReadOnly({ status: row.status, completedAt: row.completed_at }))
-      throw new InvalidContentError(JOURNAL_READ_ONLY_NOTICE);
+      throw new InvalidContentError(
+        row.kind === 'uek_arbeit'
+          ? 'Diese üK-Arbeit ist als abgegeben markiert. Wähle «Wieder als Entwurf», um sie zu bearbeiten.'
+          : JOURNAL_READ_ONLY_NOTICE,
+      );
   }
 
   setStatus(id: string, status: JournalSummary['status']): JournalSummary {
@@ -252,6 +338,8 @@ export class JournalService {
   // übernommen, Verknüpfungen nicht (die beziehen sich auf das Original).
   duplicate(id: string): JournalDetail {
     const src = this.row(id);
+    if (src.kind === 'uek_arbeit')
+      throw new InvalidContentError('Lege eine weitere üK-Arbeit über einen freien Platz an.');
     const newId = randomUUID();
     const ts = this.now().toISOString();
     let copiedFiles: string[] = [];
@@ -329,7 +417,7 @@ export class JournalService {
   // Bleibt es unberührt, verwirft die Oberfläche es beim Verlassen. Geprüft
   // wird hier, im Hauptprozess: nie ein Journal löschen, das jemand bearbeitet hat.
   private untouchedSql(alias = 'j'): string {
-    return `${alias}.status = 'draft' AND ${alias}.title = '' AND ${alias}.updated_at = ${alias}.created_at
+    return `${alias}.kind = 'lernbericht' AND ${alias}.status = 'draft' AND ${alias}.title = '' AND ${alias}.updated_at = ${alias}.created_at
       AND ${alias}.qv_selected = 0 AND ${alias}.completed_at IS NULL AND ${alias}.school_year_override IS NULL
       AND NOT EXISTS (SELECT 1 FROM journal_category c WHERE c.journal_id = ${alias}.id)
       AND NOT EXISTS (SELECT 1 FROM journal_tag t WHERE t.journal_id = ${alias}.id)

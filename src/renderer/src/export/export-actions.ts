@@ -1,11 +1,18 @@
 // Word-Export aus Sicht der Oberfläche (AJ-12 Einzel-, AJ-13 Sammel-DOCX):
 // Ausstehendes speichern, dann den Hauptprozess exportieren lassen. Reine Ablauf-Logik ohne React, damit sie
 // mit Vitest prüfbar ist (window.lernjournal wird im Test ersetzt).
-import { formatFileSize, type ExportFormat, type ExportResult } from '@shared/export';
+import {
+  formatFileSize,
+  type BookOptions,
+  type CollectionMode,
+  type ExportFormat,
+  type ExportResult,
+} from '@shared/export';
+import type { UekVariant } from '@shared/uek';
 import type { IpcResult } from '@shared/ipc';
 
 export type ExportOutcome =
-  | { kind: 'saved'; fileName: string; size: string; warnings: string[] }
+  | { kind: 'saved'; fileName: string; size: string; warnings: string[]; summary?: string }
   | { kind: 'canceled' }
   | { kind: 'error'; message: string };
 
@@ -28,6 +35,7 @@ export function outcomeOf(res: IpcResult<ExportResult> | null, format: ExportFor
     fileName: res.data.fileName,
     size: formatFileSize(res.data.bytes),
     warnings: res.data.warnings,
+    ...(res.data.summary && { summary: res.data.summary }),
   };
 }
 
@@ -66,9 +74,32 @@ export function exportCollection(
   title: string,
   saveFirst: () => Promise<boolean>,
   format: ExportFormat = 'docx',
+  mode?: CollectionMode,
 ): Promise<ExportOutcome> {
   return runExport(format, saveFirst, () => {
     const api = window.lernjournal.export;
-    return api[format === 'pdf' ? 'collectionPdf' : 'collectionDocx']({ ids, title, noticeAccepted: true });
+    return api[format === 'pdf' ? 'collectionPdf' : 'collectionDocx']({
+      ids,
+      title,
+      noticeAccepted: true,
+      ...(mode && { mode }),
+    });
   });
+}
+
+export function exportUek(
+  id: string,
+  variant: UekVariant,
+  saveFirst: () => Promise<boolean>,
+  format: ExportFormat,
+) {
+  return runExport(format, saveFirst, () =>
+    window.lernjournal.export.uek({ id, variant, format, noticeAccepted: true }),
+  );
+}
+
+export function exportBook(options: BookOptions, saveFirst: () => Promise<boolean>, format: ExportFormat) {
+  return runExport(format, saveFirst, () =>
+    window.lernjournal.export.book({ ...options, format, noticeAccepted: true }),
+  );
 }

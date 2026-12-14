@@ -228,7 +228,7 @@ export type EditorMenuState = {
     numbers: boolean;
   };
   // Geöffnetes Journal (null in Vorlagen o. ä.)
-  journal: { qvSelected: boolean; completed: boolean; inCollection: boolean } | null;
+  journal: { qvSelected: boolean; completed: boolean; inCollection: boolean; isUek?: boolean } | null;
 };
 
 export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
@@ -382,13 +382,19 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
         item(act, 'tags', 'Schlagwörter …', Tags),
         item(act, 'links', 'Verwandtes Journal verknüpfen …', Link2),
         SEP,
-        item(act, 'qv', 'Für QV vormerken', Star, {
-          checked: j.qvSelected,
-          hint: 'Auswahl der Lernberichte fürs QV',
+        ...(!j.isUek
+          ? [
+              item(act, 'qv', 'Für QV vormerken', Star, {
+                checked: j.qvSelected,
+                hint: 'Auswahl der Lernberichte fürs QV',
+              }),
+            ]
+          : []),
+        item(act, 'completed', j.isUek ? 'Abgegeben' : 'Abgeschlossen', CircleCheck, {
+          checked: j.completed,
         }),
-        item(act, 'completed', 'Abgeschlossen', CircleCheck, { checked: j.completed }),
         SEP,
-        item(act, 'save-template', 'Als Vorlage speichern …', LayoutTemplate),
+        ...(!j.isUek ? [item(act, 'save-template', 'Als Vorlage speichern …', LayoutTemplate)] : []),
         item(
           act,
           'collection-add',
@@ -492,23 +498,30 @@ export type JournalMenuState = {
   qvSelected: boolean;
   inCollection: boolean;
   canDelete: boolean;
+  isUek?: boolean;
 };
 
 export function buildJournalMenu(j: JournalMenuState, act: Act): MenuEntry[] {
   return compact([
     item(act, 'open', 'Öffnen', FolderOpen, { shortcut: 'Enter' }),
-    item(act, 'duplicate', 'Duplizieren', Copy, { hint: 'Neues Journal mit gleichem Aufbau' }),
+    ...(!j.isUek
+      ? [item(act, 'duplicate', 'Duplizieren', Copy, { hint: 'Neues Journal mit gleichem Aufbau' })]
+      : []),
     SEP,
     { kind: 'heading', label: 'Lernjournal' },
-    item(act, 'qv', 'Für QV vormerken', Star, {
-      feature: true,
-      checked: j.qvSelected,
-      hint: 'Auswahl der Lernberichte fürs QV',
-    }),
+    ...(!j.isUek
+      ? [
+          item(act, 'qv', 'Für QV vormerken', Star, {
+            feature: true,
+            checked: j.qvSelected,
+            hint: 'Auswahl der Lernberichte fürs QV',
+          }),
+        ]
+      : []),
     ...(j.status === 'archived'
       ? []
       : [
-          item(act, 'completed', 'Abgeschlossen', CircleCheck, {
+          item(act, 'completed', j.isUek ? 'Abgegeben' : 'Abgeschlossen', CircleCheck, {
             feature: true,
             checked: j.status === 'completed',
           }),
@@ -527,9 +540,13 @@ export function buildJournalMenu(j: JournalMenuState, act: Act): MenuEntry[] {
     item(act, 'export-pdf', 'Als PDF exportieren …', FileDown),
     item(act, 'export-word', 'Als Word exportieren …', FileDown),
     SEP,
-    j.status === 'archived'
-      ? item(act, 'restore', 'Wiederherstellen', ArchiveRestore)
-      : item(act, 'archive', 'Archivieren', Archive, { hint: 'Ausgeblendet, bleibt aber erhalten' }),
+    ...(j.isUek
+      ? []
+      : [
+          j.status === 'archived'
+            ? item(act, 'restore', 'Wiederherstellen', ArchiveRestore)
+            : item(act, 'archive', 'Archivieren', Archive, { hint: 'Ausgeblendet, bleibt aber erhalten' }),
+        ]),
     ...(j.canDelete ? [item(act, 'delete', 'Löschen …', Trash2, { danger: true, shortcut: 'Delete' })] : []),
   ]);
 }

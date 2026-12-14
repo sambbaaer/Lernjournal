@@ -189,7 +189,12 @@ test('Merkstelle: markieren, im Fachbuch finden, zurück ins Journal', async () 
   await editor('Durchführung').locator('.lj-merkstelle').waitFor();
 
   await nav('Fachbuch').click();
+  await page.getByRole('button', { name: 'Inhaltsverzeichnis', exact: true }).click();
   await page.getByRole('button', { name: /^Merkstellen/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Merkstellen nach Anfangsbuchstaben' })
+    .getByRole('button', { name: 'F', exact: true })
+    .click();
   const entry = page.getByText('Feuchtwerk einstellen', { exact: true });
   await entry.waitFor();
   assert.deepEqual(await runAxe(page), []);

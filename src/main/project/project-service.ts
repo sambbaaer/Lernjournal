@@ -13,6 +13,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { FolderKind, OpenResult, Profile, ProjectInfo } from '@shared/ipc';
+import type { UekSettings } from '@shared/uek';
+import { readUekSettings } from '../journal/uek-data';
 import { checkIntegrity, openDatabase, transaction, type Db } from '../db/connection';
 import { UnknownContentError } from '../db/content-check';
 import { migrate, NewerSchemaError } from '../db/migrations';
@@ -258,6 +260,11 @@ export class ProjectService {
     return this.info().profile;
   }
 
+  updateUekSettings(settings: UekSettings): UekSettings {
+    this.db.prepare('UPDATE project SET uek_settings = ?').run(JSON.stringify(settings));
+    return settings;
+  }
+
   info(): ProjectInfo {
     if (!this.current) throw new Error('Kein Projekt geöffnet');
     const { db, dir, migratedFromVersion } = this.current;
@@ -283,7 +290,9 @@ export class ProjectService {
           specialization: Profile['specialization'];
         }
       | undefined;
-    const { n } = db.prepare('SELECT count(*) AS n FROM journal').get() as { n: number };
+    const { n } = db.prepare("SELECT count(*) AS n FROM journal WHERE kind = 'lernbericht'").get() as {
+      n: number;
+    };
     return {
       id: p.id,
       title: p.title,
@@ -297,6 +306,7 @@ export class ProjectService {
       },
       syncProvider: detectSyncProvider(dir, this.deps.env),
       journalCount: n,
+      uekSettings: readUekSettings(db),
       migratedFromVersion,
       lastExportAt: p.last_export_at,
       exportReminderUntil: p.export_reminder_snoozed_until,

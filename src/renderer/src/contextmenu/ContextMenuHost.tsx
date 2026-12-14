@@ -168,6 +168,7 @@ export function ContextMenuHost() {
             {
               status: j.status,
               qvSelected: j.qvSelected,
+              isUek: Boolean(j.uek),
               inCollection: s.collection.ids.includes(j.id),
               canDelete: journalDeleteHandler() !== null && row.matches('tr'),
             },
@@ -246,6 +247,7 @@ export function ContextMenuHost() {
         journal: summary
           ? {
               qvSelected: summary.qvSelected,
+              isUek: Boolean(summary.uek),
               completed: summary.status === 'completed',
               inCollection: s.collection.ids.includes(summary.id),
             }

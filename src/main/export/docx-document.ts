@@ -56,6 +56,7 @@ export type DocumentInput = {
   // Erste Seite ist eine Titelseite (Sammel-DOCX, AJ-13): ohne Fusszeile und
   // mit den Formatvorlagen «Titel», «Untertitel» und «Inhaltsverzeichnisüberschrift».
   titlePage?: boolean;
+  subject?: string;
 };
 
 // Formatvorlagen nur für Titelseite und Inhaltsverzeichnis. Eingebaute Namen
@@ -94,7 +95,7 @@ function titlePageStyles(font: string): IParagraphStyleOptions[] {
 }
 
 // Fusszeile: «Lerndokumentation – Name» links, «Seite X von Y» rechts
-function footer(author: ExportAuthor, design: DocxDesign): Footer {
+function footer(author: ExportAuthor, design: DocxDesign, subject = 'Lerndokumentation'): Footer {
   const name = author.displayName.trim();
   const style = { size: 16, color: COLOR_MUTED }; // 8 pt
   return new Footer({
@@ -103,7 +104,7 @@ function footer(author: ExportAuthor, design: DocxDesign): Footer {
         border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'BFBFBF', space: 4 } },
         tabStops: [{ type: TabStopType.RIGHT, position: cmToTwips(textWidthCm(design)) }],
         children: [
-          new TextRun({ text: name ? `Lerndokumentation – ${name}` : 'Lerndokumentation', ...style }),
+          new TextRun({ text: name ? `${subject} – ${name}` : subject, ...style }),
           new TextRun({
             children: ['\tSeite ', PageNumber.CURRENT, ' von ', PageNumber.TOTAL_PAGES],
             ...style,
@@ -117,13 +118,14 @@ function footer(author: ExportAuthor, design: DocxDesign): Footer {
 export function buildDocument(input: DocumentInput): Document {
   const { design, author } = input;
   const size = Math.round(design.fontSizePt * 2); // docx rechnet in halben Punkten
+  const uek = input.subject === 'üK-Arbeit';
   const font = design.font;
   const margin = cmToTwips(design.marginCm);
   return new Document({
     creator: author.displayName.trim() || 'Lernjournal',
     lastModifiedBy: author.displayName.trim() || 'Lernjournal',
     title: input.title,
-    subject: 'Lerndokumentation',
+    subject: input.subject ?? 'Lerndokumentation',
     description: 'Exportiert aus Lernjournal (inoffizielles Hilfsmittel)',
     features: { updateFields: input.updateFields ?? false },
     // Formatvorlagen über die eingebauten IDs (Heading1, Caption …): Deutsches
@@ -136,11 +138,11 @@ export function buildDocument(input: DocumentInput): Document {
           paragraph: { spacing: { after: 120 } },
         },
         heading1: {
-          run: { font, size: 32, bold: true, color: COLOR_HEADING },
+          run: { font, size: uek ? size + 8 : 32, bold: true, color: COLOR_HEADING },
           paragraph: { keepNext: true, spacing: { before: 0, after: 120 } },
         },
         heading2: {
-          run: { font, size: 26, bold: true, color: COLOR_SECTION },
+          run: { font, size: uek ? size + 4 : 26, bold: true, color: COLOR_SECTION },
           paragraph: { keepNext: true, spacing: { before: 320, after: 100 } },
         },
         heading3: {
@@ -148,7 +150,7 @@ export function buildDocument(input: DocumentInput): Document {
           paragraph: { keepNext: true, spacing: { before: 200, after: 60 } },
         },
         heading4: {
-          run: { font, size, bold: true, italics: true },
+          run: { font, size: uek ? size + 2 : size, bold: true, italics: true },
           paragraph: { keepNext: true, spacing: { before: 160, after: 40 } },
         },
         hyperlink: { run: { color: '0563C1', underline: {} } },
@@ -159,7 +161,7 @@ export function buildDocument(input: DocumentInput): Document {
           name: 'caption', // eingebauter Name → «Beschriftung»
           basedOn: 'Normal',
           next: 'Normal',
-          run: { size: Math.max(16, size - 4), italics: true, color: '404040' },
+          run: { size: Math.max(uek ? 20 : 16, size - 4), italics: true, color: '404040' },
           paragraph: { spacing: { before: 60, after: 200 } },
         },
         {
@@ -185,8 +187,11 @@ export function buildDocument(input: DocumentInput): Document {
           },
         },
         footers: input.titlePage
-          ? { default: footer(author, design), first: new Footer({ children: [new Paragraph({})] }) }
-          : { default: footer(author, design) },
+          ? {
+              default: footer(author, design, input.subject),
+              first: new Footer({ children: [new Paragraph({})] }),
+            }
+          : { default: footer(author, design, input.subject) },
         children: input.children,
       },
     ],

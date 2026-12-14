@@ -15,6 +15,7 @@ import { SCHEMA_V4 } from './schema-v4';
 import { migrateJournalSections } from './schema-v5';
 import { SCHEMA_V6 } from './schema-v6';
 import { migrateOwnTemplates } from './schema-v8';
+import { SCHEMA_V10 } from './schema-v10';
 import { assertKnownContent } from './content-check';
 import { transaction, type Db } from './connection';
 import { fillSearchIndex } from '../search/search-index';
@@ -57,6 +58,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 8, name: 'Eigene Journalvorlagen', up: migrateOwnTemplates },
   // Neuer Editor-Knoten im Journal-JSON, Tabellenstruktur bleibt gleich.
   { version: 9, name: 'Weblink-Vorschaukarten', up: () => {} },
+  { version: 10, name: 'üK-Arbeiten (AJ-46 bis AJ-52)', up: (db) => db.exec(SCHEMA_V10) },
 ];
 
 export const LATEST_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

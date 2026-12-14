@@ -176,6 +176,9 @@ export function GlobalSearch({ available }: { available: boolean }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">
                     {hit.title.trim() ? <Marked text={hit.title} /> : displayTitle('')}
+                    {state.journals.some((journal) => journal.id === hit.id && journal.uek) && (
+                      <small className="ml-2 font-semibold text-accent-strong">üK-Arbeit</small>
+                    )}
                   </span>
                   <span className="block truncate text-xs text-ink-muted">
                     {hit.snippet ? (

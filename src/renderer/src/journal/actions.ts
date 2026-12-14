@@ -71,7 +71,7 @@ export async function setJournalStatus(
     d({ type: 'journalUpserted', journal: res.data });
     const msg = {
       draft: 'Wieder als Entwurf markiert.',
-      completed: 'Als abgeschlossen markiert.',
+      completed: res.data.uek ? 'Als abgegeben markiert.' : 'Als abgeschlossen markiert.',
       archived: 'Archiviert.',
     };
     d({ type: 'notice', text: msg[status] });

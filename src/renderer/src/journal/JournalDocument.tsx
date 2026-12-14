@@ -29,6 +29,9 @@ import {
   type Sections,
 } from '@shared/journal';
 import { sectionHint } from '@shared/journal-templates';
+import { DEFAULT_UEK_SETTINGS, UEK_SECTIONS } from '@shared/uek';
+import { analyzeUek, countsForUek, uekHints } from '@shared/uek-analysis';
+import { UekHints } from '../uek/UekView';
 import { effectiveSchoolYear } from '@shared/school-year';
 import { useApp } from '../state/AppContext';
 import { SectionEditor } from '../editor/SectionEditor';
@@ -52,11 +55,21 @@ const MAX_WAIT_MS = 10_000; // SPEC: bei Dauertippen spätestens alle 10 s
 const currentTime = () => Date.now();
 
 function metaOf(j: JournalDetail): JournalMeta {
+  const { uek } = j;
   return {
     title: j.title,
     workDate: j.workDate,
     learningPlace: j.learningPlace,
     schoolYearOverride: j.schoolYearOverride,
+    ...(uek && {
+      uek: {
+        mainTopic: uek.mainTopic,
+        course: uek.course,
+        className: uek.className,
+        dueDate: uek.dueDate,
+        school: uek.school,
+      },
+    }),
   };
 }
 
@@ -65,10 +78,14 @@ const actionButton =
 
 export function JournalDocument({ journal }: { journal: JournalDetail }) {
   const { state, dispatch } = useApp();
+  const isUek = Boolean(journal.uek);
   const isCompleted = isJournalReadOnly(journal);
   const statusPending = state.journalStatusPending.includes(journal.id);
   const readOnly = isCompleted || statusPending;
-  const explainReadOnly = () => dispatch({ type: 'notice', text: JOURNAL_READ_ONLY_NOTICE });
+  const readOnlyNotice = isUek
+    ? 'Diese üK-Arbeit ist als abgegeben markiert. Wähle «Wieder als Entwurf», um sie zu bearbeiten.'
+    : JOURNAL_READ_ONLY_NOTICE;
+  const explainReadOnly = () => dispatch({ type: 'notice', text: readOnlyNotice });
   // Im Platzhalter getippter Titel (Strg+N, AJ-17) – nur beim ersten Anzeigen
   // dieses Journals übernommen, danach gilt das eigene Titelfeld
   const [typedTitle] = useState(() =>
@@ -81,6 +98,16 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
   );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sectionLayout, setSectionLayout] = useState(journal.sections);
+  const analysis = state.uekLive?.id === journal.id ? state.uekLive.analysis : journal.uek?.analysis;
+  const [initialSections] = useState(journal.sections);
+  useEffect(() => {
+    if (!isUek || sectionLayout === initialSections) return;
+    const timer = setTimeout(
+      () => dispatch({ type: 'uekLive', id: journal.id, analysis: analyzeUek(sectionLayout) }),
+      220,
+    );
+    return () => clearTimeout(timer);
+  }, [dispatch, initialSections, isUek, journal.id, sectionLayout]);
   const [confirmRemove, setConfirmRemove] = useState<JournalSection | null>(null);
   const [addedSection, setAddedSection] = useState<string | null>(null);
   // Abschnitte im Moment von «Als Vorlage speichern» (null = Dialog zu)
@@ -298,20 +325,20 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
   const editingSection = sectionLayout.find(({ id }) => id === state.journalSectionForm?.sectionId);
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 lg:py-8">
+    <div className="workspace-frame journal-writing py-6 lg:py-8">
       <article
         className="document-paper border border-border bg-surface px-5 py-6 sm:px-8 sm:py-8 lg:px-11"
-        aria-label="Journal"
+        aria-label={isUek ? 'üK-Arbeit' : 'Journal'}
       >
         <label htmlFor="journal-title" className="sr-only">
-          Titel des Journals
+          {isUek ? 'Thema der üK-Arbeit' : 'Titel des Journals'}
         </label>
         <input
           ref={titleRef}
           id="journal-title"
           value={meta.title}
           maxLength={200}
-          placeholder="Titel des Journals"
+          placeholder={isUek ? 'Thema der üK-Arbeit' : 'Titel des Journals'}
           readOnly={readOnly}
           onDoubleClick={isCompleted ? explainReadOnly : undefined}
           onChange={(e) => change({ ...meta, title: e.target.value })}
@@ -327,6 +354,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             <span className="inline-flex items-center gap-1 rounded-full border border-accent px-2 py-0.5 text-xs text-accent-strong">
               <Sparkles aria-hidden="true" size={12} /> Neu
             </span>
+          ) : isUek ? (
+            <span className="font-semibold">{isCompleted ? 'Abgegeben' : 'Entwurf'}</span>
           ) : (
             <StatusBadge status={journal.status} />
           )}
@@ -353,11 +382,23 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
               </>
             ) : (
               <>
-                <CircleCheck aria-hidden="true" size={17} className="shrink-0" /> Als abgeschlossen markieren
+                <CircleCheck aria-hidden="true" size={17} className="shrink-0" />{' '}
+                {isUek ? 'Als abgegeben markieren' : 'Als abgeschlossen markieren'}
               </>
             )}
           </button>
-          <QvMarkButton journal={journal} />
+          {isUek ? (
+            <button
+              type="button"
+              className="rounded-sm border border-border-strong px-3 py-1.5 text-sm hover:bg-hover"
+              aria-haspopup="dialog"
+              onClick={() => dispatch({ type: 'openExport', journalIds: [journal.id], uek: 'choose' })}
+            >
+              Exportieren …
+            </button>
+          ) : (
+            <QvMarkButton journal={journal} />
+          )}
           <button
             type="button"
             aria-expanded={state.journalDetailsOpen}
@@ -377,40 +418,44 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             aria-label="Journal-Aktionen"
             className="flex items-center border-l border-border-subtle pl-1"
           >
-            <button
-              type="button"
-              className={actionButton}
-              aria-label="Als Vorlage speichern"
-              data-command="save-template"
-              title="Als Vorlage speichern"
-              aria-haspopup="dialog"
-              onClick={() => setSavingTemplate(sectionsRef.current)}
-            >
-              <LayoutTemplate aria-hidden="true" size={16} />
-            </button>
-            <button
-              type="button"
-              className={actionButton}
-              aria-label="Duplizieren"
-              title="Duplizieren"
-              onClick={async () => {
-                if (await flush()) void duplicateJournal(dispatch, journal.id);
-              }}
-            >
-              <Copy aria-hidden="true" size={16} />
-            </button>
-            {journal.status !== 'archived' && (
-              <button
-                type="button"
-                className={actionButton}
-                aria-label="Archivieren"
-                title="Archivieren"
-                onClick={async () => {
-                  if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
-                }}
-              >
-                <Archive aria-hidden="true" size={16} />
-              </button>
+            {!isUek && (
+              <>
+                <button
+                  type="button"
+                  className={actionButton}
+                  aria-label="Als Vorlage speichern"
+                  data-command="save-template"
+                  title="Als Vorlage speichern"
+                  aria-haspopup="dialog"
+                  onClick={() => setSavingTemplate(sectionsRef.current)}
+                >
+                  <LayoutTemplate aria-hidden="true" size={16} />
+                </button>
+                <button
+                  type="button"
+                  className={actionButton}
+                  aria-label="Duplizieren"
+                  title="Duplizieren"
+                  onClick={async () => {
+                    if (await flush()) void duplicateJournal(dispatch, journal.id);
+                  }}
+                >
+                  <Copy aria-hidden="true" size={16} />
+                </button>
+                {journal.status !== 'archived' && (
+                  <button
+                    type="button"
+                    className={actionButton}
+                    aria-label="Archivieren"
+                    title="Archivieren"
+                    onClick={async () => {
+                      if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
+                    }}
+                  >
+                    <Archive aria-hidden="true" size={16} />
+                  </button>
+                )}
+              </>
             )}
             <button
               type="button"
@@ -426,7 +471,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
         {isCompleted && (
           <p className="mt-3 flex items-center gap-2 rounded-md border border-border bg-ribbon px-3 py-2 text-sm text-ink">
             <LockKeyhole aria-hidden="true" size={16} className="shrink-0" />
-            {JOURNAL_READ_ONLY_NOTICE}
+            {readOnlyNotice}
           </p>
         )}
         <JournalDetails
@@ -437,8 +482,62 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           readOnly={readOnly}
         />
 
+        {meta.uek && (
+          <fieldset className="mt-4 rounded-md border border-border p-3 text-sm">
+            <legend className="px-1 font-semibold">Titelblatt</legend>
+            <p className="mb-3 text-ink-muted">
+              {state.project?.profile.displayName.trim() || 'Für den Druck fehlt der Name im Profil.'}
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ['mainTopic', 'Hauptthema', 200],
+                  ['course', 'üK', 200],
+                  ['className', 'Klasse', 100],
+                  ['dueDate', 'Abgabetermin', 10],
+                  ['school', 'Schule', 200],
+                ] as const
+              ).map(([key, label, max]) => (
+                <label key={key} className="flex min-w-0 flex-col gap-1">
+                  {label}
+                  <input
+                    className="min-w-0 rounded-sm border border-border-strong bg-surface px-2 py-1.5"
+                    type={key === 'dueDate' ? 'date' : 'text'}
+                    value={meta.uek?.[key] ?? ''}
+                    maxLength={max}
+                    readOnly={readOnly}
+                    onChange={(event) => {
+                      if (meta.uek)
+                        change({
+                          ...meta,
+                          uek: {
+                            ...meta.uek,
+                            [key]: key === 'dueDate' ? event.target.value || null : event.target.value,
+                          },
+                        });
+                    }}
+                    onBlur={() => void flush()}
+                  />
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {meta.uek && analysis && (
+          <div className="mt-3">
+            <UekHints
+              hints={uekHints(
+                meta.title,
+                meta.uek,
+                analysis,
+                state.project?.uekSettings ?? DEFAULT_UEK_SETTINGS,
+                state.project?.profile.displayName ?? '',
+              )}
+            />
+          </div>
+        )}
         <div className="mt-4 border-t border-border">
-          {sectionLayout.map(({ id, heading, doc }, index) => (
+          {sectionLayout.map(({ id, heading, doc, countForUek }, index) => (
             <section
               key={id}
               aria-labelledby={heading ? `sec-${id}` : undefined}
@@ -451,7 +550,27 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
                   </h2>
                 )}
                 {!readOnly && (
-                  <div className="ml-auto">
+                  <div className="ml-auto flex flex-wrap items-center gap-2">
+                    {isUek && (
+                      <label className="flex items-center gap-1 text-xs text-ink-muted">
+                        <input
+                          type="checkbox"
+                          aria-label={`${heading ?? `Abschnitt ${index + 1}`} zählt zum Umfang`}
+                          className="accent-accent"
+                          checked={countsForUek({ id, countForUek })}
+                          onChange={(event) =>
+                            changeLayout(
+                              sectionsRef.current.map((section) =>
+                                section.id === id
+                                  ? { ...section, countForUek: event.target.checked }
+                                  : section,
+                              ),
+                            )
+                          }
+                        />
+                        Zählt zum Umfang
+                      </label>
+                    )}
                     <JournalSectionActions
                       label={heading ?? `Abschnitt ${index + 1}`}
                       canMoveUp={index > 0}
@@ -467,7 +586,11 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
                 key={readOnly ? 'lesen' : 'bearbeiten'}
                 journalId={journal.id}
                 label={heading ?? 'Inhalt'}
-                hint={sectionHint(journal.template, id, heading)}
+                hint={
+                  isUek
+                    ? (UEK_SECTIONS.find((section) => section.id === id)?.hint ?? '')
+                    : sectionHint(journal.template, id, heading)
+                }
                 content={doc as JSONContent}
                 autofocus={addedSection === id}
                 readOnly={readOnly}
@@ -490,7 +613,8 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             <JournalInsertMenu journalId={journal.id} />
           </div>
         )}
-        {!readOnly &&
+        {!isUek &&
+          !readOnly &&
           state.templates.suggestion?.signature ===
             templateSignature(sectionLayout.map((section) => section.heading)) && (
             <TemplateSuggestionBar className="mt-5" />

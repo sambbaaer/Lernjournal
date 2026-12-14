@@ -2,7 +2,7 @@
 // Aktionen wirken auf die ausgewählte Zeile (wie in Office-Dateilisten).
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Archive, ArchiveRestore, Copy, FileDown, FolderOpen, Search, Trash2 } from 'lucide-react';
-import { LEARNING_PLACE_LABELS, type JournalSummary } from '@shared/journal';
+import { LEARNING_PLACE_LABELS, learningReports, type JournalSummary } from '@shared/journal';
 import { JOURNAL_TEMPLATES } from '@shared/journal-templates';
 import { registerJournalDelete } from '../contextmenu/registry';
 import { useApp } from '../state/AppContext';
@@ -56,7 +56,7 @@ export function JournalList() {
   }, [state.journals]);
 
   const rows = useMemo(
-    () => state.journals.filter((j) => matchesFilter(j, filter)),
+    () => learningReports(state.journals).filter((j) => matchesFilter(j, filter)),
     [state.journals, filter],
   );
   const filtered = isFiltered({ ...filter, text: '' });
@@ -229,7 +229,7 @@ export function JournalList() {
 
       {rows.length === 0 ? (
         <p className="rounded-md border border-dashed border-border bg-surface px-4 py-8 text-center text-sm text-ink-muted">
-          {state.journals.length === 0
+          {learningReports(state.journals).length === 0
             ? 'Noch keine Journale. Mit «Neues Journal» (Strg+N) legst du das erste an.'
             : 'Keine Journale für diese Auswahl.'}
         </p>

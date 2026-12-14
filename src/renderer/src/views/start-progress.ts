@@ -4,13 +4,13 @@
 //    nicht noch einmal unter «Offene Entwürfe».
 //  - Fortschritt: Journale pro Lehrjahr und Semester, QV-Vormerkungen
 //    gegenüber der konfigurierbaren Mindestzahl (nie hart codiert, AGENTS.md).
-import type { JournalSummary } from '@shared/journal';
+import { learningReports, type JournalSummary } from '@shared/journal';
 import { computeSchoolYear } from '@shared/school-year';
 
 export const RECENT_COUNT = 5;
 
 export function startLists(journals: readonly JournalSummary[]) {
-  const active = journals.filter((j) => j.status !== 'archived');
+  const active = learningReports(journals).filter((j) => j.status !== 'archived');
   const recent = [...active].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT_COUNT);
   const shown = new Set(recent.map((j) => j.id));
   // Weitere Entwürfe, älteste Bearbeitung zuerst: die bleiben sonst liegen
@@ -46,7 +46,7 @@ export function startProgress(
   apprenticeshipStart: string | null,
   qvMinimum: number,
 ): StartProgress {
-  const active = journals.filter((j) => j.status !== 'archived');
+  const active = learningReports(journals).filter((j) => j.status !== 'archived');
   const years: YearProgress[] = ([1, 2, 3, 4] as const).map((year) => ({
     year,
     semester1: 0,

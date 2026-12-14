@@ -66,6 +66,7 @@ export function JournalDetails({
           <label className="flex flex-col gap-1">
             <span className="text-ink-muted">Lernort</span>
             <select
+              disabled={journal.kind === 'uek_arbeit'}
               value={meta.learningPlace}
               onChange={(e) =>
                 onChange({ ...meta, learningPlace: e.target.value as JournalMeta['learningPlace'] })
@@ -106,7 +107,8 @@ export function JournalDetails({
       {!readOnly && <TaxonomyFields journal={journal} />}
       <LinkFields journalId={journal.id} readOnly={readOnly} />
       <p className="mt-3 text-xs text-ink-muted">
-        Ausgangsvorlage · {JOURNAL_TEMPLATES[journal.template].label}
+        Ausgangsvorlage ·{' '}
+        {journal.kind === 'uek_arbeit' ? 'üK-Arbeit' : JOURNAL_TEMPLATES[journal.template].label}
       </p>
     </div>
   );

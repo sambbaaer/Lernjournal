@@ -23,6 +23,7 @@
 import { rm } from 'node:fs/promises';
 import { backup } from 'node:sqlite';
 import { validateSections } from '@shared/editor-schema';
+import { verifyUekData } from '../journal/uek-data';
 import {
   DEFAULT_JOURNAL_TEMPLATE,
   JournalId,
@@ -257,6 +258,13 @@ export function verifyImportedDatabase(file: string, expectedVersion: number): V
     }
     const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
     if (count('SELECT count(*) AS n FROM project') !== 1) throw manipulated('Projektangaben fehlen');
+    if (version >= 10) {
+      try {
+        verifyUekData(db);
+      } catch {
+        throw manipulated('ungültige Angaben zu üK-Arbeiten');
+      }
+    }
 
     // IDs: die Oberfläche spricht Journale, Kategorien, Schlagwörter und
     // Bilder über UUIDs an (IPC-Vertrag) – andere IDs wären nicht bedienbar

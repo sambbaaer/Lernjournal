@@ -15,6 +15,10 @@ import { fachbegriff } from '@shared/fachwissen/erkennen';
 
 // Welcher Ausschnitt des Fachbuchs ist gewählt?
 export type FachbuchScope =
+  | { kind: 'contents' }
+  | { kind: 'terms' }
+  | { kind: 'tags' }
+  | { kind: 'uek' }
   | { kind: 'all' }
   | { kind: 'category'; id: string }
   | { kind: 'uncategorized' } // «noch einordnen»
@@ -31,7 +35,11 @@ export type FachbuchState = {
   includeArchived: boolean;
 };
 
-export const INITIAL_FACHBUCH: FachbuchState = { query: '', scope: { kind: 'all' }, includeArchived: false };
+export const INITIAL_FACHBUCH: FachbuchState = {
+  query: '',
+  scope: { kind: 'contents' },
+  includeArchived: false,
+};
 
 export function sameScope(a: FachbuchScope, b: FachbuchScope): boolean {
   if (a.kind !== b.kind) return false;
@@ -54,6 +62,12 @@ export function inScope(j: JournalSummary, scope: FachbuchScope, terms?: TermJou
   switch (scope.kind) {
     case 'all':
       return true;
+    case 'uek':
+      return Boolean(j.uek);
+    case 'contents':
+    case 'terms':
+    case 'tags':
+      return false;
     case 'category':
       return j.categoryIds.includes(scope.id);
     case 'uncategorized':
@@ -76,6 +90,14 @@ export function scopeLabel(scope: FachbuchScope, taxonomy: Taxonomy): string {
   switch (scope.kind) {
     case 'all':
       return 'Alle Journale';
+    case 'contents':
+      return 'Inhaltsverzeichnis';
+    case 'terms':
+      return 'Fachbegriffe';
+    case 'tags':
+      return 'Schlagwörter';
+    case 'uek':
+      return 'üK-Arbeiten';
     case 'uncategorized':
       return 'Ohne Kategorie';
     case 'merkstellen':
@@ -193,12 +215,14 @@ export function filterMerkstellen(
 }
 
 // Nach Anfangsbuchstaben gruppiert (wie ein Register); Umlaute zum Grundbuchstaben
-export function groupByLetter(list: readonly Merkstelle[]): { letter: string; items: Merkstelle[] }[] {
-  const groups = new Map<string, Merkstelle[]>();
-  for (const m of list) {
-    const first = searchKey(m.term).charAt(0).toUpperCase();
-    const letter = /[A-Z]/.test(first) ? first : '#';
-    groups.set(letter, [...(groups.get(letter) ?? []), m]);
+export function groupByLetter<T>(list: readonly T[], label: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of list) {
+    const first = searchKey(label(item)).charAt(0).toUpperCase();
+    const letter = /^[A-Z]$/.test(first) ? first : '#';
+    const group = groups.get(letter);
+    if (group) group.push(item);
+    else groups.set(letter, [item]);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)))

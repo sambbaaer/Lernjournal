@@ -33,7 +33,9 @@
 // Die Funktionen hier sind rein (keine Datei-, DB- oder Electron-Zugriffe):
 // Bilder kommen bereits geladen über `media`, Titel verlinkter Journale über
 // `linkTitles`. Dadurch ist die Abbildung mit Golden Files testbar.
+import { createHash } from 'node:crypto';
 import {
+  Bookmark,
   AlignmentType,
   BorderStyle,
   ExternalHyperlink,
@@ -120,6 +122,11 @@ export function bookmarkFor(journalId: string): string {
   return `j_${journalId.replace(/[^A-Za-z0-9]/g, '')}`.slice(0, 40);
 }
 
+export function markBookmarkFor(journalId: string, markId: string): string {
+  const digest = createHash('sha256').update(`${journalId}:${markId}`).digest('hex');
+  return `m_${digest.slice(0, 32)}`;
+}
+
 // Zeichen, die in XML 1.0 verboten sind (Steuerzeichen, einzelne Surrogate,
 // U+FFFE/U+FFFF). Sie können über Einfügen aus anderen Programmen in den Text
 // geraten; im DOCX würde Word sonst «unlesbarer Inhalt» melden.
@@ -166,6 +173,7 @@ export type ContentContext = {
   figureNo: number;
   // Startwerte nummerierter Listen ≠ 1 (je eine eigene Nummerierungsvorlage)
   listStarts: Set<number>;
+  bookMarks?: { journalId: string; seen: Set<string> };
 };
 
 export function createContentContext(input: {
@@ -256,6 +264,14 @@ function inlineChildren(
       continue;
     }
     const link = node.marks?.find((m) => m.type === 'link');
+    if (ctx.bookMarks) {
+      for (const mark of node.marks ?? []) {
+        const id = mark.attrs?.id;
+        if (mark.type !== 'merkstelle' || typeof id !== 'string' || ctx.bookMarks.seen.has(id)) continue;
+        ctx.bookMarks.seen.add(id);
+        out.push(new Bookmark({ id: markBookmarkFor(ctx.bookMarks.journalId, id), children: [] }));
+      }
+    }
     const href = String(link?.attrs?.['href'] ?? '');
     const targetId = journalIdFromHref(href);
     if (!link || tagIdFromHref(href)) {
@@ -657,10 +673,18 @@ function blocks(nodes: TiptapNode[] | undefined, ctx: ContentContext, scope: Sco
         // Editor-Überschrift 2 → Word «Überschrift 3», Editor-3 → «Überschrift 4».
         // Überschrift 1 und 2 sind Journaltitel und Abschnitte (Inhaltsverzeichnis).
         const level = Number(node.attrs?.['level'] ?? 2);
+        const exportLevel = node.attrs?.exportHeadingLevel;
         out.push(
           new Paragraph({
-            heading: level <= 2 ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_4,
-            children: inlineChildren(node.content, ctx, scope),
+            heading:
+              exportLevel === 0
+                ? undefined
+                : exportLevel === 2
+                  ? HeadingLevel.HEADING_2
+                  : exportLevel === 3 || level <= 2
+                    ? HeadingLevel.HEADING_3
+                    : HeadingLevel.HEADING_4,
+            children: inlineChildren(node.content, ctx, exportLevel === 0 ? { ...scope, bold: true } : scope),
           }),
         );
         break;

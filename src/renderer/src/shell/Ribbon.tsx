@@ -16,7 +16,7 @@ import { JournalPicker } from '../journal/JournalPicker';
 import { useApp } from '../state/AppContext';
 import { commands } from '../state/commands';
 import { formatShortcut } from '../state/shortcuts';
-import { activeLinkKind, inTable, RIBBON, ribbonTabs, type RibbonCtx } from './ribbon-items';
+import { activeLinkKind, inTable, RIBBON, ribbonTabs, UEK_RIBBON, type RibbonCtx } from './ribbon-items';
 import { RibbonToolbar } from './RibbonToolbar';
 import { handleRovingKeys } from './roving';
 
@@ -131,7 +131,10 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
         >
           <RibbonToolbar
             key={activeTab}
-            groups={RIBBON[activeTab]}
+            groups={
+              (state.view === 'journal' && state.openJournal?.uek ? UEK_RIBBON[activeTab] : undefined) ??
+              RIBBON[activeTab]
+            }
             ctx={ctx}
             label={`Befehle ${tabs.find((t) => t.id === activeTab)?.label ?? ''}`}
           />

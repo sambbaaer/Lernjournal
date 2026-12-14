@@ -77,3 +77,15 @@ Mit dem Installer aus dem letzten CI-Lauf (Artefakt `lernjournal-windows`). Erge
 | `6763d01` (AJ-16b WIP) | ✔ | ✔; WACK PASS |
 
 Der abschliessende AJ-17-Commit ändert nur Dokumentation; die CI läuft dafür nicht (`paths-ignore` für `docs/**` und `*.md`). Massgeblich ist darum der Code-Stand `1a97ec8`.
+
+## üK-Arbeiten und Export (AJ-46 bis AJ-52)
+
+- 09.12.2026: `npm run check` mit 722 bestandenen Tests und zwei übersprungenen LibreOffice-Gegenproben. Die Windows-Ende-zu-Ende-Suite bestand 124 von 124 Tests.
+- `src/main/export/uek-export.test.ts` prüft Migration aus Datenformat 9, den SQL-Schutz, Suche, Zeichenzählung, QV-Auswahl und Dokumentaufbau.
+- `src/main/archive/archive.test.ts` und `src/main/backup/backup.test.ts` prüfen Übergabe, Manipulation und Wiederherstellung.
+- `e2e/uek.test.mjs` führt den Ablauf vom Anlegen über Autosave, Bild, Abgabestatus und Neustart bis zu den einzelnen Exportvarianten aus.
+- [x] Word 365: Die digitale üK-Testarbeit geöffnet und das Inhaltsverzeichnis aktualisiert. Drei A4-Seiten, 12 pt, Bildlegende, Seitenzahlen ab Seite 2 und beide Unterschriftsfelder bestätigt. Der Profilname fehlt in der digitalen Fassung.
+- [x] PDF-Druckvorschau: A4, Titelblatt ohne Seitenzahl, verlinktes Verzeichnis mit Zielseiten und Unterschriftsfelder geprüft.
+- [x] Word 365: Im Fachbuch-Testexport das üK-Kapitel im Inhaltsverzeichnis und fünf aktualisierte Seitenverweise im Register bestätigt.
+- [ ] Druckfassung auf A4 ausdrucken und Bindung prüfen.
+- [ ] üK-Ansicht und Zeichendetails unter Windows bei 200 %, mit Kontrastdesign und NVDA bedienen.

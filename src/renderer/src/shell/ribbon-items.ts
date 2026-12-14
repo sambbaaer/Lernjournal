@@ -564,3 +564,32 @@ export const RIBBON: Record<RibbonTab, RibbonGroup[]> = {
     },
   ],
 };
+
+export const UEK_RIBBON: Partial<Record<RibbonTab, RibbonGroup[]>> = {
+  journal: RIBBON.journal.map((group) =>
+    group.id === 'eigenschaften'
+      ? { ...group, items: group.items.map((item) => ({ ...item, label: 'Abgegeben' })) }
+      : group,
+  ),
+  exportieren: RIBBON.exportieren.map((group) =>
+    group.id === 'word'
+      ? {
+          ...group,
+          items: group.items
+            .filter((item) => item.id !== 'export-single')
+            .map((item) =>
+              item.id === 'pdf-single'
+                ? {
+                    ...item,
+                    label: 'üK-Arbeit exportieren',
+                    run: ({ state, dispatch }: RibbonCtx) => {
+                      if (state.openJournal)
+                        dispatch({ type: 'openExport', journalIds: [state.openJournal.id], uek: 'choose' });
+                    },
+                  }
+                : item,
+            ),
+        }
+      : group,
+  ),
+};

@@ -175,11 +175,8 @@ describe('Merkstellen im Fachbuch (AJ-33)', () => {
       '3D-Druck',
     ]);
     expect(filterMerkstellen(list, 'uberf', false).map((x) => x.term)).toEqual(['Überfüller']);
-    expect(groupByLetter(filterMerkstellen(list, '', true)).map((g) => g.letter)).toEqual([
-      'A',
-      'R',
-      'U',
-      '#',
-    ]);
+    expect(groupByLetter(filterMerkstellen(list, '', true), ({ term }) => term).map((g) => g.letter)).toEqual(
+      ['A', 'R', 'U', '#'],
+    );
   });
 });

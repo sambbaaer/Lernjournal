@@ -3,18 +3,19 @@
 // an einer Stelle und lassen sich ohne Oberfläche testen.
 
 // 'journal' = ein einzelnes Journal ist geöffnet (Dokumentansicht)
-export type View = 'start' | 'journale' | 'journal' | 'fachbuch' | 'export' | 'einstellungen';
+export type View = 'start' | 'journale' | 'journal' | 'uek' | 'fachbuch' | 'export' | 'einstellungen';
 export type RibbonTab = 'start' | 'einfuegen' | 'journal' | 'exportieren' | 'tabelle';
 export type BackstagePage = 'neu' | 'oeffnen' | 'importieren' | 'exportieren' | 'einstellungen' | 'info';
 
 import type { ProjectInfo } from '@shared/ipc';
 import { JOURNAL_REMINDER } from '@shared/backup';
-import { DEFAULT_QV_MINIMUM, type ExportFormat } from '@shared/export';
+import { DEFAULT_QV_MINIMUM, type BookOptions, type CollectionMode, type ExportFormat } from '@shared/export';
+import type { UekAnalysis, UekSettings, UekVariant } from '@shared/uek';
 import type { JournalDetail, JournalSummary } from '@shared/journal';
 import { EMPTY_LINKS, type JournalLinks } from '@shared/links';
 import { MCP_OFF, type McpStatus } from '@shared/mcp';
 import { EMPTY_TAXONOMY, type Taxonomy } from '@shared/taxonomy';
-import { DEFAULT_JOURNAL_TEMPLATE } from '@shared/journal';
+import { DEFAULT_JOURNAL_TEMPLATE, learningReports } from '@shared/journal';
 import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
@@ -42,6 +43,7 @@ export type AppState = {
   appearance: Appearance;
   accentColor: AccentColor;
   qvMinimum: number;
+  uekLive?: { id: string; analysis: UekAnalysis };
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
   // Opt-in Erinnerung für ein neues Journal (Standard: aus, 30 Tage)
@@ -135,6 +137,7 @@ export type AppState = {
   // damit die Auswahl erhalten bleibt, wenn man zwischendurch ein Journal
   // öffnet und zur Ansicht «Export» zurückkehrt.
   collection: CollectionState;
+  qvCollection: CollectionState | null;
   // Projektübergabe .ajournal (AJ-14): offener Dialog «Projekt übergeben»
   // bzw. «Projekt importieren». Bleibt beim Projektwechsel bestehen – der
   // Import öffnet das neue Projekt und zeigt danach im selben Dialog das Ergebnis.
@@ -148,11 +151,13 @@ export type AppState = {
 export type ArchiveDialogMode = 'export' | 'import';
 
 export type Appearance = 'light' | 'dark' | 'system';
-export type SettingsTab = 'general' | 'templates' | 'mcp';
+export type SettingsTab = 'general' | 'templates' | 'mcp' | 'uek';
 export type ExportDialogState = {
   journalIds: string[];
   format?: ExportFormat;
-  collection?: { title: string };
+  collection?: { title: string; mode?: CollectionMode };
+  book?: BookOptions;
+  uek?: UekVariant | 'choose';
 };
 export type CollectionState = { ids: string[]; title: string };
 export const INITIAL_COLLECTION: CollectionState = { ids: [], title: '' };
@@ -204,6 +209,7 @@ export const initialState: AppState = {
   revealMerkstelle: null,
   exportDialog: null,
   collection: INITIAL_COLLECTION,
+  qvCollection: null,
   archiveDialog: null,
   restoreDialog: null,
 };
@@ -235,6 +241,8 @@ export type Action =
   | { type: 'projectOpened'; project: ProjectInfo }
   | { type: 'projectClosed' }
   | { type: 'profileUpdated'; profile: ProjectInfo['profile'] }
+  | { type: 'uekSettingsUpdated'; settings: UekSettings }
+  | { type: 'uekLive'; id: string; analysis: UekAnalysis }
   | { type: 'openWizard' }
   | { type: 'closeWizard' }
   | { type: 'journalsLoaded'; journals: JournalSummary[] }
@@ -270,7 +278,12 @@ export type Action =
   | { type: 'closeMerkstelleDialog' }
   | ({ type: 'openExport' } & ExportDialogState)
   | { type: 'closeExport' }
-  | { type: 'collectionChanged'; change: Partial<CollectionState> }
+  | {
+      type: 'collectionChanged';
+      change: Partial<CollectionState>;
+      mode?: CollectionMode;
+      initial?: CollectionState;
+    }
   | { type: 'openArchive'; mode: ArchiveDialogMode }
   | { type: 'closeArchive' }
   | { type: 'openRestore'; backupId: string }
@@ -297,8 +310,8 @@ export function reducer(state: AppState, action: Action): AppState {
         autoTerms: action.enabled,
         // Ausgeschaltet: eine gewählte Fachbegriff-Ansicht im Fachbuch verlassen
         fachbuch:
-          !action.enabled && state.fachbuch.scope.kind === 'term'
-            ? { ...state.fachbuch, scope: { kind: 'all' } }
+          !action.enabled && (state.fachbuch.scope.kind === 'term' || state.fachbuch.scope.kind === 'terms')
+            ? { ...state.fachbuch, scope: { kind: 'contents' }, query: '' }
             : state.fachbuch,
       };
     case 'setJournalReminder':
@@ -444,6 +457,7 @@ export function reducer(state: AppState, action: Action): AppState {
         revealMerkstelle: null,
         exportDialog: null,
         collection: INITIAL_COLLECTION,
+        qvCollection: null,
         notice: p.migratedFromVersion
           ? 'Projekt auf das neue Datenformat aktualisiert. Eine Sicherung liegt im Ordner «backups».'
           : null,
@@ -478,6 +492,7 @@ export function reducer(state: AppState, action: Action): AppState {
         revealMerkstelle: null,
         exportDialog: null,
         collection: INITIAL_COLLECTION,
+        qvCollection: null,
       };
     case 'profileUpdated':
       return state.project ? { ...state, project: { ...state.project, profile: action.profile } } : state;
@@ -485,6 +500,14 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, wizardOpen: true, backstage: null };
     case 'closeWizard':
       return { ...state, wizardOpen: false };
+    case 'uekSettingsUpdated':
+      return state.project
+        ? { ...state, project: { ...state.project, uekSettings: action.settings } }
+        : state;
+    case 'uekLive':
+      return state.openJournal?.id === action.id
+        ? { ...state, uekLive: { id: action.id, analysis: action.analysis } }
+        : state;
     case 'journalsLoaded':
       return { ...state, journals: action.journals, journalsLoaded: true };
     case 'journalUpserted': {
@@ -516,7 +539,7 @@ export function reducer(state: AppState, action: Action): AppState {
         openJournal: state.openJournal?.id === action.id ? null : state.openJournal,
         saveStatus: state.openJournal?.id === action.id ? { kind: 'idle' } : state.saveStatus,
         journalDetailSave: state.openJournal?.id === action.id ? NO_DETAIL_WRITES : state.journalDetailSave,
-        view: state.openJournal?.id === action.id ? 'journale' : state.view,
+        view: state.openJournal?.id === action.id ? (state.openJournal.uek ? 'uek' : 'journale') : state.view,
       };
     }
     case 'openJournalTemplates':
@@ -597,6 +620,7 @@ export function reducer(state: AppState, action: Action): AppState {
       return {
         ...state,
         creatingJournal: null,
+        uekLive: undefined,
         openJournal: action.journal,
         journalDetailsOpen: state.openJournal?.id === action.journal.id && state.journalDetailsOpen,
         journalSectionForm: null,
@@ -644,13 +668,19 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, revealMerkstelle: action.id };
     case 'openExport':
       // Ohne Journal kein Dialog; das Datei-Menü schliesst (wie beim Navigieren)
-      return action.journalIds.length
+      return action.journalIds.length || action.book
         ? {
             ...state,
             exportDialog: {
               journalIds: action.journalIds,
               ...(action.format && { format: action.format }),
               ...(action.collection && { collection: action.collection }),
+              ...(action.book && { book: action.book }),
+              ...(!action.collection &&
+                !action.book &&
+                (action.uek || state.journals.some((j) => j.id === action.journalIds[0] && j.uek)) && {
+                  uek: action.uek ?? 'choose',
+                }),
             },
             backstage: null,
           }
@@ -658,7 +688,15 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'closeExport':
       return { ...state, exportDialog: null };
     case 'collectionChanged':
-      return { ...state, collection: { ...state.collection, ...action.change } };
+      return action.mode === 'qv'
+        ? {
+            ...state,
+            qvCollection: {
+              ...(state.qvCollection ?? action.initial ?? INITIAL_COLLECTION),
+              ...action.change,
+            },
+          }
+        : { ...state, collection: { ...state.collection, ...action.change } };
     case 'openArchive':
       // Das Datei-Menü schliesst; ein offener Word-Exportdialog ebenso (nur ein Dialog zugleich)
       return { ...state, archiveDialog: action.mode, backstage: null, exportDialog: null };
@@ -695,9 +733,10 @@ export function reducer(state: AppState, action: Action): AppState {
 // in den Einstellungen trotz vorhandener Journale).
 export function journalCounts(state: AppState): { total: number; archived: number } {
   if (!state.journalsLoaded) return { total: state.project?.journalCount ?? 0, archived: 0 };
+  const reports = learningReports(state.journals);
   return {
-    total: state.journals.length,
-    archived: state.journals.filter((j) => j.status === 'archived').length,
+    total: reports.length,
+    archived: reports.filter((j) => j.status === 'archived').length,
   };
 }
 
@@ -711,6 +750,7 @@ export function sortJournals(list: JournalSummary[]): JournalSummary[] {
 export const VIEW_LABELS: Record<View, string> = {
   start: 'Start',
   journale: 'Journale',
+  uek: 'üK-Arbeiten',
   journal: 'Journal',
   fachbuch: 'Fachbuch',
   export: 'Export',

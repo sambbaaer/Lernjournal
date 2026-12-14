@@ -9,6 +9,7 @@
 //   request  – was der Renderer schicken darf (wird im Hauptprozess geprüft)
 //   response – was zurückkommt (Typ für den Renderer)
 import { z } from 'zod';
+import { UekSettingsSchema, UekVariantSchema } from './uek';
 import {
   JournalDetailSchema,
   JournalId,
@@ -99,6 +100,7 @@ export const ProjectInfoSchema = z.object({
   profile: ProfileSchema,
   syncProvider: z.string().nullable(),
   journalCount: z.number().int(),
+  uekSettings: UekSettingsSchema.optional(),
   // Wurde beim Öffnen auf ein neues Datenformat umgebaut? (Hinweis an Nutzer)
   migratedFromVersion: z.number().int().nullable(),
   // Erinnerung an die Projektübergabe (AJ-15): letzte .ajournal-Übergabe und
@@ -141,6 +143,7 @@ const CollectionExportRequest = z.object({
     .max(COLLECTION_LIMITS.maxJournals)
     .refine((ids) => new Set(ids).size === ids.length, 'Ein Journal ist doppelt ausgewählt'),
   title: z.string().trim().max(COLLECTION_LIMITS.maxTitleLength),
+  mode: z.enum(['qv', 'selection']).optional(),
   noticeAccepted: z.literal(true),
 });
 
@@ -228,6 +231,11 @@ export const ipcContract = {
     response: z.object({ exportReminderUntil: z.string() }),
   },
   'profile:update': { request: ProfileSchema, response: ProfileSchema },
+  'project:updateUekSettings': { request: UekSettingsSchema, response: UekSettingsSchema },
+  'journal:createUek': {
+    request: z.strictObject({ slot: z.number().int().min(1).max(50) }),
+    response: JournalDetailSchema,
+  },
 
   // --- Journale (AJ-05) ---
   'journal:list': {
@@ -374,6 +382,24 @@ export const ipcContract = {
   // Ein Journal als Word-Dokument. Der Hauptprozess zeigt selbst den
   // Speichern-Dialog; der Renderer schickt nur die Journal-ID und bestätigt,
   // dass der Exporthinweis (R-10) angezeigt und angenommen wurde.
+  'export:uek': {
+    request: z.strictObject({
+      id: JournalId,
+      variant: UekVariantSchema,
+      format: z.enum(['pdf', 'docx']),
+      noticeAccepted: z.literal(true),
+    }),
+    response: ExportResultSchema,
+  },
+  'export:book': {
+    request: z.strictObject({
+      includeDrafts: z.boolean(),
+      includeArchived: z.boolean(),
+      format: z.enum(['pdf', 'docx']),
+      noticeAccepted: z.literal(true),
+    }),
+    response: ExportResultSchema,
+  },
   'export:journalDocx': {
     request: z.object({ id: JournalId, noticeAccepted: z.literal(true) }),
     response: ExportResultSchema,

@@ -465,6 +465,37 @@ describe('Wiederherstellen als neues Lernjournal', () => {
 });
 
 describe('Aktuelles Lernjournal ersetzen', () => {
+  it('stellt üK-Titelblatt, Abgabestatus und Projekteinstellungen zusammen wieder her', async () => {
+    const w = await sample();
+    const work = w.journals.createUek(3);
+    w.journals.updateMeta(work.id, {
+      title: 'Walzenstellen',
+      workDate: work.workDate,
+      learningPlace: 'uek',
+      schoolYearOverride: null,
+      uek: {
+        mainTopic: 'Druckwerk',
+        course: 'Offset',
+        className: 'MT 25',
+        dueDate: '2027-01-20',
+        school: 'Berufsfachschule',
+      },
+    });
+    w.journals.setStatus(work.id, 'completed');
+    w.projects.updateUekSettings({ ...w.projects.info().uekSettings!, slots: 2 });
+    const { backup } = await w.backups.backupNow();
+    const target = path.join(root, 'wiederhergestellt');
+    await w.backups.restoreAsNew(backup.id, target);
+    const restored = world();
+    await restored.projects.open(target);
+    expect(restored.projects.info().uekSettings).toMatchObject({ slots: 2 });
+    expect(restored.journals.get(work.id)).toMatchObject({
+      title: 'Walzenstellen',
+      status: 'completed',
+      uek: { slot: 3, className: 'MT 25', dueDate: '2027-01-20' },
+    });
+    await restored.backups.idle();
+  });
   it('sichert vorher den aktuellen Stand; beide Stände lassen sich wiederherstellen', async () => {
     const w = await sample();
     const atBackup = contentOf(w.projects.db);

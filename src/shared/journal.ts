@@ -1,5 +1,9 @@
 // Journal-Typen für Hauptprozess und Oberfläche (SPEC «Journal»).
 import { z } from 'zod';
+import { UekAnalysisSchema, UekCoverSchema, UekWorkSchema } from './uek';
+
+export const JournalKindSchema = z.enum(['lernbericht', 'uek_arbeit']);
+export type JournalKind = z.infer<typeof JournalKindSchema>;
 
 export const JOURNAL_STATUS = ['draft', 'completed', 'archived'] as const;
 export const LEARNING_PLACES = ['betrieb', 'uek', 'schule'] as const;
@@ -43,6 +47,7 @@ const SectionSchema = z.strictObject({
   id: z.union([z.enum(LEGACY_SECTION_KEYS), z.uuid()]),
   heading: z.string().trim().min(1).max(SECTION_HEADING_MAX).nullable(),
   doc: TiptapDoc,
+  countForUek: z.boolean().optional(),
 });
 export type JournalSection = z.infer<typeof SectionSchema>;
 export const SectionsSchema = z
@@ -57,6 +62,8 @@ export const JournalSummarySchema = z.object({
   workDate: z.string(),
   status: z.enum(JOURNAL_STATUS),
   qvSelected: z.boolean(),
+  kind: JournalKindSchema.optional(),
+  uek: UekWorkSchema.extend({ analysis: UekAnalysisSchema }).optional(),
   learningPlace: z.enum(LEARNING_PLACES),
   schoolYear: z.number().int().nullable(), // wirksam (manuell oder berechnet)
   schoolYearOverride: z.number().int().nullable(),
@@ -86,7 +93,12 @@ export const JournalMetaSchema = z.object({
   workDate: IsoDateString,
   learningPlace: z.enum(LEARNING_PLACES),
   schoolYearOverride: z.number().int().min(1).max(4).nullable(),
+  uek: UekCoverSchema.optional(),
 });
+
+export function learningReports<T extends Pick<JournalSummary, 'kind'>>(journals: readonly T[]): T[] {
+  return journals.filter((journal) => journal.kind !== 'uek_arbeit');
+}
 export type JournalMeta = z.infer<typeof JournalMetaSchema>;
 
 export const EMPTY_DOCUMENT: SectionDocument = { type: 'doc', content: [{ type: 'paragraph' }] };

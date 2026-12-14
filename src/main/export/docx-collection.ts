@@ -15,10 +15,25 @@
 //
 // Rein wie die übrigen Bausteine (keine Datei-, DB- oder Electron-Zugriffe),
 // damit das Dokument mit Golden Files prüfbar ist.
-import { Paragraph, TableOfContents, TextRun, type FileChild } from 'docx';
+import {
+  HeadingLevel,
+  InternalHyperlink,
+  Paragraph,
+  SimpleField,
+  TableOfContents,
+  TextRun,
+  type FileChild,
+} from 'docx';
 import { DEFAULT_COLLECTION_TITLE } from '@shared/export';
 import { SPECIALIZATION_LABELS, type Profile } from '@shared/ipc';
-import { cleanText, createContentContext, formatDateCH, type MediaResolver } from './docx-content';
+import {
+  bookmarkFor,
+  cleanText,
+  createContentContext,
+  formatDateCH,
+  markBookmarkFor,
+  type MediaResolver,
+} from './docx-content';
 import { buildDocument, DEFAULT_DESIGN, textWidthCm, type DocxDesign } from './docx-document';
 import { displayTitle, journalBlocks, type ExportAuthor, type ExportJournal } from './docx-journal';
 
@@ -37,7 +52,13 @@ export type CollectionDocumentInput = {
   linkTitles?: ReadonlyMap<string, string>;
   info: CollectionInfo;
   design?: DocxDesign;
+  chapters?: BookChapter[];
+  register?: BookRegister[];
 };
+
+export type BookChapter = { title: string; ids: string[] };
+export type BookReference = { journalId: string; markId?: string };
+export type BookRegister = { title: string; entries: { label: string; references: BookReference[] }[] };
 
 export function collectionTitle(title: string): string {
   return title.trim() || DEFAULT_COLLECTION_TITLE;
@@ -105,14 +126,14 @@ export function titlePageBlocks(
 // Verzeichnis nur verdreifachen (Word zeigt sie im Navigationsbereich).
 // `docx` füllt die Einträge vor (ohne Seitenzahlen) und markiert das Feld als
 // «zu aktualisieren»; Word ergänzt die Seitenzahlen beim Öffnen (updateFields).
-export function tocBlocks(): FileChild[] {
+export function tocBlocks(headingStyleRange = '1-1'): FileChild[] {
   return [
     new Paragraph({
       style: 'TOCHeading',
       pageBreakBefore: true,
       children: [new TextRun('Inhaltsverzeichnis')],
     }),
-    new TableOfContents('Inhaltsverzeichnis', { hyperlink: true, headingStyleRange: '1-1' }),
+    new TableOfContents('Inhaltsverzeichnis', { hyperlink: true, headingStyleRange }),
   ];
 }
 
@@ -129,13 +150,54 @@ export function buildCollectionDocument(input: CollectionDocumentInput): {
   });
   const warnings: string[] = [];
   const body: FileChild[] = [];
-  for (const journal of input.journals) {
+  function addJournal(journal: ExportJournal, pageBreakBefore: boolean) {
     // Hinweise je Journal sammeln und mit dem Titel versehen – im Sammel-DOCX
     // muss man wissen, WO ein Bild fehlt. Der Zähler (Abbildungen, Listen)
     // läuft dabei im gemeinsamen Kontext weiter.
     ctx.warnings = new Set();
-    body.push(...journalBlocks(journal, input.author, ctx, { pageBreakBefore: true }));
+    if (input.register?.length) ctx.bookMarks = { journalId: journal.id, seen: new Set() };
+    body.push(
+      ...journalBlocks(journal, input.author, ctx, {
+        pageBreakBefore,
+        underChapter: Boolean(input.chapters),
+      }),
+    );
     for (const w of ctx.warnings) warnings.push(`«${displayTitle(journal.title)}»: ${w}`);
+  }
+  if (input.chapters) {
+    const byId = new Map(input.journals.map((journal) => [journal.id, journal]));
+    for (const chapter of input.chapters) {
+      body.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_1,
+          pageBreakBefore: true,
+          text: cleanText(chapter.title),
+        }),
+      );
+      chapter.ids.forEach((id, i) => addJournal(byId.get(id)!, i > 0));
+    }
+  } else for (const journal of input.journals) addJournal(journal, true);
+  if (input.register?.length) {
+    body.push(new Paragraph({ heading: HeadingLevel.HEADING_1, pageBreakBefore: true, text: 'Register' }));
+    for (const register of input.register) {
+      body.push(new Paragraph({ heading: HeadingLevel.HEADING_2, text: register.title }));
+      for (const entry of register.entries) {
+        body.push(
+          new Paragraph({
+            children: [
+              new TextRun(`${cleanText(entry.label)}  `),
+              ...entry.references.flatMap(({ journalId, markId }, i) => {
+                const anchor = markId ? markBookmarkFor(journalId, markId) : bookmarkFor(journalId);
+                return [
+                  ...(i ? [new TextRun(', ')] : []),
+                  new InternalHyperlink({ anchor, children: [new SimpleField(`PAGEREF ${anchor}`)] }),
+                ];
+              }),
+            ],
+          }),
+        );
+      }
+    }
   }
   // Inhalt zuerst gebaut: Erst danach sind die Listen-Startwerte bekannt
   const doc = buildDocument({
@@ -143,7 +205,11 @@ export function buildCollectionDocument(input: CollectionDocumentInput): {
     author: input.author,
     design,
     ctx,
-    children: [...titlePageBlocks(input.journals, input.author, input.info), ...tocBlocks(), ...body],
+    children: [
+      ...titlePageBlocks(input.journals, input.author, input.info),
+      ...tocBlocks(input.chapters ? '1-2' : '1-1'),
+      ...body,
+    ],
     updateFields: true,
     titlePage: true,
   });

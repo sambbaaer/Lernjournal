@@ -1,5 +1,13 @@
 // Linke Navigation zwischen den Hauptansichten (SPEC «Navigation»).
-import { BookOpen, FileOutput, House, NotebookPen, Settings, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen,
+  FileOutput,
+  GraduationCap,
+  House,
+  NotebookPen,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
 import { useApp } from '../state/AppContext';
 import { VIEW_LABELS, type View } from '../state/app-state';
 import { handleRovingKeys } from './roving';
@@ -7,6 +15,7 @@ import { handleRovingKeys } from './roving';
 const ITEMS: { view: View; icon: LucideIcon }[] = [
   { view: 'start', icon: House },
   { view: 'journale', icon: NotebookPen },
+  { view: 'uek', icon: GraduationCap },
   { view: 'fachbuch', icon: BookOpen },
   { view: 'export', icon: FileOutput },
 ];
@@ -15,7 +24,9 @@ export function NavigationPane() {
   const { state, dispatch } = useApp();
   const button = (view: View, Icon: LucideIcon) => {
     // Ein geöffnetes Journal gehört zur Ansicht «Journale»
-    const current = state.view === view || (view === 'journale' && state.view === 'journal');
+    const current =
+      state.view === view ||
+      (state.view === 'journal' && view === (state.openJournal?.uek ? 'uek' : 'journale'));
     return (
       <li key={view}>
         <button

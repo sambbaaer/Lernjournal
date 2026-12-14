@@ -112,7 +112,9 @@ export class TemplateService {
 
   suggestion() {
     const rows = this.db
-      .prepare("SELECT template, sections_json, created_at FROM journal WHERE status <> 'archived'")
+      .prepare(
+        "SELECT template, sections_json, created_at FROM journal WHERE status <> 'archived' AND kind = 'lernbericht'",
+      )
       .all() as { template: JournalTemplateId; sections_json: string; created_at: string }[];
     const journals: JournalShape[] = [];
     for (const r of rows) {

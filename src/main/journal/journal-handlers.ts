@@ -7,6 +7,7 @@ type JournalChannels =
   | 'journal:list'
   | 'journal:get'
   | 'journal:create'
+  | 'journal:createUek'
   | 'journal:updateMeta'
   | 'journal:updateSections'
   | 'journal:setStatus'
@@ -24,6 +25,7 @@ export function createJournalHandlers(
     'journal:get': ({ id }) => journals.get(id),
     // Vorlage (oder Standardvorlage) in Startinhalt auflösen
     'journal:create': (req) => journals.create(templates.resolve(req?.template)),
+    'journal:createUek': ({ slot }) => journals.createUek(slot),
     'journal:updateMeta': ({ id, meta }) => journals.updateMeta(id, meta),
     'journal:updateSections': ({ id, sections }) => journals.updateSections(id, sections),
     'journal:setStatus': ({ id, status }) => journals.setStatus(id, status),

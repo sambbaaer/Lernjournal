@@ -72,6 +72,7 @@ type ProjectChannels =
   | 'project:close'
   | 'project:showFolder'
   | 'project:snoozeExportReminder'
+  | 'project:updateUekSettings'
   | 'profile:update';
 
 export function createProjectHandlers(deps: ProjectHandlerDeps): Pick<Handlers, ProjectChannels> {
@@ -155,5 +156,6 @@ export function createProjectHandlers(deps: ProjectHandlerDeps): Pick<Handlers, 
     }),
 
     'profile:update': (profile) => deps.service.updateProfile(profile),
+    'project:updateUekSettings': (settings) => deps.service.updateUekSettings(settings),
   };
 }

@@ -37,6 +37,7 @@ export interface LernjournalApi {
     showFolder: Call<'project:showFolder'>;
     // Erinnerung an die Projektübergabe ausblenden (AJ-15)
     snoozeExportReminder: Call<'project:snoozeExportReminder'>;
+    updateUekSettings: Call<'project:updateUekSettings'>;
   };
   profile: {
     update: Call<'profile:update'>;
@@ -58,6 +59,7 @@ export interface LernjournalApi {
     list: Call<'journal:list'>;
     get: Call<'journal:get'>;
     create: Call<'journal:create'>;
+    createUek: Call<'journal:createUek'>;
     updateMeta: Call<'journal:updateMeta'>;
     updateSections: Call<'journal:updateSections'>;
     setStatus: Call<'journal:setStatus'>;
@@ -92,6 +94,8 @@ export interface LernjournalApi {
   };
   // Word-Export (AJ-12 Einzel-DOCX, AJ-13 Sammel-DOCX)
   export: {
+    uek: Call<'export:uek'>;
+    book: Call<'export:book'>;
     journalDocx: Call<'export:journalDocx'>;
     journalPdf: Call<'export:journalPdf'>;
     collectionDocx: Call<'export:collectionDocx'>;

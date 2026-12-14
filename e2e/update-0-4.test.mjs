@@ -99,14 +99,24 @@ test('Fachbegriffe im Journal und im Fachbuch', async () => {
   // Begriff anklicken → Fachbuch mit Erklärung und beiden Journalen
   await page.getByRole('list', { name: 'Fachbegriffe' }).getByRole('button', { name: 'Makulatur' }).click();
   await page.getByRole('heading', { name: /Makulatur/, level: 2 }).waitFor();
-  const termNav = page.getByRole('list', { name: 'Fachbegriffe' });
-  await termNav.getByRole('button', { name: /Gummituch/ }).waitFor();
   await page.getByText(/Automatisch erkannt/).waitFor();
   const list = page.getByRole('list', { name: 'Journale' });
   await list.getByRole('button', { name: /Makulatur beim Einrichten reduzieren/ }).waitFor();
   await list.getByRole('button', { name: /Gummituch wechseln/ }).waitFor();
-  // Nur gefundene Begriffe: «Passer» kommt in keinem Journal vor
-  assert.equal(await termNav.getByRole('button', { name: /Passer/ }).count(), 0);
+  await page.getByRole('button', { name: 'Fachbegriffe A–Z' }).click();
+  await page
+    .getByRole('list', { name: 'Fachbegriffe mit G' })
+    .getByRole('button', { name: /Gummituch/ })
+    .waitFor();
+  const letters = page.getByRole('navigation', { name: 'Fachbegriffe nach Anfangsbuchstaben' });
+  await letters.getByRole('button', { name: 'M', exact: true }).click();
+  assert.equal(
+    await page
+      .getByRole('heading', { name: 'M', exact: true })
+      .evaluate((element) => element === document.activeElement),
+    true,
+  );
+  assert.equal(await page.getByRole('button', { name: /Passer/ }).count(), 0);
   const results = await runAxe(page);
   assert.deepEqual(results, [], JSON.stringify(results, null, 2));
 });
@@ -117,7 +127,7 @@ test('Einstellungen: Fachbegriffe ausschalten blendet alles aus', async () => {
   assert.equal(await box.isChecked(), true);
   await box.uncheck();
   await nav('Fachbuch').click();
-  await page.getByRole('navigation', { name: 'Themen und Schlagwörter' }).waitFor();
+  await page.getByRole('heading', { name: 'Register A–Z' }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Fachbegriffe', exact: true }).count(), 0);
   await nav('Einstellungen').click();
   await box.check();

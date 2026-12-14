@@ -19,7 +19,9 @@ after(async () => {
 
 const nav = (name) =>
   page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name, exact: true });
-const topics = () => page.getByRole('navigation', { name: 'Themen und Schlagwörter' });
+const chapters = () => page.getByRole('list', { name: 'Kapitel' });
+const chapterSelect = () => page.getByRole('combobox', { name: 'Kapitel wählen' });
+const contents = () => page.getByRole('button', { name: 'Inhaltsverzeichnis', exact: true });
 const saved = () => page.getByTestId('statusbar-live').getByText('Gespeichert').waitFor();
 const editor = (name) => page.getByRole('textbox', { name, exact: true });
 const title = () => page.getByLabel('Titel des Journals');
@@ -129,8 +131,10 @@ test('Globale Suche startet im Editor und findet Titel, Text, Bildlegende und Sc
 
 test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema', async () => {
   await page.getByRole('button', { name: /Suche zurücksetzen/ }).click();
+  await contents().click();
+  await page.getByRole('heading', { name: 'Register A–Z' }).waitFor();
 
-  await topics()
+  await chapters()
     .getByRole('button', { name: /^e – Ausführen von Druckaufträgen/ })
     .click();
   await page.getByRole('heading', { name: 'e – Ausführen von Druckaufträgen', level: 2 }).waitFor();
@@ -140,17 +144,17 @@ test('Themenansichten: Kategorie, «Ohne Kategorie», Schlagwort; Suche im Thema
   // Verwandte Schlagwörter des Themas
   await page.getByRole('button', { name: /^Offset \(1\)/ }).waitFor();
 
-  await topics()
-    .getByRole('button', { name: /^Ohne Kategorie/ })
-    .click();
+  await chapterSelect().selectOption({ label: 'Ohne Kategorie' });
   assert.match(await journalsList.textContent(), /Papier lagern/);
   assert.doesNotMatch(await journalsList.textContent(), /Kühlung/);
 
   // Die globalen Treffer lassen sich auf das Thema e einschränken.
   await search('luft');
-  await topics()
-    .getByRole('button', { name: /^e – Ausführen/ })
-    .click();
+  await chapterSelect().selectOption({
+    label: await chapterSelect()
+      .locator('option', { hasText: /^e – Ausführen/ })
+      .textContent(),
+  });
   await page.getByText(/1 weiterer Treffer ausserhalb von «e – Ausführen/).waitFor();
   await page.getByRole('button', { name: 'In allen Journalen suchen' }).click();
   await hit(/Papier lagern/).waitFor();
@@ -184,12 +188,16 @@ test('Globale Direktwahl öffnet mit Pfeiltaste und Enter ein Journal', async ()
 
 test('Fachbuch zeigt abgeschlossene Journale vor Entwürfen und öffnet sie zum Lesen', async () => {
   await page.getByRole('searchbox', { name: 'Im Fachbuch suchen' }).fill('');
+  await contents().click();
+  if (process.env.LJ_SCREENSHOTS)
+    await page.screenshot({ path: path.join(process.env.LJ_SCREENSHOTS, 'fachbuch-uebersicht.png') });
+  await chapters()
+    .getByRole('button', { name: /^Alle Journale/ })
+    .click();
   const list = page.getByRole('list', { name: 'Journale', exact: true });
   const [complete, draft] = await list.getByRole('button').allTextContents();
   assert.match(complete, /Kühlung der Druckmaschine.*Abgeschlossen/);
   assert.match(draft, /Papier lagern.*Entwurf/);
-  if (process.env.LJ_SCREENSHOTS)
-    await page.screenshot({ path: path.join(process.env.LJ_SCREENSHOTS, 'fachbuch-uebersicht.png') });
   await list.getByRole('button', { name: /Kühlung der Druckmaschine/ }).click();
   const reader = page.getByRole('article', { name: 'Kühlung der Druckmaschine' });
   await reader.getByRole('heading', { name: 'Durchführung' }).waitFor();
@@ -199,11 +207,14 @@ test('Fachbuch zeigt abgeschlossene Journale vor Entwürfen und öffnet sie zum 
   assert.deepEqual(await runAxe(page), []);
   if (process.env.LJ_SCREENSHOTS)
     await page.screenshot({ path: path.join(process.env.LJ_SCREENSHOTS, 'fachbuch-lesen.png') });
-  await page.getByRole('button', { name: 'Zur Übersicht' }).click();
-  await list.getByRole('button', { name: /Papier lagern.*Entwurf/ }).click();
+  await page.getByRole('button', { name: /Nächster Eintrag.*Papier lagern/ }).click();
   const draftReader = page.getByRole('article', { name: 'Papier lagern' });
   await draftReader.getByText(/Luftfeuchtigkeit im Lager/).waitFor();
   assert.equal(await draftReader.locator('[contenteditable="true"]').count(), 0);
+  await page.getByRole('button', { name: /Vorheriger Eintrag.*Kühlung/ }).click();
+  await reader.waitFor();
+  await page.getByRole('button', { name: 'Zur Übersicht' }).click();
+  await list.waitFor();
 });
 
 test('Suchindex neu aufbauen (Einstellungen) und Suche nach Neustart', async () => {

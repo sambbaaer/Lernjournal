@@ -1,25 +1,17 @@
-// Ansicht «Export» → «Mehrere Journale in einem Dokument» (AJ-13, Sammel-DOCX).
-//
-// Links: Journale auswählen (Suche, Zeitraum, Archiv; Kontrollkästchen).
-// Rechts: Reihenfolge im Dokument – Standard chronologisch, mit Auf/Ab
-// änderbar. Darüber der Titel der Titelseite. «Als Word exportieren …»
-// öffnet denselben Exportdialog wie das Einzel-DOCX (Hinweis R-10 → Speichern
-// → Ergebnis), mit Hinweis zum Inhaltsverzeichnis.
-//
-// Tastatur: alles mit Tab erreichbar, Leertaste kreuzt an. In der Reihenfolge
-// verschiebt Alt+Pfeil nach oben/unten das Journal, in dem der Fokus steht;
-// der Fokus wandert mit, und die neue Position wird angesagt (aria-live).
-// Die Auf/Ab-Knöpfe sind am Rand nur «aria-disabled» statt «disabled» – so
-// verliert niemand den Fokus, wenn ein Journal ganz oben ankommt.
-//
-// Die Zusammenstellung (IDs, Titel) liegt im zentralen Zustand und bleibt beim
-// Wechsel der Ansicht erhalten; Filter sind nur hier (wie in der Journalliste).
+// Auswahl und Reihenfolge einer Sammlung, gemeinsam für QV und eigene Auswahl.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowDown, ArrowDownUp, ArrowUp, CalendarRange, Files, Search, X } from 'lucide-react';
-import { COLLECTION_LIMITS, DEFAULT_COLLECTION_TITLE } from '@shared/export';
+import {
+  COLLECTION_LIMITS,
+  DEFAULT_COLLECTION_TITLE,
+  type CollectionMode,
+  type ExportFormat,
+} from '@shared/export';
+import { learningReports } from '@shared/journal';
 import { displayTitle, formatDate } from '../journal/actions';
 import { StatusBadge } from '../journal/StatusBadge';
 import { useApp } from '../state/AppContext';
+import type { ExportDialogState } from '../state/app-state';
 import {
   DEFAULT_COLLECTION_FILTER,
   filterCandidates,
@@ -46,18 +38,43 @@ type FocusTarget = { id: string; action: 'up' | 'down' | 'remove' } | { id: null
 
 const countText = (n: number) => (n === 1 ? '1 Journal' : `${n} Journale`);
 
-export function CollectionPanel() {
+export function CollectionPanel({
+  mode = 'selection',
+  onContinue,
+}: {
+  mode?: CollectionMode;
+  onContinue: (options: ExportDialogState) => void;
+}) {
   const { state, dispatch } = useApp();
-  const [filter, setFilter] = useState<CollectionFilter>(DEFAULT_COLLECTION_FILTER);
+  const qv = mode === 'qv';
+  const [filter, setFilter] = useState<CollectionFilter>(() => ({
+    ...DEFAULT_COLLECTION_FILTER,
+    includeArchived: qv,
+  }));
   // Ansage für Bildschirmleser nach Verschieben/Sortieren
   const [announcement, setAnnouncement] = useState('');
   const orderRef = useRef<HTMLOListElement>(null);
   const orderHeadingRef = useRef<HTMLHeadingElement>(null);
   const pendingFocus = useRef<FocusTarget | null>(null);
 
-  const index = useMemo(() => indexJournals(state.journals), [state.journals]);
+  const eligible = useMemo(
+    () => (qv ? learningReports(state.journals).filter((journal) => journal.qvSelected) : state.journals),
+    [qv, state.journals],
+  );
+  const index = useMemo(() => indexJournals(eligible), [eligible]);
+  const initial = useMemo(
+    () => ({
+      ids: sortChronologically(
+        eligible.map(({ id }) => id),
+        index,
+      ),
+      title: 'QV-Abgabe',
+    }),
+    [eligible, index],
+  );
+  const collection = qv ? (state.qvCollection ?? initial) : state.collection;
   // Nur Journale, die es (noch) gibt – auch wenn der Zustand kurz veraltet ist
-  const order = useMemo(() => pruneSelection(state.collection.ids, index), [state.collection.ids, index]);
+  const order = useMemo(() => pruneSelection(collection.ids, index), [collection.ids, index]);
   const selected = useMemo(() => new Set(order), [order]);
 
   const categoryName = useMemo(
@@ -70,14 +87,14 @@ export function CollectionPanel() {
   );
   const candidates = useMemo(
     () =>
-      filterCandidates(state.journals, filter, (j) => [
+      filterCandidates(eligible, filter, (j) => [
         ...j.categoryIds.map((id) => categoryName.get(id) ?? ''),
         ...j.tagIds.map((id) => tagName.get(id) ?? ''),
       ]),
-    [state.journals, filter, categoryName, tagName],
+    [eligible, filter, categoryName, tagName],
   );
 
-  const setOrder = (ids: string[]) => dispatch({ type: 'collectionChanged', change: { ids } });
+  const setOrder = (ids: string[]) => dispatch({ type: 'collectionChanged', mode, initial, change: { ids } });
 
   // Nach dem Verschieben/Entfernen den Fokus an die richtige Stelle setzen
   useEffect(() => {
@@ -119,58 +136,59 @@ export function CollectionPanel() {
     else move(i, 1, 'down');
   }
 
+  const continueWith = (format: ExportFormat) =>
+    onContinue({ journalIds: order, collection: { title: collection.title, mode }, format });
+
   const tooMany = order.length > COLLECTION_LIMITS.maxJournals;
   const chronological = isChronological(order, index);
   const candidateIds = candidates.map((j) => j.id);
-  const qvIds = state.journals.filter((j) => j.qvSelected).map((j) => j.id);
   const allShownSelected = candidateIds.length > 0 && candidateIds.every((id) => selected.has(id));
 
   return (
-    <section
-      aria-labelledby="export-collection"
-      className="space-y-4 rounded-md border border-border bg-surface p-5"
-    >
+    <section aria-labelledby="export-collection" className="space-y-4">
       <h2 id="export-collection" className="flex items-center gap-2 text-base font-semibold">
-        <Files aria-hidden="true" size={18} /> Mehrere Journale in einem Dokument
+        <Files aria-hidden="true" size={18} />{' '}
+        {qv ? 'Vorgemerkte Lernberichte' : 'Mehrere Journale in einem Dokument'}
       </h2>
-      <p className="text-sm">
-        Mit Titelseite, Inhaltsverzeichnis und jedem Journal auf einer neuen Seite – z. B. für die Besprechung
-        mit deiner Berufsbildnerin oder deinem Berufsbildner. Bilder werden durchgehend nummeriert, Links
-        zwischen den gewählten Journalen springen im Dokument zum Ziel.
-      </p>
-
-      {state.journals.length === 0 ? (
-        <p className="text-sm text-ink-muted">Noch keine Journale zum Exportieren.</p>
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3 rounded-sm border border-border bg-canvas p-3">
+      {qv ? (
+        <div className="space-y-1 text-sm">
+          <p
+            aria-live="polite"
+            className={order.length < state.qvMinimum ? 'font-semibold text-warning' : 'text-ink'}
+          >
+            {order.length} von mindestens {state.qvMinimum} Lernberichten ausgewählt.
+          </p>
+          <p>Reiche die Auswahl zusammen mit der Aufgabenstellung vor der IPA als PDF in PkOrg ein.</p>
+          {eligible.length > 0 && (
             <button
               type="button"
               className={secondary}
-              aria-disabled={qvIds.length === 0 || undefined}
               onClick={() => {
-                if (!qvIds.length) return;
-                setFilter({ ...DEFAULT_COLLECTION_FILTER, includeArchived: true, qvOnly: true });
-                setOrder(sortChronologically(qvIds, index));
-                setAnnouncement(`${countText(qvIds.length)} für die QV-Auswahl übernommen.`);
+                setFilter({ ...DEFAULT_COLLECTION_FILTER, includeArchived: true });
+                setOrder(initial.ids);
+                setAnnouncement(`${countText(eligible.length)} für die QV-Auswahl übernommen.`);
               }}
             >
-              Vorgemerkte QV-Journale übernehmen ({qvIds.length})
+              Alle vorgemerkten Lernberichte auswählen
             </button>
-            {filter.qvOnly && (
-              <div className="space-y-1 text-sm">
-                <p
-                  aria-live="polite"
-                  className={order.length < state.qvMinimum ? 'font-semibold text-warning' : 'text-ink'}
-                >
-                  {order.length} von mindestens {state.qvMinimum} Journalen ausgewählt.
-                </p>
-                <p className="text-ink-muted">
-                  Reiche die Auswahl zusammen mit der Aufgabenstellung vor der IPA als PDF in PkOrg ein.
-                </p>
-              </div>
-            )}
-          </div>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm">
+          Mit Titelseite, Inhaltsverzeichnis und jedem Journal auf einer neuen Seite – z. B. für die
+          Besprechung mit deiner Berufsbildnerin oder deinem Berufsbildner. Bilder werden durchgehend
+          nummeriert, Links zwischen den gewählten Journalen springen im Dokument zum Ziel.
+        </p>
+      )}
+
+      {eligible.length === 0 ? (
+        <p className="text-sm text-ink-muted">
+          {qv
+            ? 'Merke Lernberichte in der Ansicht «Journale» für das QV vor.'
+            : 'Noch keine Journale zum Exportieren.'}
+        </p>
+      ) : (
+        <>
           <div className="flex flex-col gap-1 text-sm">
             <label htmlFor="collection-title" className="font-semibold">
               Titel auf der Titelseite
@@ -178,10 +196,12 @@ export function CollectionPanel() {
             <input
               id="collection-title"
               type="text"
-              value={state.collection.title}
+              value={collection.title}
               maxLength={COLLECTION_LIMITS.maxTitleLength}
               placeholder={DEFAULT_COLLECTION_TITLE}
-              onChange={(e) => dispatch({ type: 'collectionChanged', change: { title: e.target.value } })}
+              onChange={(e) =>
+                dispatch({ type: 'collectionChanged', mode, initial, change: { title: e.target.value } })
+              }
               aria-describedby="collection-title-hint"
               className={`${input} max-w-md placeholder:text-ink-muted`}
             />
@@ -191,7 +211,7 @@ export function CollectionPanel() {
             </span>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-5 @3xl:grid-cols-2">
             {/* --- Auswahl --- */}
             <div className="min-w-0 space-y-2" role="group" aria-labelledby="collection-pick">
               <h3 id="collection-pick" className="text-sm font-semibold">
@@ -245,15 +265,6 @@ export function CollectionPanel() {
                   />
                   Archivierte anzeigen
                 </label>
-                <label className="flex items-center gap-2 py-1.5">
-                  <input
-                    type="checkbox"
-                    checked={filter.qvOnly ?? false}
-                    onChange={(e) => setFilter({ ...filter, qvOnly: e.target.checked })}
-                    className="size-4 accent-accent"
-                  />
-                  Nur fürs QV vorgemerkte
-                </label>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p aria-live="polite" className="text-xs text-ink-muted">
@@ -293,8 +304,8 @@ export function CollectionPanel() {
                         {displayTitle(j.title)}
                       </span>
                       <span className="shrink-0 tabular-nums text-ink-muted">{formatDate(j.workDate)}</span>
-                      {j.qvSelected && (
-                        <span className="shrink-0 text-xs font-semibold text-warning">QV</span>
+                      {j.uek && (
+                        <span className="shrink-0 text-xs font-semibold text-accent-strong">üK-Arbeit</span>
                       )}
                       {j.status === 'archived' && <StatusBadge status={j.status} />}
                     </label>
@@ -419,14 +430,8 @@ export function CollectionPanel() {
             <button
               type="button"
               disabled={order.length === 0 || tooMany}
-              onClick={() =>
-                dispatch({
-                  type: 'openExport',
-                  format: 'pdf',
-                  journalIds: order,
-                  collection: { title: state.collection.title },
-                })
-              }
+              aria-haspopup="dialog"
+              onClick={() => continueWith('pdf')}
               className="rounded-sm bg-action px-4 py-2 text-sm font-semibold text-white hover:bg-action-hover disabled:opacity-50"
             >
               Als PDF exportieren …
@@ -434,13 +439,8 @@ export function CollectionPanel() {
             <button
               type="button"
               disabled={order.length === 0 || tooMany}
-              onClick={() =>
-                dispatch({
-                  type: 'openExport',
-                  journalIds: order,
-                  collection: { title: state.collection.title },
-                })
-              }
+              aria-haspopup="dialog"
+              onClick={() => continueWith('docx')}
               className="rounded-sm border border-border-strong px-4 py-2 text-sm hover:bg-hover disabled:cursor-default disabled:opacity-50"
             >
               Als Word exportieren …

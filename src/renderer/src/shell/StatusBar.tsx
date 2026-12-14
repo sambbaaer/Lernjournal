@@ -1,5 +1,8 @@
 // Statusleiste unten: Hinweise, Speicherstatus, direkter Zugang zu Sicherungen und Word-typischer Dokument-Zoom.
 import { CircleAlert, LoaderCircle, Check, History, Minus, Plus } from 'lucide-react';
+import { useRef } from 'react';
+import { DEFAULT_UEK_SETTINGS, type UekAnalysis, type UekSettings } from '@shared/uek';
+import { formatUekNumber, uekExtent } from '@shared/uek-analysis';
 import { saveNow } from '../editor/save-registry';
 import { useApp } from '../state/AppContext';
 import { ZOOM_STEPS, type SaveStatus } from '../state/app-state';
@@ -63,6 +66,8 @@ export function StatusBar({ version }: { version: string | null }) {
   if (status.kind === 'saved' && openJournal)
     status = { ...status, at: Math.max(status.at, Date.parse(openJournal.updatedAt)) };
   const detailError = status.kind !== 'error' && !journalDetailSave.active && journalDetailSave.error;
+  const uek = state.view === 'journal' && openJournal?.uek;
+  const analysis = uek && (state.uekLive?.id === openJournal?.id ? state.uekLive?.analysis : uek.analysis);
 
   const zoomIdx = ZOOM_STEPS.indexOf(zoomPercent as (typeof ZOOM_STEPS)[number]);
   const prevZoom = zoomIdx > 0 ? ZOOM_STEPS[zoomIdx - 1] : null;
@@ -107,6 +112,7 @@ export function StatusBar({ version }: { version: string | null }) {
             ))}
         </div>
       </div>
+      {analysis && <UekCounter analysis={analysis} settings={project?.uekSettings ?? DEFAULT_UEK_SETTINGS} />}
       {project && !state.wizardOpen && !state.backstage && (
         <div
           className="flex shrink-0 items-center gap-0.5 border-l border-border-subtle pl-2"
@@ -146,5 +152,77 @@ export function StatusBar({ version }: { version: string | null }) {
       )}
       {version && <span className="shrink-0 whitespace-nowrap tabular-nums">Version {version}</span>}
     </footer>
+  );
+}
+
+function UekCounter({ analysis, settings }: { analysis: UekAnalysis; settings: UekSettings }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const extent = uekExtent(analysis, settings);
+  const frame = `${formatUekNumber(settings.minimum)}–${formatUekNumber(settings.maximum)}`;
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        className={`max-w-[45vw] rounded-sm px-2 py-1 text-left font-semibold hover:bg-selected ${extent.inRange ? 'text-success' : 'text-warning'}`}
+        onClick={() => dialog.current?.showModal()}
+      >
+        {formatUekNumber(extent.count)} Zeichen{' '}
+        <span className="hidden min-[850px]:inline">· Rahmen {frame}</span> · {extent.status}
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby="uek-count-heading"
+        className="m-auto max-h-[85vh] w-[min(92vw,40rem)] overflow-auto rounded-md border border-border bg-surface p-5 text-sm text-ink backdrop:bg-black/30"
+      >
+        <h2 id="uek-count-heading" className="text-lg font-semibold">
+          Zeichenumfang
+        </h2>
+        <p className="mt-2">
+          {formatUekNumber(extent.count)} Zeichen {settings.withSpaces ? 'mit' : 'ohne'} Leerzeichen · Rahmen{' '}
+          {frame} · {extent.status}
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-border">
+                <th scope="col">Abschnitt</th>
+                <th scope="col">Zum Umfang</th>
+                <th scope="col">Mit Leerzeichen</th>
+                <th scope="col">Ohne Leerzeichen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analysis.sections.map((section, i) => (
+                <tr key={section.id} className="border-b border-border">
+                  <th scope="row" className="py-2 pr-2">
+                    {section.heading ?? `Abschnitt ${i + 1}`}
+                  </th>
+                  <td>{section.counted ? 'Gezählt' : 'Ausgenommen'}</td>
+                  <td>{formatUekNumber(section.withSpaces)}</td>
+                  <td>{formatUekNumber(section.withoutSpaces)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={2} className="py-2">
+                  Total
+                </th>
+                <td>{formatUekNumber(analysis.total.withSpaces)}</td>
+                <td>{formatUekNumber(analysis.total.withoutSpaces)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <button
+          className="mt-3 rounded-sm border border-border-strong px-3 py-1.5 hover:bg-hover"
+          type="button"
+          onClick={() => dialog.current?.close()}
+        >
+          Schliessen
+        </button>
+      </dialog>
+    </>
   );
 }

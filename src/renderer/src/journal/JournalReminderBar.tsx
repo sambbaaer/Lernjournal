@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { JOURNAL_REMINDER, journalReminder, journalReminderText } from '@shared/backup';
+import { learningReports } from '@shared/journal';
 import { createJournal } from '../journal/actions';
 import { formatDateTime } from '../project/messages';
 import { useApp } from '../state/AppContext';
@@ -22,9 +23,10 @@ export function JournalReminderBar() {
   }, []);
 
   // Neuestes Journal-Datum (Arbeitsdatum oder Erstellungs-/Änderungszeitpunkt)
+  const reports = learningReports(state.journals);
   const latestJournalAt =
-    state.journals.length > 0
-      ? state.journals.reduce<string>((max, j) => {
+    reports.length > 0
+      ? reports.reduce<string>((max, j) => {
           const workIso = `${j.workDate}T12:00:00.000Z`;
           const candidate = j.updatedAt > workIso ? j.updatedAt : workIso;
           return candidate > max ? candidate : max;

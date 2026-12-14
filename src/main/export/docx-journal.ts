@@ -19,6 +19,8 @@ import {
 // Alles, was der Export über ein Journal wissen muss – bereits aufbereitet
 // (Namen statt IDs), damit die Abbildung ohne Datenbank testbar ist.
 export type ExportJournal = {
+  kind?: 'lernbericht' | 'uek_arbeit';
+  draftLabel?: string;
   id: string;
   title: string;
   workDate: string; // lokales ISO-Datum «JJJJ-MM-TT»
@@ -97,21 +99,34 @@ export function journalBlocks(
   j: ExportJournal,
   author: ExportAuthor,
   ctx: ContentContext,
-  options: { pageBreakBefore?: boolean } = {},
+  options: { pageBreakBefore?: boolean; underChapter?: boolean } = {},
 ): Block[] {
   const out: Block[] = [
     new Paragraph({
-      heading: HeadingLevel.HEADING_1,
+      heading: options.underChapter ? HeadingLevel.HEADING_2 : HeadingLevel.HEADING_1,
       pageBreakBefore: options.pageBreakBefore || undefined,
       children: [
         new Bookmark({ id: bookmarkFor(j.id), children: [new TextRun(cleanText(displayTitle(j.title)))] }),
       ],
     }),
+    ...(j.kind === 'uek_arbeit' || j.draftLabel
+      ? [
+          new Paragraph({
+            style: 'JournalMeta',
+            text: [j.kind === 'uek_arbeit' ? 'üK-Arbeit' : '', j.draftLabel].filter(Boolean).join(' · '),
+          }),
+        ]
+      : []),
     ...metaBlocks(j, author),
   ];
   for (const { heading, doc } of j.sections) {
     if (heading) {
-      out.push(new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun(heading)] }));
+      out.push(
+        new Paragraph({
+          heading: options.underChapter ? HeadingLevel.HEADING_3 : HeadingLevel.HEADING_2,
+          children: [new TextRun(heading)],
+        }),
+      );
     }
     // Leerer Abschnitt: ein grauer Strich statt nichts – so sieht man in Word,
     // dass der Abschnitt bewusst leer ist, und kann direkt dort weiterschreiben.

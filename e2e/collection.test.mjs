@@ -23,6 +23,10 @@ const saved = () => page.getByTestId('statusbar-live').getByText('Gespeichert').
 const panel = () => page.getByRole('region', { name: 'Mehrere Journale in einem Dokument' });
 const orderList = () => page.getByRole('list', { name: 'Reihenfolge im Dokument' });
 const dialog = () => page.getByRole('dialog', { name: 'Mehrere Journale als Word exportieren' });
+async function chooseCollection() {
+  await page.getByRole('button', { name: 'Eigene Auswahl', exact: true }).click();
+  await page.getByRole('button', { name: 'Mehrere Journale', exact: true }).click();
+}
 const orderTitles = async () =>
   (await orderList().getByRole('listitem').allTextContents()).map((t) =>
     t.replace(/^\d+\.|\d{2}\.\d{2}\.\d{4}.*$/g, ''),
@@ -79,6 +83,7 @@ test('Auswahl mit Zeitraum, Reihenfolge per Tastatur, Export mit Titelseite und 
   const target = path.join(dir, 'Sammlung.docx');
   await answerSaveDialog(target);
   await nav('Export').click();
+  await chooseCollection();
   await panel().waitFor();
   assert.deepEqual(await runAxe(page), []);
 
@@ -163,6 +168,7 @@ test('Auswahl mit Zeitraum, Reihenfolge per Tastatur, Export mit Titelseite und 
 test('Zusammenstellung bleibt beim Ansichtswechsel erhalten; entfernen, sortieren, leeren', async () => {
   await nav('Journale').click();
   await nav('Export').click();
+  await chooseCollection();
   await panel().waitFor();
   assert.equal(await panel().getByLabel('Titel auf der Titelseite').inputValue(), 'Besprechung 2. Semester');
   assert.equal((await orderTitles()).length, 3);
@@ -201,11 +207,13 @@ test('Zusammenstellung bleibt beim Ansichtswechsel erhalten; entfernen, sortiere
   await panel().getByText('Noch nichts ausgewählt.').waitFor();
   assert.equal(await panel().getByRole('button', { name: 'Als Word exportieren …' }).isDisabled(), true);
   assert.deepEqual(await runAxe(page), []);
+  await page.keyboard.press('Escape');
 });
 
 test('Datei-Menü «Exportieren» führt zur Auswahl mehrerer Journale', async () => {
   await page.keyboard.press('Alt+D');
   await page.getByRole('button', { name: 'Exportieren', exact: true }).click();
   await page.getByRole('button', { name: /mehrere Journale/ }).click();
+  await chooseCollection();
   await panel().waitFor();
 });

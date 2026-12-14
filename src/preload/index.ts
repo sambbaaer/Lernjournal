@@ -45,6 +45,7 @@ const api: LernjournalApi = {
     close: () => ipcRenderer.invoke('project:close'),
     showFolder: () => ipcRenderer.invoke('project:showFolder'),
     snoozeExportReminder: () => ipcRenderer.invoke('project:snoozeExportReminder'),
+    updateUekSettings: (req) => ipcRenderer.invoke('project:updateUekSettings', req),
   },
   profile: {
     update: (req) => ipcRenderer.invoke('profile:update', req),
@@ -66,6 +67,7 @@ const api: LernjournalApi = {
     list: (req) => ipcRenderer.invoke('journal:list', req),
     get: (req) => ipcRenderer.invoke('journal:get', req),
     create: (req) => ipcRenderer.invoke('journal:create', req),
+    createUek: (req) => ipcRenderer.invoke('journal:createUek', req),
     updateMeta: (req) => ipcRenderer.invoke('journal:updateMeta', req),
     updateSections: (req) => ipcRenderer.invoke('journal:updateSections', req),
     setStatus: (req) => ipcRenderer.invoke('journal:setStatus', req),
@@ -101,6 +103,8 @@ const api: LernjournalApi = {
     },
   },
   export: {
+    uek: (req) => ipcRenderer.invoke('export:uek', req),
+    book: (req) => ipcRenderer.invoke('export:book', req),
     journalDocx: (req) => ipcRenderer.invoke('export:journalDocx', req),
     journalPdf: (req) => ipcRenderer.invoke('export:journalPdf', req),
     collectionDocx: (req) => ipcRenderer.invoke('export:collectionDocx', req),

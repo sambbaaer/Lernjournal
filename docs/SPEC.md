@@ -1,8 +1,12 @@
-# Lernjournal – Spezifikation v1.29
+# Lernjournal – Spezifikation v1.31
 
-**v1.29** macht abgeschlossene Journale schreibgeschützt. «Wieder als Entwurf» gibt die Bearbeitung frei. QV-Vormerkung und Export bleiben verfügbar. Das Fachbuch führt abgeschlossene Journale zuerst und öffnet Journale im eigenen Lesebereich. «Strg+F» fokussiert die projektweite Suche. Der Speichern-Knopf bestätigt den gespeicherten Stand kurz mit einem Haken, und das Einfüge-Menü am Journalende klappt nach oben auf.
+**v1.31** nutzt die verfügbare Arbeitsfläche für Start, Übersichten und Editor besser. Das Fachbuch erhält ein Inhaltsverzeichnis, ein A–Z-Register und eine Lesefolge innerhalb des gewählten Kapitels. Vier Karten öffnen die Exportdialoge für QV-Abgabe, Fachbuch, eigene Auswahl und üK-Arbeiten.
 
-**v1.28 (0.4.0)** ergänzt abwählbare Weblink-Vorschauen für Journal, Word und PDF (Datenformat 9), entfernt externe Verweise aus den Fachbegriff-Karten und erneuert die Druck-Schemas für Bogenoffset, Farbwerk und Bogenlauf. Die Drehrichtung lässt sich für jeden Zylinder per Auswahl oder Umkehr-Knopf ändern. [ADR 0015](adr/0015-weblink-vorschauen.md)
+**v1.30** ergänzt üK-Arbeiten für die Fachrichtung Print und die Exportbereiche «QV-Abgabe», «Fachbuch» und «Eigene Auswahl». Projekte wechseln auf Datenformat 10. [ADR 0016](adr/0016-uek-arbeiten.md)
+
+**v1.29 (0.4.1)** macht abgeschlossene Journale schreibgeschützt. «Wieder als Entwurf» gibt die Bearbeitung frei. QV-Vormerkung und Export bleiben verfügbar. Das Fachbuch führt abgeschlossene Journale zuerst und öffnet Journale im eigenen Lesebereich. «Strg+F» fokussiert die projektweite Suche. Der Speichern-Knopf bestätigt den gespeicherten Stand kurz mit einem Haken, und das Einfüge-Menü am Journalende klappt nach oben auf.
+
+**v1.28 (0.4.1)** ergänzt abwählbare Weblink-Vorschauen für Journal, Word und PDF (Datenformat 9), entfernt externe Verweise aus den Fachbegriff-Karten und erneuert die Druck-Schemas für Bogenoffset, Farbwerk und Bogenlauf. Die Drehrichtung lässt sich für jeden Zylinder per Auswahl oder Umkehr-Knopf ändern. [ADR 0015](adr/0015-weblink-vorschauen.md)
 
 **v1.27 (0.4.0)** räumt die Startseite auf (kein Such- und Filterbalken im Menüband, die Suche liegt in der Titelleiste), speichert ein neues Journal erst als Entwurf, wenn etwas daran geändert wurde, ordnet die Aktionen im Journalkopf in einer linksbündigen Zeile, ergänzt ein Speichern-Symbol oben links in der Titelleiste und erkennt Fachbegriffe automatisch: Das Fachbuch erhält das Verzeichnis «Fachbegriffe» mit Erklärung, verwandten Begriffen, Leistungszielen des Bildungsplans und passenden Journalen ([ADR 0014](adr/0014-fachbegriffe-automatisch.md)).
 
@@ -41,7 +45,7 @@
 Stand: 2026-11-24 (v1.0 → v1.1: Abgleich mit offiziellen Vorgaben, siehe [QUELLEN.md](QUELLEN.md); v1.2: geklärte Fragen eingearbeitet – Fokus Print, PDF für PkOrg, inoffizielles Hilfsmittel; v1.3: Semesterbesprechung nach P2, Katalog nur Bildungsplan 2018; v1.4: Phase 0 abgeschlossen – Original-Quellen gegengelesen, ADR 0001/0002; v1.5: Suche mit Trigramm-Tokenizer für Wortteile, ADR 0004; v1.6: Einzel-DOCX umgesetzt – WebP wird beim Export zu PNG, Journal-Link im Einzel-DOCX mit Hinweis auf den Titel; v1.7: Sammel-DOCX umgesetzt – Titelseite festgelegt, Inhaltsverzeichnis nur über die Journaltitel; v1.8: `.ajournal` umgesetzt – Aufbau, Grenzen und Prüfungen festgelegt, ADR 0005; v1.9: Sicherungen umgesetzt – ZIP je Stand mit gemeinsamem Bildvorrat, Zeitpunkte, Wiederherstellung als neues Lernjournal oder durch Ersetzen mit Sicherheitskopie, Erinnerung mit «Später erinnern», Schema v3, ADR 0006; v1.10: Paketierung umgesetzt – Installer pro Benutzer mit einem Klick, portable EXE, nur x64, keine Dateizuordnung, Signing über Umgebungsvariablen, Selbsttest der gepackten App mit Netzwerkprotokoll, Wörterbuch-Download der Rechtschreibprüfung und Proxy-Suche unterbunden, IT-Merkblatt, ADR 0007; v1.11: P0-Abnahme automatisiert – Nachweise in ABNAHME.md, Pilot in PILOT.md; Strg+N zeigt bis zum Anlegen einen Platzhalter mit Titelfeld; «Gespeichert» nur, wenn nichts mehr aussteht; v1.12: Verteilung über den Microsoft Store (MSIX) und als portable EXE, NSIS-Installer als Testinstaller, ADR 0008). **MUSS=P0, SOLL=P1, SPÄTER=P2.** Verweise `R-xx` zeigen auf abgeleitete Anforderungen in QUELLEN.md.
 
 ## Ziel und Scope
-Einzelplatz-Windows-App für Lerndokumentation über die vier Lehrjahre. Journal = unabhängiges, nach Word exportierbares Dokument und entspricht einer **Lerndokumentation nach BiVo Art. 12** (R-01). Fachbuch = dynamische Sicht auf dieselben Journale mit Kategorien, Tags, Links und Suche. Keine inhaltliche Doppelerfassung. Offline, keine Registrierung oder externe Verarbeitung. Abgeschlossene Journale sind nicht automatisch vom Lehrbetrieb freigegeben; kein offizielles Bewertungssystem (R-02). Lernjournal ist ein **inoffizielles Hilfsmittel** (R-14). **Fachlicher Fokus: Fachrichtung Print**; Printmediatechnik und Siebdruck werden unterstützt, aber nicht priorisiert.
+Einzelplatz-Windows-App für Lerndokumentation über die vier Lehrjahre. Ein Lernbericht entspricht einem Eintrag der **Lerndokumentation nach BiVo Art. 12** (R-01). üK-Arbeiten sind ein eigener Dokumenttyp für Print (R-17). Das Fachbuch zeigt beide Typen mit Kategorien, Tags, Links und Suche. Die Inhalte werden einmal erfasst und offline gespeichert. Statusangaben sind Selbstauskünfte. Lernjournal ist ein **inoffizielles Hilfsmittel** (R-14). **Fachlicher Fokus: Fachrichtung Print**; Printmediatechnik und Siebdruck werden unterstützt, aber nicht priorisiert.
 
 ### Leitprinzip: Einfachheit vor Vollständigkeit
 Die App soll Lernenden das Führen des Journals **erleichtern**, nicht zusätzliche Pflichten schaffen. Darum: sinnvolle Standardwerte (Fachrichtung Print, Lernort Betrieb, Arbeitsdatum heute), alle Zuordnungen (Kategorien, Tags, Kompetenzen) freiwillig, kein Feld blockiert das Speichern, ein neues Journal ist mit einem Klick und einem Titel angelegt. Jede neue Funktion muss diesen Grundsatz bestehen.
@@ -67,7 +71,8 @@ Bildungsbericht (R-12), Notenberechnung, Prüfungsbewertung, Klassen- und Benutz
 ## Begriffe
 | App-Begriff | Bedeutung | Offizieller Bezug |
 |---|---|---|
-| Journal | ein Eintrag mit Auftrag/Durchführung/Reflexion | «Lernbericht» als Teil der «Lerndokumentation» (BiVo Art. 12, Leitfaden dpsuisse) |
+| Lernbericht | ein Journal mit Auftrag/Durchführung/Reflexion als Standard | «Lernbericht» als Teil der «Lerndokumentation» (BiVo Art. 12, Leitfaden dpsuisse) |
+| üK-Arbeit | ein Journal eigener Art mit Titelblatt, Platz und Abgabestatus | Leitfaden für die üK-Notengebung, Fachrichtung Print (Q11) |
 | – | nicht Teil der App | «Arbeitsjournal» der IPA (tägliches Vorgehen während der Prüfung) |
 | Fachbuch | Sicht über alle Journale | Nachschlagewerk (SDBB) |
 | Kategorie | Ordnungsbegriff, Vorschlag = Handlungskompetenzbereich a–g | Bildungsplan |
@@ -76,9 +81,10 @@ Bildungsbericht (R-12), Notenberechnung, Prüfungsbewertung, Klassen- und Benutz
 ## Navigation
 1. **Start:** «Zuletzt bearbeitet» (5) und «Weitere offene Entwürfe» – jedes Journal nur einmal. Rechts «Fortschritt»: Anzahl Journale, Entwürfe, Abgeschlossene, QV-Vormerkungen gegenüber der konfigurierbaren Mindestzahl und Journale pro Lehrjahr und Semester (aus Lehrbeginn und Arbeitsdatum; manuell gesetztes Lehrjahr ohne Semester). Abgedeckte Kompetenzen folgen mit dem Kompetenzkatalog (AJ-21/22).
 2. **Journale:** Liste, Sortierung, Filter (Status, Lehrjahr, Lernort, Kategorie, Tag), Bearbeiten und Organisation. Der Filter ist derselbe wie im Menüband (zentraler Zustand).
-3. **Fachbuch** mit Themen, Schlagwörtern, Fachbegriffen, Merkstellen und Volltextsuche im gewählten Bereich. Im Inhaltsbereich stehen abgeschlossene Journale zuerst, danach gekennzeichnete Entwürfe. Archivierte Journale lassen sich einbeziehen. Ein Klick zeigt das Original mit Abschnitten, Bildern und Zeichnungen im Lesebereich des Fachbuchs. Das Register der Merkstellen springt zur markierten Stelle in diesem Lesebereich. Über «Zur Übersicht» gelangt man zu den gewählten Themen und Treffern zurück. Verwandte Journale zeigt die Journalansicht unter «Verknüpft mit» und «Erwähnt in».
-4. **Export:** Einzel- und Sammelexport als PDF und DOCX mit eigener Reihenfolge. Vorgemerkte QV-Journale lassen sich übernehmen.
-5. **Einstellungen:** «Allgemein» mit Farbschema, QV-Mindestanzahl, Profil, Speicherort und Sicherungen. «MCP» für den optionalen lokalen Zugang und die Prüfung von Vorschlägen.
+3. **üK-Arbeiten:** Plätze, Abgabestatus, Zeichenzählung, Lesen und Einzelexport.
+4. **Fachbuch:** Das Inhaltsverzeichnis öffnet Themenkapitel, «üK-Arbeiten» und «Alle Journale». Das Register A–Z führt zu Fachbegriffen, Schlagwörtern und Merkstellen. Die Volltextsuche kann auf ein Kapitel eingegrenzt werden. Abgeschlossene Journale stehen vor Entwürfen. Archivierte Journale lassen sich einbeziehen. Die Leseansicht zeigt das Original mit Abschnitten, Bildern und Zeichnungen. Sie bietet Sprünge zu Abschnitten sowie den vorherigen und nächsten Eintrag des gewählten Kapitels oder der Trefferliste. Merkstellen führen direkt zur Markierung. «Zur Übersicht» kehrt zum gewählten Kapitel, Register oder Suchergebnis zurück.
+5. **Export:** Die Karten «QV-Abgabe», «Fachbuch», «Eigene Auswahl» und «üK-Arbeit» starten jeweils einen Dialog für den Inhalt und das Dateiformat. Die eigene Auswahl bietet einen Einzel- und einen Sammelexport. Der üK-Dialog bietet «Druck» und «Digital (anonym)». Nach der Wahl von PDF oder Word folgen der gemeinsame Hinweis vor dem Weitergeben und der Speichern-Dialog.
+6. **Einstellungen:** «Allgemein» für Farbschema, QV-Mindestanzahl, Profil, Speicherort, Sicherungen und Taxonomie sowie je ein Register für üK-Arbeiten, Vorlagen und MCP.
 
 ## Journal
 Minimale Metadaten: UUID, Titel, Arbeitsdatum, Status, Lernort (`betrieb|uek|schule`, Standard `betrieb`), Erstell-/Änderungszeit. Profil: Name, Fachrichtung (`print|printmediatechnik|siebdruck`, Standard `print`), optional Lehrbetrieb, Lehrbeginn.
@@ -96,7 +102,21 @@ Hilfetexte statt Pflichtformularen; Hilfetexte als Platzhalter, die beim Export 
 
 **Qualitätshinweise (P1, nicht blockierend):** z. B. «Reflexion ist leer», «Bild ohne Legende», «kein Arbeitsdatum». Nie als Bewertung formuliert.
 
+## üK-Arbeiten (AJ-46 bis AJ-52)
+
+«üK-Arbeiten» steht zwischen «Journale» und «Fachbuch». Auf der Startseite erscheinen belegte Plätze mit Thema und Abgabetermin. Die Platzübersicht zeigt Umfang, Hinweise und Status. Eine als abgegeben markierte Arbeit ist schreibgeschützt und lässt sich als Entwurf wieder öffnen. Beim Verkleinern der Platzzahl bleiben belegte höhere Plätze sichtbar.
+
+Titelblattdaten werden gemeinsam mit den Journalangaben gespeichert. Der Lernort ist üK. Die Vorlage enthält Vorwort, Zielformulierungen, Hauptteil, Schlussfolgerung, Quellenverzeichnis und Anhang. Alle Abschnitte sind frei bearbeitbar, alle Angaben freiwillig. Das Fachbuch zeigt und durchsucht üK-Arbeiten zusammen mit Lernberichten. Journalliste, Lernbericht-Fortschritt, QV-Vormerkung und Vorlagenvorschlag beziehen sich auf Lernberichte.
+
+Die Statusleiste zählt sichtbaren Text inklusive Überschriften, Tabellen, Listen und Abbildungslegenden. Abschnittsweise lässt sich die Teilnahme an der Zählung umstellen. Der Detaildialog zeigt beide Zählweisen. Platzhalter, Umbrüche, Tabulatoren und automatisch erzeugte Exportteile zählen nicht. Standard ist «mit Leerzeichen». Alle Hinweise bleiben unverbindlich.
+
+Die Einzelexporte «Druck» (standardmässig PDF) und «Digital (anonym)» (standardmässig DOCX) bieten jeweils beide Formate. Titelblatt, Inhaltsverzeichnis, Seitenzahlen und beide Erklärungen mit Unterschriftslinien werden erzeugt. Die Druckfassung ergänzt den Profilnamen, die digitale Fassung lässt ihn in den erzeugten Angaben weg und entfernt erkennbare Wiederholungen des vollständigen Profilnamens im Text. Namen anderer Personen sowie Inhalte in Bildern prüfen Lernende vor der digitalen Abgabe. Ein leerer Anhang entfällt. Standardeinstellungen nach Leitfaden und Bedienentscheide stehen in [QUELLEN.md](QUELLEN.md#26-ük-arbeit-fachrichtung-print--q11).
+
+Der Fachbuch-Export ordnet abgeschlossene Lernberichte nach der ersten zugewiesenen Kategorie ein. Darauf folgen «Weitere», «üK-Arbeiten» nach Platz und das verlinkte Register. Entwürfe von Lernberichten und archivierte Einträge lassen sich einbeziehen. Jeder Eintrag steht einmal im Hauptteil. Die QV-Abgabe akzeptiert im Hauptprozess nur aktuell vorgemerkte Lernberichte.
+
 ## UI/UX – vertraut wie Microsoft Office
+
+Die Übersichten nutzen die Breite des Arbeitsbereichs mit mitwachsenden Seitenrändern. Karten ordnen sich je nach verfügbarem Platz in Spalten an. Auf grossen Fenstern stehen das Inhaltsverzeichnis und das Register des Fachbuchs nebeneinander. Der Editor wächst bis zu einer begrenzten Dokumentbreite. In der Leseansicht bleiben Textzeilen kompakt, während Bilder, Tabellen und Zeichnungen den breiteren Inhaltsbereich nutzen können.
 Office als **Interaktionsvorbild**, nicht als Markenkopie. Desktop-Titelleiste, Datei-Menü (Backstage-ähnlich), Ribbon-/Register-ähnliche **kompakte** Werkzeugleiste, linke Navigation, zentrale helle Dokumentfläche, untere Statusleiste. Editor-Register: **Start** (Text/Absatz), **Einfügen** (Bilder/Tabellen/Links), **Journal** (Metadaten/Beziehungen), **Exportieren**. Eigene, frei lizenzierte Symbole (z. B. Lucide/Fluent-UI-Icons nach Lizenzprüfung), keine Microsoft-Logos oder -Assets. Kontextuelle Befehle; keine riesige leere Ribbon-Fläche. Ruhige Typografie, sichtbare Seitenstruktur, klare visuelle Hierarchie. Native Windows-Dateidialoge.
 
 **Menüband ausserhalb des Editors (AJ-25, ab v1.27):** Steht kein Journal offen, zeigt «Start» nur die Registerreihe, ohne zweite Zeile: Die Journalsuche liegt in der Titelleiste, die Filter Status, Lernort und Lehrjahr stehen über der Journalliste. «Kompetenz» folgt mit AJ-21. Das Register «Einfügen» bietet zusätzlich das Aufklapp-Menü «Bausteine» (Merke, Achtung, Tipp, Checkliste, Rechenblock, Störungstabelle – wie «Schnellbausteine» in Word), «Querverweis» und «Merkstelle».
@@ -113,7 +133,7 @@ Der Startbildschirm vor dem Öffnen eines Projekts verwendet den warmen Papierto
 
 **Journalkopf (v1.27):** Unter dem Titel stehen zwei Zeilen: zuerst Datum, Lernort und Lehrjahr (bei neuen Journalen mit «Neu»), darunter linksbündig und bei Bedarf umbrechend die Hauptaktion (Abgeschlossen bzw. Wieder als Entwurf), QV-Vormerkung, «Journaldetails» und die Symbolgruppe «Journal-Aktionen» (Als Vorlage speichern, Duplizieren, Archivieren, Löschen).
 
-**Fachbegriffe automatisch erkennen (v1.27, [ADR 0014](adr/0014-fachbegriffe-automatisch.md)):** Lernjournal kennt ein mitgeliefertes, offline gespeichertes Verzeichnis von Print-Fachbegriffen (Glossar und Dossierbegriffe) mit Kurzerklärung, verwandten Begriffen und zugeordneten Leistungszielen des Bildungsplans. Im Hintergrund werden Titel, Abschnitte und Bildlegenden aller Journale darauf durchsucht (Wortformen, Gross-/Kleinschreibung wie im Deutschen). Gezeigt werden nur Begriffe, die in eigenen Journalen vorkommen – nie das ganze Verzeichnis. Das Fachbuch hat dafür den Bereich «Fachbegriffe» (häufigste zuerst, «Alle … anzeigen»); ein Begriff zeigt Erklärung, «Siehe auch», Leistungsziele (Kennung, Lernort, K-Stufe, Wortlaut) und die Journale, in denen er vorkommt. Am Ende eines Journals stehen «Fachbegriffe in diesem Journal» und «Passt dazu» (Journale mit gemeinsamen Begriffen). Die Zuordnungen sind Hinweise, keine amtliche Zuordnung, und werden nicht gespeichert. Einstellungen › «Fachbegriffe automatisch erkennen» schaltet die Funktion aus.
+**Fachbegriffe automatisch erkennen (v1.27, [ADR 0014](adr/0014-fachbegriffe-automatisch.md)):** Lernjournal kennt ein mitgeliefertes, offline gespeichertes Verzeichnis von Print-Fachbegriffen (Glossar und Dossierbegriffe) mit Kurzerklärung, verwandten Begriffen und zugeordneten Leistungszielen des Bildungsplans. Im Hintergrund werden Titel, Abschnitte und Bildlegenden aller Journale darauf durchsucht (Wortformen, Gross-/Kleinschreibung wie im Deutschen). Gezeigt werden nur Begriffe, die in eigenen Journalen vorkommen – nie das ganze Verzeichnis. Das Fachbuch hat dafür den Bereich «Fachbegriffe» im Register A–Z; ein Begriff zeigt Erklärung, «Siehe auch», Leistungsziele (Kennung, Lernort, K-Stufe, Wortlaut) und die Journale, in denen er vorkommt. Am Ende eines Journals stehen «Fachbegriffe in diesem Journal» und «Passt dazu» (Journale mit gemeinsamen Begriffen). Die Zuordnungen sind Hinweise, keine amtliche Zuordnung, und werden nicht gespeichert. Einstellungen › «Fachbegriffe automatisch erkennen» schaltet die Funktion aus.
 
 **Startansicht bei geöffnetem Projekt:** «Was hast du heute gelernt?» spricht Lernende mit Vornamen an und lädt ein, einen konkreten Moment festzuhalten. «Neues Journal» legt sofort ein Journal mit der Standardvorlage an und öffnet es mit dem Cursor im leeren Titel; die verwendete Vorlage wird darunter genannt, «Mit Vorlage …» öffnet die Vorlagenauswahl. Während des Anlegens sind beide Knöpfe gesperrt (kein Doppel-Journal); schlägt das Anlegen fehl, bleibt die Startseite offen und eine Meldung nennt den Grund. Der zuletzt bearbeitete Entwurf lässt sich mit «Weiterschreiben» öffnen. Wenn es keinen Entwurf gibt, helfen drei Einstiegsfragen zu Auftrag, Vorgehen und Erkenntnis. Der Monatsüberblick zeigt aktive Journale anhand ihrer Arbeitsdaten in den letzten zwölf Monaten und hebt den laufenden Monat hervor. Die freiwillige Windows-Erinnerung ist von dort erreichbar. Weitere zuletzt bearbeitete Journale erscheinen in einer kompakten Liste.
 
@@ -157,10 +177,11 @@ Weblink-Vorschaukarten ab Datenformat 9 speichern die eingegebene Adresse und, s
 ### Logisches Schema
 ```
 project(id,schema_version,title,created_at,
-        last_export_at?,export_reminder_snoozed_until?)   -- Schema v3
+        last_export_at?,export_reminder_snoozed_until?,uek_settings?)
 profile(id,display_name,company,apprenticeship_start,specialization)
-journal(id,title,template,work_date,status,qv_selected,learning_place,school_year_override,
+journal(id,kind,title,template,work_date,status,qv_selected,learning_place,school_year_override,
         sections_json,created_at,updated_at,completed_at?)
+uek_work(journal_id,slot,main_topic,course,class_name,due_date?,school)  -- Schema v10
 category(id,name,source,sort_order)          -- source: 'bipla'|'user'
 journal_category(journal_id,category_id)
 tag(id,name), journal_tag(journal_id,tag_id)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Bell, ChevronRight, LayoutTemplate, NotebookPen } from 'lucide-react';
-import { LEARNING_PLACE_LABELS, type JournalSummary } from '@shared/journal';
+import { LEARNING_PLACE_LABELS, learningReports, type JournalSummary } from '@shared/journal';
 import { localIsoDate } from '@shared/school-year';
 import { displayTitle, formatDate, openJournal } from '../journal/actions';
 import { NewJournalButton } from '../journal/NewJournalButton';
@@ -86,16 +86,18 @@ export function StartView() {
   }, []);
 
   const firstName = state.project?.profile.displayName.trim().split(/\s+/)[0];
-  const active = state.journals
+  const reports = learningReports(state.journals);
+  const works = state.journals.filter((journal) => journal.uek).sort((a, b) => a.uek!.slot - b.uek!.slot);
+  const active = reports
     .filter((j) => j.status !== 'archived')
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const draft = active.find((j) => j.status === 'draft');
   const recent = active.filter((j) => j.id !== draft?.id).slice(0, 4);
   const open = (id: string) => void openJournal(dispatch, id);
-  const noJournals = state.journalsLoaded && state.journals.length === 0;
+  const noJournals = state.journalsLoaded && reports.length === 0;
 
   return (
-    <div className="home-view mx-auto w-full max-w-[74rem] px-5 py-6 sm:px-8 lg:px-10 lg:py-8">
+    <div className="home-view workspace-frame py-6 lg:py-8">
       <div className="home-hero">
         <div className="home-invitation">
           <h1 className="home-question">
@@ -190,6 +192,30 @@ export function StartView() {
 
         <StartProgressPanel />
       </div>
+      {works.length > 0 && (
+        <section className="mt-5 rounded-md border border-border bg-surface p-4" aria-labelledby="start-uek">
+          <h2 id="start-uek" className="font-semibold">
+            üK-Arbeiten
+          </h2>
+          <ul className="mt-2 divide-y divide-border-subtle">
+            {works.map((journal) => (
+              <li key={journal.id}>
+                <button
+                  type="button"
+                  onClick={() => open(journal.id)}
+                  className="flex w-full flex-wrap gap-x-3 gap-y-1 rounded-sm px-2 py-2 text-left text-sm hover:bg-hover"
+                >
+                  <span className="font-semibold">üK-Arbeit {journal.uek!.slot}</span>
+                  <span>{journal.title.trim() || 'Thema noch offen'}</span>
+                  {journal.uek!.dueDate && (
+                    <span className="text-ink-muted">Abgabe {formatDate(journal.uek!.dueDate)}</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

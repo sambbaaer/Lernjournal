@@ -258,6 +258,176 @@ body {
 
 .workspace-canvas {
   scrollbar-color: var(--color-border-strong) var(--color-canvas);
+  container-type: inline-size;
+}
+
+.workspace-frame {
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding-inline: clamp(1rem, 2.8cqi, 3rem);
+}
+
+.journal-writing {
+  inline-size: min(100%, clamp(58rem, 44rem + 29cqi, 82rem));
+  margin-inline: auto;
+}
+
+.fachbuch-contents {
+  display: grid;
+  align-items: start;
+  gap: clamp(0.85rem, 2cqi, 1.75rem);
+}
+
+.fachbuch-folio {
+  min-inline-size: 0;
+  padding: clamp(1rem, 2.1cqi, 2.25rem);
+  border: 1px solid var(--color-border);
+  border-inline-start: 4px solid var(--lj-accent);
+  border-radius: 0.65rem;
+  background: var(--color-paper);
+}
+
+.fachbuch-title,
+.fachbuch-entry-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  line-height: 1.22;
+}
+
+.fachbuch-title {
+  font-size: clamp(1.4rem, 2.2cqi, 2rem);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.fachbuch-reading-title {
+  max-inline-size: 34ch;
+  font-size: clamp(1.9rem, 3.3cqi, 3.2rem);
+}
+
+.fachbuch-entry-title {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.fachbuch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.75rem;
+}
+
+.fachbuch-index-link,
+.fachbuch-chapter,
+.fachbuch-result,
+.fachbuch-nav-button,
+.fachbuch-letter,
+.fachbuch-page-link {
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+}
+
+.fachbuch-index-link:hover,
+.fachbuch-chapter:hover,
+.fachbuch-result:hover,
+.fachbuch-nav-button:hover,
+.fachbuch-letter:hover,
+.fachbuch-page-link:hover {
+  border-color: var(--lj-accent);
+  background: var(--color-hover);
+}
+
+.fachbuch-index-link,
+.fachbuch-chapter,
+.fachbuch-page-link {
+  display: flex;
+  align-items: start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.75rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.fachbuch-index-link,
+.fachbuch-chapter,
+.fachbuch-result {
+  inline-size: 100%;
+}
+
+.fachbuch-chapter,
+.fachbuch-result {
+  block-size: 100%;
+  padding: 0.9rem 1rem;
+}
+
+.fachbuch-result {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.fachbuch-nav-button,
+.fachbuch-letter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 2rem;
+  min-inline-size: 2rem;
+  padding-inline: 0.55rem;
+  color: var(--lj-accent-strong);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.fachbuch-reader {
+  background: var(--color-surface);
+}
+
+.fachbuch-reading-layout {
+  display: grid;
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.fachbuch-reading-index {
+  min-inline-size: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-paper);
+  overflow-wrap: anywhere;
+}
+
+.fachbuch-reader .lj-editor > :is(p, ul, ol, blockquote) {
+  max-inline-size: 78ch;
+}
+
+.fachbuch-page-link {
+  align-items: center;
+  max-inline-size: min(100%, 28rem);
+  color: var(--lj-accent-strong);
+  font-size: 0.875rem;
+}
+
+@container (min-width: 57rem) {
+  .fachbuch-contents {
+    grid-template-columns: minmax(0, 2fr) minmax(19rem, 1fr);
+  }
+
+  .fachbuch-reading-layout {
+    grid-template-columns: clamp(12rem, 21cqi, 18rem) minmax(0, 1fr);
+  }
+
+  .fachbuch-reading-index {
+    position: sticky;
+    inset-block-start: 0.75rem;
+  }
+
+  .fachbuch-reading-index ul {
+    display: grid;
+  }
 }
 
 .document-paper {

@@ -2,6 +2,7 @@ import { BrowserWindow, nativeImage, session } from 'electron';
 import { APP_HOST, APP_ORIGIN, APP_SCHEME } from '../security';
 import type { DocxImage } from './docx-content';
 import type { PdfDocument } from './pdf-document';
+import { withPdfPageNumbers } from './pdf-page-numbers';
 
 const PDF_PATH = '/print/document';
 const IMAGE_PATH = '/print/image/';
@@ -43,11 +44,12 @@ export async function printPdf(document: PdfDocument): Promise<Uint8Array> {
       spellcheck: false,
     },
   });
+  let html = document.html;
   try {
     printSession.protocol.handle(APP_SCHEME, (request) => {
       const url = new URL(request.url);
       if (url.host === APP_HOST && url.pathname === PDF_PATH) {
-        return new Response(document.html, {
+        return new Response(html, {
           headers: {
             ...noCache,
             'Content-Type': 'text/html; charset=utf-8',
@@ -68,13 +70,21 @@ export async function printPdf(document: PdfDocument): Promise<Uint8Array> {
       }
       return new Response(null, { status: 404 });
     });
+    const print = () =>
+      win.webContents.printToPDF({
+        printBackground: true,
+        preferCSSPageSize: true,
+        generateTaggedPDF: true,
+        generateDocumentOutline: true,
+      });
     await win.loadURL(`${APP_ORIGIN}${PDF_PATH}`);
-    return await win.webContents.printToPDF({
-      printBackground: true,
-      preferCSSPageSize: true,
-      generateTaggedPDF: true,
-      generateDocumentOutline: true,
-    });
+    const first = await print();
+    if (!html.includes('data-page-for=')) return first;
+    const numbered = withPdfPageNumbers(html, first);
+    if (numbered === html) return first;
+    html = numbered;
+    await win.loadURL(`${APP_ORIGIN}${PDF_PATH}?seitenzahlen=1`);
+    return await print();
   } finally {
     if (!win.isDestroyed()) win.destroy();
     printSession.protocol.unhandle(APP_SCHEME);

@@ -215,7 +215,13 @@ export function QuickSearch() {
               >
                 <Icon aria-hidden="true" size={16} className="shrink-0 text-ink-muted" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{item.label}</span>
+                  <span className="block truncate font-medium">
+                    {item.label}
+                    {(item.kind === 'text' || item.kind === 'journal') &&
+                      state.journals.some((j) => j.id === item.id && j.uek) && (
+                        <small className="ml-2 font-semibold text-accent-strong">üK-Arbeit</small>
+                      )}
+                  </span>
                   <span className="block truncate text-xs text-ink-muted">
                     {item.kind === 'text'
                       ? parseMarked(item.detail).map((seg, k) =>

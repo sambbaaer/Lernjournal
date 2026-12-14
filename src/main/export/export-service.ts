@@ -13,7 +13,14 @@ import { annotatedMediaKey } from '@shared/annotation-key';
 import { annotationSvg, parseAnnotations } from '@shared/annotations';
 import { journalLinkTargets } from '@shared/links';
 import type { Profile } from '@shared/ipc';
-import type { ExportFormat } from '@shared/export';
+import type { BookOptions, ExportFormat } from '@shared/export';
+import type { UekVariant } from '@shared/uek';
+import { formatUekNumber, uekExtent, uekHints } from '@shared/uek-analysis';
+import { readUekSettings } from '../journal/uek-data';
+import { FachwissenService } from '../fachwissen/fachwissen-service';
+import { MerkstellenService } from '../merkstellen/merkstellen-service';
+import { bookChapters, bookRegister } from './book-export';
+import { buildUekDocx, makeUekDocument, redactUekNode, withoutProfileName } from './uek-document';
 import { computeSchoolYear, localIsoDate } from '@shared/school-year';
 import type { Db } from '../db/connection';
 import { writeAtomically } from '../fs-atomic';
@@ -144,6 +151,7 @@ export class ExportService {
     const computed = j.schoolYearOverride === null ? computeSchoolYear(start?.s ?? null, j.workDate) : null;
     return {
       id: j.id,
+      kind: j.kind,
       title: j.title,
       workDate: j.workDate,
       schoolYear: j.schoolYear,
@@ -274,6 +282,150 @@ export class ExportService {
     if (ids.some((id) => !has.get(id))) {
       throw new ExportError('Ein ausgewähltes Journal gibt es nicht mehr. Bitte die Auswahl prüfen.');
     }
+  }
+
+  qvIds(ids: readonly string[]): string[] {
+    const eligible = this.db.prepare(
+      "SELECT 1 FROM journal WHERE id = ? AND kind = 'lernbericht' AND qv_selected = 1",
+    );
+    const selected = ids.filter((id) => eligible.get(id));
+    if (!selected.length) throw new ExportError('Merke mindestens einen Lernbericht für die QV-Abgabe vor.');
+    return selected;
+  }
+
+  async exportBook(options: BookOptions, format: ExportFormat, target: string, print: PdfPrinter) {
+    const selected = this.journals
+      .list({ includeArchived: options.includeArchived })
+      .filter(
+        (journal) =>
+          journal.kind === 'uek_arbeit' ||
+          journal.status === 'completed' ||
+          (options.includeDrafts && journal.status === 'draft') ||
+          (options.includeArchived && journal.status === 'archived'),
+      );
+    if (!selected.length) throw new ExportError('Für diese Auswahl gibt es keine Einträge im Fachbuch.');
+    const categories = this.db
+      .prepare('SELECT id, name FROM category ORDER BY sort_order, name COLLATE NOCASE')
+      .all() as { id: string; name: string }[];
+    const chapters = bookChapters(selected, categories);
+    const ids = chapters.flatMap((chapter) => chapter.ids);
+    const selection = new Map(selected.map((journal) => [journal.id, journal]));
+    const register = bookRegister({
+      ids,
+      tags: this.db
+        .prepare('SELECT x.journal_id AS id, t.name FROM journal_tag x JOIN tag t ON t.id = x.tag_id')
+        .all() as { id: string; name: string }[],
+      terms: new FachwissenService(this.getDb).scan().journals,
+      marks: new MerkstellenService(this.getDb).list(),
+    });
+    const input = await this.loadDocumentData(ids, format === 'docx');
+    for (const journal of input.journals) {
+      const status = selection.get(journal.id)!.status;
+      if (status === 'draft') journal.draftLabel = 'Entwurf';
+      if (status === 'archived') journal.draftLabel = 'Archiviert';
+    }
+    const info = {
+      title: 'Fachbuch',
+      createdOn: localIsoDate(this.now()),
+      specialization: this.specialization(),
+    };
+    let data: Uint8Array;
+    let warnings: string[];
+    if (format === 'docx') {
+      const built = buildCollectionDocument({
+        ...input,
+        info,
+        chapters,
+        register,
+        media: (id) => input.images.get(id),
+      });
+      data = await packDocx(built.doc);
+      warnings = built.warnings;
+    } else {
+      const built = buildPdfDocument({ ...input, collection: info, chapters, register });
+      data = await print(built.document);
+      warnings = built.warnings;
+    }
+    await writeFileAtomic(target, data);
+    return { bytes: data.byteLength, warnings };
+  }
+
+  suggestedUekName(id: string, format: ExportFormat, variant: UekVariant): string {
+    const journal = this.journals.get(id);
+    if (!journal.uek) throw new ExportError('Wähle eine üK-Arbeit.');
+    const title =
+      variant === 'anonymous'
+        ? withoutProfileName(this.author().displayName)(journal.title).replace(/\[Name entfernt\]/g, '')
+        : journal.title;
+    const suffix = safeFileName(title, '').replace(/\s+/g, '-');
+    return `uek-arbeit-${journal.uek.slot}${suffix ? `-${suffix}` : ''}.${format}`;
+  }
+
+  async exportUek(id: string, variant: UekVariant, format: ExportFormat, target: string, print: PdfPrinter) {
+    const { uek } = this.journals.get(id);
+    if (!uek) throw new ExportError('Wähle eine üK-Arbeit.');
+    const journal = this.loadJournal(id);
+    const settings = readUekSettings(this.db);
+    const originalAuthor = this.author();
+    const name = variant === 'print' ? originalAuthor.displayName.trim() : '';
+    const author = { displayName: name, company: null };
+    const redact = withoutProfileName(originalAuthor.displayName);
+    const linkTitles = this.linkTitles(journal);
+    const work = makeUekDocument(journal, uek, settings, name);
+    if (variant === 'anonymous') {
+      work.title = redact(work.title);
+      work.cover = work.cover.map(redact);
+      work.sections = work.sections.map((section) => ({
+        ...section,
+        heading: section.heading && redact(section.heading),
+        declaration: section.declaration && redact(section.declaration),
+        doc: section.doc && redactUekNode(section.doc, redact),
+      }));
+      for (const [id, title] of linkTitles) linkTitles.set(id, redact(title));
+    }
+    const renderedJournal: ExportJournal = {
+      ...journal,
+      sections: work.sections.flatMap((section, index) =>
+        section.doc ? [{ id: String(index), heading: section.heading, doc: section.doc }] : [],
+      ),
+    };
+    const images = await this.loadImages(renderedJournal, format === 'docx');
+    if (variant === 'anonymous') {
+      // Durch erneutes Kodieren werden Metadaten des eingebetteten Bildes entfernt.
+      for (const [id, image] of images) {
+        try {
+          const data = await this.convertToPng(image.data);
+          if (sniffImage(data)?.mime === 'image/png') {
+            images.set(id, { ...image, data, type: 'png' });
+            continue;
+          }
+        } catch {
+          // Der Dokumentexport meldet das fehlende Bild.
+        }
+        images.delete(id);
+      }
+    }
+    let data: Uint8Array;
+    let warnings: string[];
+    if (format === 'docx') {
+      const built = buildUekDocx({ work, author, linkTitles, media: (id) => images.get(id) });
+      data = await packDocx(built.doc);
+      warnings = built.warnings;
+    } else {
+      const built = buildPdfDocument({ journals: [journal], author, images, linkTitles, uek: work });
+      data = await print(built.document);
+      warnings = built.warnings;
+    }
+    await writeFileAtomic(target, data);
+    const extent = uekExtent(uek.analysis, settings);
+    return {
+      bytes: data.byteLength,
+      summary: `${formatUekNumber(extent.count)} Zeichen · ${extent.status}`,
+      warnings: [
+        ...uekHints(journal.title, uek, uek.analysis, settings, variant === 'print' ? name : undefined),
+        ...warnings,
+      ],
+    };
   }
 
   // Sammel-DOCX als Bytes + Hinweise. ids = Reihenfolge im Dokument (vom IPC
