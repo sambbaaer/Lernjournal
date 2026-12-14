@@ -1,0 +1,182 @@
+/*
+ * Dot – Darstellung und Bewegung.
+ *
+ * Alle Bauteile (data-part) werden über CSS transform und opacity bewegt.
+ * Der Player (dot-player.ts) setzt pro Schritt die Dauer (--dot-t) und die
+ * Kurve (--dot-ease); der Browser rechnet die Zwischenbilder.
+ */
+
+.lj-dot {
+  display: block;
+  overflow: visible;
+  /* Feiner heller Rand im Dunkelmodus, damit der schwarze Punkt sichtbar bleibt */
+  --dot-outline: light-dark(transparent, rgb(255 255 255 / 0.55));
+  /* Im Windows-Kontrastdesign die Druckfarben behalten (Dot ist dekorativ) */
+  forced-color-adjust: none;
+}
+
+/* Ursprung jeder Transformation = Mittelpunkt des jeweiligen Koordinatensystems
+   (wie beim SVG-Attribut transform). Rotation und Skalierung wirken so um die
+   Mitte von Dot bzw. des Auges. */
+.lj-dot [data-part] {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition:
+    transform var(--dot-t, 250ms) var(--dot-ease, ease-out),
+    opacity var(--dot-t, 250ms) var(--dot-ease, ease-out);
+}
+
+/* Atmen in der Pause der Schreibzeit (Schleife) */
+.lj-dot--atmen [data-part='breath'] {
+  animation: lj-dot-atmen 4s ease-in-out infinite;
+}
+.lj-dot--atmen [data-part='ring'] {
+  animation: lj-dot-ring 4s ease-in-out infinite;
+}
+@keyframes lj-dot-atmen {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+@keyframes lj-dot-ring {
+  0%,
+  100% {
+    stroke-opacity: 0.35;
+  }
+  50% {
+    stroke-opacity: 0.8;
+  }
+}
+
+/* «z z z» steigt auf und verblasst, versetzt */
+.lj-dot [data-z] {
+  animation: lj-dot-zzz 2.4s ease-in-out infinite;
+}
+.lj-dot [data-z='2'] {
+  animation-delay: 0.4s;
+}
+.lj-dot [data-z='3'] {
+  animation-delay: 0.8s;
+}
+@keyframes lj-dot-zzz {
+  0% {
+    transform: translate(0, 4px);
+    opacity: 0;
+  }
+  30%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(3px, -6px);
+    opacity: 0;
+  }
+}
+
+/* Funken funkeln (Grösse um die eigene Mitte) */
+.lj-dot [data-star] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lj-dot-funkeln 1.6s ease-in-out infinite;
+}
+.lj-dot [data-star='2'] {
+  animation-delay: 0.5s;
+}
+.lj-dot [data-star='3'] {
+  animation-delay: 1s;
+}
+@keyframes lj-dot-funkeln {
+  0%,
+  100% {
+    transform: scale(0.6) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.15) rotate(20deg);
+  }
+}
+
+/* «Animationen reduzieren» (Windows-Einstellung): keine Bewegung, nur Zustände */
+@media (prefers-reduced-motion: reduce) {
+  .lj-dot [data-part] {
+    transition: none !important;
+  }
+  .lj-dot *,
+  .lj-dot--atmen [data-part] {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Ablage unten rechts mit Sprechblase (DotProvider.tsx)
+   Abstand zur Statusleiste über --lj-dot-bottom anpassbar.
+   --------------------------------------------------------------------------- */
+.lj-dot-dock {
+  position: fixed;
+  right: var(--lj-dot-right, 0.75rem);
+  bottom: var(--lj-dot-bottom, 2.25rem);
+  z-index: 40; /* unter Dialogen (top layer) und Menüs */
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  pointer-events: none; /* nur Dot und Sprechblase sind klickbar */
+}
+
+.lj-dot-button {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.lj-dot-button:focus-visible {
+  outline: 2px solid var(--color-ink, CanvasText);
+  outline-offset: -6px;
+}
+
+.lj-dot-bubble {
+  pointer-events: auto;
+  position: relative;
+  max-width: 18rem;
+  margin-bottom: 1.25rem;
+}
+/* Kleines Dreieck Richtung Dot */
+.lj-dot-bubble::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  bottom: 14px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background: inherit;
+  border-top: inherit;
+  border-right: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lj-dot-bubble {
+    animation: lj-dot-bubble-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: bottom right;
+  }
+}
+@keyframes lj-dot-bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media print {
+  .lj-dot-dock {
+    display: none;
+  }
+}

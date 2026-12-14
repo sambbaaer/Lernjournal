@@ -5,3 +5,5 @@ node_modules/
 spikes/
 package-lock.json
 *.md
+# Erzeugt von scripts/render-dot.mjs
+assets/dot/vorschau.html
