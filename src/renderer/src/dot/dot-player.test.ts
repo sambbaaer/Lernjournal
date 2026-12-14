@@ -1,0 +1,84 @@
+// Player ohne Browser: ein kleines Ersatz-SVG, das nur kann, was der Player braucht.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOT_PARTS_FOR_TEST, fakeSvg } from './dot-test-utils';
+import { createDotPlayer } from './dot-player';
+import { DOT_POSES, dotPartStyles } from './dot-rig';
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('Dot-Player', () => {
+  it('setzt den Startausdruck sofort (ohne Übergang)', () => {
+    const svg = fakeSvg();
+    createDotPlayer(svg.el, { initial: 'freudig', idleBlink: false, reducedMotion: () => false });
+    expect(svg.vars.get('--dot-t')).toBe('0ms');
+    expect(svg.part('ink-c').style.transform).toBe(dotPartStyles(DOT_POSES.freudig)['ink-c']?.transform);
+    expect(DOT_PARTS_FOR_TEST.length).toBeGreaterThan(20);
+  });
+
+  it('wechselt den Ausdruck mit Übergangsdauer', () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    p.setExpression('stolz');
+    expect(p.expression).toBe('stolz');
+    expect(svg.vars.get('--dot-t')).toBe('250ms');
+    expect(svg.part('mouth-smirk').style.opacity).toBe('1');
+  });
+
+  it('spielt eine Animation bis zum Ende und meldet den Endausdruck', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const done = p.play('rosette');
+    await vi.runAllTimersAsync();
+    await done;
+    expect(p.expression).toBe('stolz');
+    expect(svg.part('mouth-smirk').style.opacity).toBe('1');
+  });
+
+  it('bricht eine laufende Animation ab, wenn eine neue beginnt', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const first = p.play('einschlafen');
+    await vi.advanceTimersByTimeAsync(100);
+    const second = p.play('freude');
+    await vi.runAllTimersAsync();
+    await Promise.all([first, second]);
+    expect(p.expression).toBe('freudig');
+  });
+
+  it('springt bei «Bewegung reduzieren» direkt in den Endzustand und startet keine Schleife', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => true });
+    await p.play('atmen');
+    expect(p.expression).toBe('ruhig');
+    expect(svg.vars.get('--dot-t')).toBe('0ms');
+    expect(svg.classes.has('lj-dot--atmen')).toBe(false);
+  });
+
+  it('ist nach «verschwinden» unsichtbar und kommt mit «erscheinen» zurück', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const leave = p.play('verschwinden');
+    await vi.runAllTimersAsync();
+    await leave;
+    expect(p.hidden).toBe(true);
+    expect(svg.part('figure').style.transform).toContain('scale(0)');
+    const back = p.play('erscheinen', 'freudig');
+    await vi.runAllTimersAsync();
+    await back;
+    expect(p.hidden).toBe(false);
+    expect(p.expression).toBe('freudig');
+  });
+
+  it('blinzelt im Leerlauf nur mit offenen Augen', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'schlafend', reducedMotion: () => false, random: () => 0 });
+    const before = svg.part('eye-l-lid').style.transform;
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(svg.part('eye-l-lid').style.transform).toBe(before); // schlafend: kein Blinzeln
+    p.setExpression('neutral', 0);
+    await vi.advanceTimersByTimeAsync(3910); // nächstes Blinzeln bei 8000 ms, Augen gerade zu
+    expect(svg.part('eye-l-lid').style.transform).toContain('16.5px'); // gerade zu
+    p.destroy();
+  });
+});

@@ -2,31 +2,53 @@
 
 Dot ist ein schwarzer Rasterpunkt mit weissem Gesicht. Er reagiert, indem Cyan, Magenta und Gelb hinter ihm hervortreten (Passerversatz).
 
+**Stand 2026-12-14:** Figur, Animationen und Regeln sind umgesetzt und getestet (`src/renderer/src/dot/`). Lokal fehlt nur noch das Einbinden in die App: siehe [EINBINDEN.md](EINBINDEN.md). Wann Dot was tut: [ANIMATIONEN.md](ANIMATIONEN.md).
+
 ## Dateien
 
 | Datei | Inhalt |
 |---|---|
-| `dot-entwurf.svg` | Freigegebener Entwurf (Stand 2026-12-14): 14 Ausdrücke und 7 Animationsreihen als Schlüsselbilder. **Gestaltungsvorlage**, nicht direkt für die App. |
-| `vorschau-ausdruecke.png` | Gerenderte Vorschau der Ausdrücke |
+| `dot-entwurf.svg` | Freigegebener Entwurf: 14 Ausdrücke, 7 Animationsreihen. **Gestaltungsvorlage**, nicht in der App verwendet. |
+| `vorschau-ausdruecke.png` | Entwurf gerendert |
+| `vorschau.html` | **Zum Ausprobieren:** alle Ausdrücke, Animationen und Ereignisse mit demselben Code wie die App (Doppelklick, kein Server nötig). Erzeugt. |
+| `vorschau-rig.png` | Alle Ausdrücke aus dem Rig (zum Vergleich mit dem Entwurf). Erzeugt. |
+| `toast/dot-<ausdruck>-<grösse>.png` | Bilder für Windows-Benachrichtigungen, 48/96/192 px, transparent, heller Rand. Erzeugt. |
+| `ANIMATIONEN.md` | Wann welche Animation (Verhalten in Worten) |
+| `EINBINDEN.md` | Anleitung und Prompt für das Einbinden in die App |
 
-## Was aus dem Entwurf gilt (Gestaltung)
+Erzeugte Dateien neu erstellen (nach Änderungen am Rig): `node scripts/render-dot.mjs` (braucht `npx playwright install chromium` oder einen Chromium-Pfad in `LJ_CHROMIUM`).
 
-- Koordinatensystem pro Ausdruck: Zelle 200 × 200, Dot-Mittelpunkt (100, 95), Radius 60.
-- Gesicht: «Glanzaugen» aus weissem Ring, schwarzer Pupille und weissem Lichtpunkt; Mund, Brauen und geschlossene Augen als weisse Formen bzw. Striche (Strichbreite 5, runde Enden).
-- Farben: K `#000000`, C `#00A0E3`, M `#E5007E`, Y `#FFED00`, Gesicht `#FFFFFF`; CMY mit `mix-blend-mode: multiply`.
+## Aufbau: Rig statt Einzelbilder
 
-## Farbversatz pro Ausdruck (aus dem Entwurf ausgelesen)
+Im Entwurf sind die Augen je nach Ausdruck unterschiedlich gezeichnet. Direktes Überblenden würde springen. Darum baut der Code Dot aus **festen Bauteilen** nach; ein Ausdruck ist nur ein Satz Zahlen (`DOT_POSES` in `dot-rig.ts`):
 
-Winkel im Uhrzeigersinn ab 12 Uhr (0° = oben, 90° = rechts, 180° = unten). Abstand = Versatz des Farbkreises gegenüber Dot.
+| Bauteil | Aufbau | Bewegt über |
+|---|---|---|
+| Figur | ganze Gruppe | Grösse (Tonwert, erscheinen/verschwinden) |
+| Körper K | Kreis, Radius 60 | Stauchen/Strecken (Gesicht folgt) |
+| Farbkreise C, M, Y | je ein Kreis hinter K, untereinander «multiplizieren» | Richtung, Abstand, Grösse, Deckkraft |
+| Auge (links/rechts) | weisser Augapfel, Pupille mit Lichtpunkt | Lage, Grösse, Blickrichtung |
+| Oberlid | schwarze Fläche, auf den Augapfel zugeschnitten | Höhe und Neigung → halb offen, zu, Blinzeln |
+| Unterlid | schwarze Ellipse von unten | lachende Augen |
+| geschlossenes Auge | weisser Bogen | Form ⌒ / ‿ / Strich, Deckkraft |
+| Brauen | weisser Bogen | Lage, Neigung, Krümmung, Deckkraft |
+| Münder | 7 Formen übereinander | Überblendung (nur einer sichtbar) |
+| Zusätze | «z z z», Funken, Cyan-Ring | Deckkraft, eigene Schleifen |
 
-| Ausdruck | Radius | Cyan | Magenta | Gelb |
+Alle Bewegungen laufen über CSS `transform` und `opacity` (flüssig, GPU-freundlich). Ein Test stellt sicher, dass jedes Bauteil in jedem Ausdruck gleich aufgebaut ist.
+
+## Farbversatz pro Ausdruck (aus dem Entwurf)
+
+Winkel im Uhrzeigersinn ab 12 Uhr (0° = oben, 90° = rechts, 180° = unten).
+
+| Ausdruck | Grösse | Cyan | Magenta | Gelb |
 |---|---|---|---|---|
 | neutral | 60 | – | – | – |
 | freudig | 60 | 6 px @ −60° | 6 px @ 60° | 6 px @ 180° |
 | stolz | 64 | 9 px @ 0° | 9 px @ 120° | 9 px @ −120° |
 | neugierig | 60 | 6 px @ 60° | – | – |
 | überrascht | 60 | 12 px @ 0° | 12 px @ 120° | 12 px @ −120° |
-| konzentriert | 57 × 63 (Ellipse) | – | – | – |
+| konzentriert | 57 × 63 | – | – | – |
 | verwirrt | 60 | 7 px @ 30° | 4 px @ −150° | 9 px @ −60° |
 | mitfühlend | 54 | – | – | 5 px @ 180° |
 | zwinkern | 60 | – | 6 px @ 90° | – |
@@ -34,46 +56,15 @@ Winkel im Uhrzeigersinn ab 12 Uhr (0° = oben, 90° = rechts, 180° = unten). Ab
 | schlafend | 60 | – (dazu «z z z») | – | – |
 | begeistert | 60 | 10 px @ −60° | 10 px @ 60° | 10 px @ 180° |
 | klein | 18 | – | – | – |
-| ruhig | 60 | Cyan-Ring (Kontur, kein Versatz) | – | – |
+| ruhig | 60 | Cyan-Ring | – | – |
 
-Die Animationsreihen (blink, freude, staunen, schlaf, rosette, tonwert, passer) im Entwurf zeigen Ablauf und Zwischenstände; Zeiten siehe unten.
+## Abweichungen vom Entwurf (bewusst)
 
-## Umsetzung in der App: «Rig» statt Einzelbilder
+- **konzentriert** hat einen kleinen geraden Mund und flachere Lider, damit er sich von «schläfrig» unterscheidet und nicht grimmig wirkt.
+- **zwinkern** hat ein kleines Lächeln (wirkt sonst ausdruckslos).
+- **Dunkelmodus:** feiner heller Rand um Dot; die Farbkreise mischen sich nur untereinander, nicht mit dem dunklen Hintergrund.
 
-Im Entwurf sind die Augen je nach Ausdruck unterschiedlich aufgebaut (Ellipsen, Pfade mit verschiedenen Befehlen, Linien). Direktes Überblenden der Formen würde springen. Darum baut der Code Dot aus **festen Bauteilen** nach, deren Werte sich ändern (Abschätzung aus dem Entwurf, Ticket AJ-52):
+## Offen
 
-| Bauteil | Aufbau | Animiert über |
-|---|---|---|
-| Körper K | Ellipse | `rx`, `ry` (Tonwert, Stauchen/Strecken) |
-| Farbkreise C, M, Y | je ein Kreis hinter K | `transform: rotate(Winkel) translateY(−Abstand)`, Deckkraft |
-| Auge (je links/rechts) | weisser Ring, Pupille, Lichtpunkt | Position (Blickrichtung), Grösse |
-| Oberlid (je Auge) | schwarze Fläche über dem Auge | Höhe → halb offen (schläfrig, konzentriert, stolz), zu (blinzeln) |
-| Unterlid/Wange (je Auge) | schwarze Fläche unter dem Auge | Höhe → lachende Augen (freudig) |
-| Geschlossenes Auge | weisser Bogen | Deckkraft, Krümmung (schlafend, ruhig, zwinkern) |
-| Brauen | je ein Pfad mit gleichem Aufbau | Position, Neigung, Deckkraft |
-| Mund | ein Pfad mit **festem** Befehlsaufbau für alle Formen (Lächeln, offen, «o», Welle) oder kurze Überblendung zwischen Formen | `d`, Deckkraft |
-| Zusätze | «z», Funken | Deckkraft, Position |
-
-Der Entwurf bleibt die Vorlage für das Aussehen: Die Werte der Bauteile werden so gewählt, dass jeder Ausdruck dem Entwurf entspricht (Vergleich per Screenshot-Test).
-
-## Zeiten (Vorschlag)
-
-| Animation | Auslöser | Dauer |
-|---|---|---|
-| Blinzeln | zufällig alle 4–7 s im Leerlauf | 150 ms |
-| Ausdruckswechsel | jeder Wechsel | 250 ms, ease-out, Farbkreise leicht nachlaufend |
-| Staunen | Überraschung | 400 ms |
-| Rosette | Meilenstein | 900 ms |
-| Passer-Wackler | keine Suchtreffer | 400 ms |
-| Tonwert | lange Pause / Rückkehr | 600 ms |
-| Atmen | Pause der Schreibzeit | 4 s, Schleife |
-
-Reduzierte Bewegung (Windows-Einstellung): keine Animation, direkt der Endzustand.
-
-## Offene Punkte zur Gestaltung
-
-- «konzentriert» und «schläfrig» sehen sich sehr ähnlich (beide halb geschlossene, flache Lider). Unterscheidung schärfen, z. B. «konzentriert» mit leicht gesenkten, geraden Brauen und kleinem geraden Mund, «schläfrig» mit runderen, hängenden Lidern.
-- «stolz» (halbe Lider und schiefes Lächeln) kann als «überheblich» gelesen werden. Für Meilensteine eher lachende, geschlossene Augen.
-- Kleine Grössen (unter ~32 px): Lichtpunkt und Ring gehen verloren → «Mini-Dot» nur mit Pupillen.
-- Dunkelmodus: schwarzer Dot auf dunklem Grund braucht einen feinen hellen Rand oder einen sichtbaren Farbversatz.
-- Windows-Benachrichtigungen: PNG-Bilder per Skript aus dem Rig erzeugen (`scripts/render-dot.mjs`), mit hellem Rand, damit sie auch im Dunkelmodus sichtbar sind.
+- **«stolz»** (halbe Lider, schiefes Lächeln) kann überheblich wirken. Falls das im Pilot auffällt, in `DOT_POSES.stolz` die Lider öffnen (`lid: 0`) und `mouth: 'grin'` setzen.
+- **Sehr kleine Grössen** (unter ~32 px): Lichtpunkt und Ring gehen verloren. Dot wird in der App mit 72 px gezeigt; für kleinere Einsätze (z. B. Taskleisten-Markierung) kein Gesicht verwenden.

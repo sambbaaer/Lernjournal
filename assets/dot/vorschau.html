@@ -1,0 +1,2675 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<title>Dot – Vorschau der Ausdrücke und Animationen</title>
+<!-- Erzeugt von scripts/render-dot.mjs. Nicht von Hand bearbeiten. -->
+<style>
+:root { color-scheme: light dark; font: 14px/1.4 system-ui, 'Segoe UI', sans-serif; }
+body { margin: 0; padding: 24px; background: light-dark(#f3efe9, #1c1b1a); color: light-dark(#2d2623, #f2ece8); }
+body.dunkel { color-scheme: dark; } body.hell { color-scheme: light; }
+h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; }
+p.hint { margin: 0 0 16px; color: light-dark(#65574e, #c5b9b2); max-width: 70ch; }
+.stage { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; }
+.big { background: light-dark(#fffdf9, #252321); border: 1px solid light-dark(#d8cfc5, #4a423c); border-radius: 12px; padding: 12px; }
+.bubble { min-height: 3.2em; max-width: 22rem; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: light-dark(#fffdf9, #252321); border: 1px solid light-dark(#d8cfc5, #4a423c); }
+.bubble:empty { visibility: hidden; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; max-width: 760px; }
+.buttons button, .opts label { font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid light-dark(#cfc4b8, #5a514a); background: light-dark(#fff, #2c2927); color: inherit; cursor: pointer; }
+.buttons button small { color: light-dark(#65574e, #c5b9b2); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, 136px); gap: 4px; }
+figure { margin: 0; text-align: center; } figcaption { font-size: 12px; color: light-dark(#65574e, #c5b9b2); }
+.pick { background: none; border: 0; padding: 0; cursor: pointer; }
+.opts { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+/*
+ * Dot – Darstellung und Bewegung.
+ *
+ * Alle Bauteile (data-part) werden über CSS transform und opacity bewegt.
+ * Der Player (dot-player.ts) setzt pro Schritt die Dauer (--dot-t) und die
+ * Kurve (--dot-ease); der Browser rechnet die Zwischenbilder.
+ */
+
+.lj-dot {
+  display: block;
+  overflow: visible;
+  /* Feiner heller Rand im Dunkelmodus, damit der schwarze Punkt sichtbar bleibt */
+  --dot-outline: light-dark(transparent, rgb(255 255 255 / 0.55));
+  /* Im Windows-Kontrastdesign die Druckfarben behalten (Dot ist dekorativ) */
+  forced-color-adjust: none;
+}
+
+/* Ursprung jeder Transformation = Mittelpunkt des jeweiligen Koordinatensystems
+   (wie beim SVG-Attribut transform). Rotation und Skalierung wirken so um die
+   Mitte von Dot bzw. des Auges. */
+.lj-dot [data-part] {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  transition:
+    transform var(--dot-t, 250ms) var(--dot-ease, ease-out),
+    opacity var(--dot-t, 250ms) var(--dot-ease, ease-out);
+}
+
+/* Atmen in der Pause der Schreibzeit (Schleife) */
+.lj-dot--atmen [data-part='breath'] {
+  animation: lj-dot-atmen 4s ease-in-out infinite;
+}
+.lj-dot--atmen [data-part='ring'] {
+  animation: lj-dot-ring 4s ease-in-out infinite;
+}
+@keyframes lj-dot-atmen {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.035);
+  }
+}
+@keyframes lj-dot-ring {
+  0%,
+  100% {
+    stroke-opacity: 0.35;
+  }
+  50% {
+    stroke-opacity: 0.8;
+  }
+}
+
+/* «z z z» steigt auf und verblasst, versetzt */
+.lj-dot [data-z] {
+  animation: lj-dot-zzz 2.4s ease-in-out infinite;
+}
+.lj-dot [data-z='2'] {
+  animation-delay: 0.4s;
+}
+.lj-dot [data-z='3'] {
+  animation-delay: 0.8s;
+}
+@keyframes lj-dot-zzz {
+  0% {
+    transform: translate(0, 4px);
+    opacity: 0;
+  }
+  30%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(3px, -6px);
+    opacity: 0;
+  }
+}
+
+/* Funken funkeln (Grösse um die eigene Mitte) */
+.lj-dot [data-star] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: lj-dot-funkeln 1.6s ease-in-out infinite;
+}
+.lj-dot [data-star='2'] {
+  animation-delay: 0.5s;
+}
+.lj-dot [data-star='3'] {
+  animation-delay: 1s;
+}
+@keyframes lj-dot-funkeln {
+  0%,
+  100% {
+    transform: scale(0.6) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.15) rotate(20deg);
+  }
+}
+
+/* «Animationen reduzieren» (Windows-Einstellung): keine Bewegung, nur Zustände */
+@media (prefers-reduced-motion: reduce) {
+  .lj-dot [data-part] {
+    transition: none !important;
+  }
+  .lj-dot *,
+  .lj-dot--atmen [data-part] {
+    animation: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Ablage unten rechts mit Sprechblase (DotProvider.tsx)
+   Abstand zur Statusleiste über --lj-dot-bottom anpassbar.
+   --------------------------------------------------------------------------- */
+.lj-dot-dock {
+  position: fixed;
+  right: var(--lj-dot-right, 0.75rem);
+  bottom: var(--lj-dot-bottom, 2.25rem);
+  z-index: 40; /* unter Dialogen (top layer) und Menüs */
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  pointer-events: none; /* nur Dot und Sprechblase sind klickbar */
+}
+
+.lj-dot-button {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+.lj-dot-button:focus-visible {
+  outline: 2px solid var(--color-ink, CanvasText);
+  outline-offset: -6px;
+}
+
+.lj-dot-bubble {
+  pointer-events: auto;
+  position: relative;
+  max-width: 18rem;
+  margin-bottom: 1.25rem;
+}
+/* Kleines Dreieck Richtung Dot */
+.lj-dot-bubble::after {
+  content: '';
+  position: absolute;
+  right: -6px;
+  bottom: 14px;
+  width: 12px;
+  height: 12px;
+  transform: rotate(45deg);
+  background: inherit;
+  border-top: inherit;
+  border-right: inherit;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lj-dot-bubble {
+    animation: lj-dot-bubble-in 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: bottom right;
+  }
+}
+@keyframes lj-dot-bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media print {
+  .lj-dot-dock {
+    display: none;
+  }
+}
+
+/* Vorschau: Bewegung reduzieren per Schalter simulieren */
+.reduziert .lj-dot [data-part] { transition: none !important; }
+.reduziert .lj-dot * { animation: none !important; }
+</style>
+</head>
+<body>
+<h1>Dot – Ausdrücke und Animationen</h1>
+<p class="hint">Diese Seite verwendet denselben Code wie die App (Rig, Animationen, Player, Regeln). Ereignisse zeigen, was Dot in der App tut – hier ohne die Prüfung, ob er gerade darf.</p>
+
+<div class="opts">
+  <label><input type="checkbox" id="reduziert"> Bewegung reduzieren</label>
+  <label><input type="radio" name="farbe" value="" checked> Systemfarben</label>
+  <label><input type="radio" name="farbe" value="hell"> Hell</label>
+  <label><input type="radio" name="farbe" value="dunkel"> Dunkel</label>
+</div>
+
+<div class="stage">
+  <div class="big">
+    <svg id="dot" class="lj-dot" viewBox="-100 -100 200 200" width="260" height="260" aria-hidden="true"></svg>
+    <div class="bubble" id="bubble" role="status"></div>
+  </div>
+  <div>
+    <h2 style="margin-top:0">Animationen</h2>
+    <div class="buttons" id="animationen"></div>
+    <h2>Ereignisse aus der App</h2>
+    <div class="buttons" id="ereignisse"></div>
+  </div>
+</div>
+
+<h2>Ausdrücke (klicken = weich auf die grosse Figur wechseln)</h2>
+<div class="grid"><figure><button type="button" class="pick" data-expr="neutral" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g0-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g0-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g0-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g0-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>neutral</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="freudig" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g1-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g1-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(-60deg) translate(0px, -6px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(60deg) translate(0px, -6px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(180deg) translate(0px, -6px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -6px) scale(1, 1)">
+  <g clip-path="url(#g1-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, -1px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 22.71px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -6px) scale(1, 1)">
+  <g clip-path="url(#g1-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, -1px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 22.71px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:1" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>freudig</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="stolz" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g2-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g2-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1.067)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, -9px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(120deg) translate(0px, -9px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(-120deg) translate(0px, -9px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -3px) scale(1, 1)">
+  <g clip-path="url(#g2-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 1px) scale(0.8)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -5.94px) rotate(-4deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -3px) scale(1, 1)">
+  <g clip-path="url(#g2-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 1px) scale(0.8)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -5.94px) rotate(4deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:1" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>stolz</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="neugierig" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g3-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g3-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(60deg) translate(0px, -6px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-17px, -9px) scale(1, 1)">
+  <g clip-path="url(#g3-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(2px, -2px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(25px, -9px) scale(1, 1)">
+  <g clip-path="url(#g3-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(2px, -2px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(26px, -33px) rotate(-10deg) scale(1, 1);opacity:1" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>neugierig</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="ueberrascht" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g4-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g4-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, -12px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(120deg) translate(0px, -12px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(-120deg) translate(0px, -12px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -7px) scale(1.143, 1)">
+  <g clip-path="url(#g4-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, -0.5px) scale(1.15)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -7px) scale(1.143, 1)">
+  <g clip-path="url(#g4-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, -0.5px) scale(1.15)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:1" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:1" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:1" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>überrascht</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="konzentriert" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g5-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g5-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(0.95, 1.05)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(0.95, 1.05)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g5-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 1.5px) scale(0.7)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -5.94px) rotate(5deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g5-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 1.5px) scale(0.7)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -5.94px) rotate(-5deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:1" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>konzentriert</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="verwirrt" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g6-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g6-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(30deg) translate(0px, -7px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(-150deg) translate(0px, -4px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(-60deg) translate(0px, -9px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-20px, -6px) scale(1.071, 1.063)">
+  <g clip-path="url(#g6-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(-1px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(22px, -4px) scale(0.786, 0.813)">
+  <g clip-path="url(#g6-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(1px, 0px) scale(0.85)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-22.5px, -33px) rotate(-13deg) scale(1, 0.2);opacity:1" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:1" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>verwirrt</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="mitfuehlend" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g7-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g7-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(0.9)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(180deg) translate(0px, -5px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g7-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 1.5px) scale(0.9)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -9.9px) rotate(-14deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g7-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 1.5px) scale(0.9)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -9.9px) rotate(14deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>mitfühlend</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="zwinkern" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g8-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g8-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(90deg) translate(0px, -6px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g8-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g8-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, 16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2px) scale(1, 1);opacity:1" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:1" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>zwinkern</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="schlaefrig" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g9-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g9-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g9-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 4px) scale(0.55)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, 2.64px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g9-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 4px) scale(0.55)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, 2.64px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>schläfrig</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="schlafend" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g10-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g10-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g10-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, 16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -5px) scale(1, -1);opacity:1" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g10-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, 16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -5px) scale(1, -1);opacity:1" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:1" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>schlafend</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="begeistert" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g11-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g11-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(-60deg) translate(0px, -10px) scale(1);opacity:1" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(60deg) translate(0px, -10px) scale(1);opacity:1" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(180deg) translate(0px, -10px) scale(1);opacity:1" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-22px, -6px) scale(1.143, 1.125)">
+  <g clip-path="url(#g11-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1.15)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:1" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(22px, -6px) scale(1.143, 1.125)">
+  <g clip-path="url(#g11-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1.15)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:1" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:1" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:1">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>begeistert</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="klein" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g12-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g12-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(0.3)">
+  <circle data-part="ring" style="opacity:0" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g12-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g12-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, -16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -2.5px) scale(1, 1);opacity:0" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>klein</figcaption></figure>
+<figure><button type="button" class="pick" data-expr="ruhig" title="Auf die grosse Figur übernehmen"><svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="120" height="120">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+<defs>
+  <clipPath id="g13-clip-l"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="g13-clip-r"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure" style="transform:translate(0px, 0px) scale(1)">
+  <circle data-part="ring" style="opacity:1" r="66" fill="none" stroke="#00A0E3" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#00A0E3" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#E5007E" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y" style="transform:rotate(0deg) translate(0px, 0px) scale(1);opacity:0" r="60" fill="#FFED00" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body" style="transform:scale(1, 1)" r="60" fill="#000000" stroke="var(--dot-outline, transparent)" stroke-width="2.5"/>
+  <g data-part="face" style="transform:scale(1, 1)">
+    <g data-part="eye-l" style="transform:translate(-21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g13-clip-l)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-l-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-l-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-l-lid" style="transform:translate(0px, 16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-l-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-l-arc" style="transform:translate(0px, -3px) scale(1, 1);opacity:1" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <g data-part="eye-r" style="transform:translate(21px, -5px) scale(1, 1)">
+  <g clip-path="url(#g13-clip-r)">
+    <ellipse rx="14" ry="16" fill="#FFFFFF"/>
+    <g data-part="eye-r-pupil" style="transform:translate(0px, 0px) scale(1)">
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="#000000"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="#FFFFFF"/>
+      <circle data-part="eye-r-glint" style="opacity:0" cx="4" cy="4.5" r="1.5" fill="#FFFFFF"/>
+    </g>
+    <g data-part="eye-r-lid" style="transform:translate(0px, 16.5px) rotate(0deg)"><rect x="-22" y="-60" width="44" height="60" fill="#000000"/></g>
+    <g data-part="eye-r-low" style="transform:translate(0px, 30.5px)"><ellipse rx="20" ry="14" fill="#000000"/></g>
+  </g>
+  <path data-part="eye-r-arc" style="transform:translate(0px, -3px) scale(1, 1);opacity:1" d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+</g>
+    <path data-part="brow-l" style="transform:translate(-21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <path data-part="brow-r" style="transform:translate(21px, -31px) rotate(0deg) scale(1, 1);opacity:0" d="M-6 2 Q0 -4 6 2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+    <g data-part="mouth" style="transform:translate(0px, 18px) scale(1)">
+    <path data-part="mouth-smile" style="opacity:0" d="M-6 -3 Q0 2 6 -3" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-grin" style="opacity:0" d="M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-bigGrin" style="opacity:0" d="M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-smirk" style="opacity:0" d="M-6 -3 Q1 3 7 -4" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-o" style="opacity:0" d="M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z" fill="#FFFFFF"/>
+    <path data-part="mouth-wave" style="opacity:0" d="M-7 -1 C-3 -7 2 4 7 -2" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path data-part="mouth-flat" style="opacity:0" d="M-5 -1 L5 -1" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <g data-part="zzz" style="opacity:0" fill="#6B6B6B" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles" style="opacity:0">
+    <g transform="translate(-74 -31)"><path data-star="1" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#00A0E3"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#E5007E"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z" fill="#FFED00"/></g>
+  </g>
+</g>
+</g>
+</svg></button><figcaption>ruhig</figcaption></figure></div>
+
+<script type="module">
+// Dot – das Maskottchen von Lernjournal: ein schwarzer Rasterpunkt, hinter dem
+// Cyan, Magenta und Gelb hervortreten (Passerversatz), um zu reagieren.
+//
+// Diese Datei ist das «Rig»: Dot besteht aus festen Bauteilen (Körper,
+// Farbkreise, Augen mit Lidern, geschlossene Augen, Brauen, Münder, Zusätze).
+// Ein Ausdruck ist nur ein Satz Zahlen für diese Bauteile (DotPose). Weil jedes
+// Bauteil in jedem Ausdruck existiert und nur Position, Grösse, Drehung und
+// Deckkraft ändert, kann der Browser zwischen BELIEBIGEN Ausdrücken weich
+// überblenden (CSS-Übergänge auf transform und opacity, siehe dot.css).
+//
+// Gestaltungsvorlage: assets/dot/dot-entwurf.svg (Werte daraus übernommen,
+// Koordinaten relativ zum Mittelpunkt des Punkts).
+//
+// WICHTIG: Diese Datei hat bewusst KEINE Imports und keinen DOM-Zugriff. So
+// können sie auch Node-Skripte direkt laden (scripts/render-dot.mjs erzeugt
+// daraus PNGs für Windows-Benachrichtigungen und die Vorschau).
+
+// ---------------------------------------------------------------------------
+// Farben (Prozessfarben wie im Entwurf)
+// ---------------------------------------------------------------------------
+const DOT_COLORS = {
+  k: '#000000',
+  c: '#00A0E3',
+  m: '#E5007E',
+  y: '#FFED00',
+  face: '#FFFFFF',
+  extra: '#6B6B6B', // «z z z» beim Schlafen
+}         ;
+
+// Dot hat Radius 60 im Koordinatensystem -100…100 (viewBox unten). Platz rund
+// herum braucht es für Farbversatz, Rosette, Funken und «z z z».
+const DOT_RADIUS = 60;
+const DOT_VIEWBOX = '-100 -100 200 200';
+
+// ---------------------------------------------------------------------------
+// Ausdrücke
+// ---------------------------------------------------------------------------
+// Technische Namen ohne Umlaute (für Code, CSS und Dateinamen). Die Anzeige-
+// namen stehen in DOT_EXPRESSION_LABELS.
+const DOT_EXPRESSIONS = [
+  'neutral',
+  'freudig',
+  'stolz',
+  'neugierig',
+  'ueberrascht',
+  'konzentriert',
+  'verwirrt',
+  'mitfuehlend',
+  'zwinkern',
+  'schlaefrig',
+  'schlafend',
+  'begeistert',
+  'klein',
+  'ruhig',
+]         ;
+                                                             
+
+const DOT_EXPRESSION_LABELS                                = {
+  neutral: 'neutral',
+  freudig: 'freudig',
+  stolz: 'stolz',
+  neugierig: 'neugierig',
+  ueberrascht: 'überrascht',
+  konzentriert: 'konzentriert',
+  verwirrt: 'verwirrt',
+  mitfuehlend: 'mitfühlend',
+  zwinkern: 'zwinkern',
+  schlaefrig: 'schläfrig',
+  schlafend: 'schlafend',
+  begeistert: 'begeistert',
+  klein: 'klein',
+  ruhig: 'ruhig',
+};
+
+// ---------------------------------------------------------------------------
+// Bauteile einer Pose
+// ---------------------------------------------------------------------------
+// Ein Farbkreis (C, M oder Y) hinter Dot.
+                   
+                                                       
+                                                                                    
+                                                                          
+                                                                                 
+  
+
+// Ein Auge. Aufbau (von hinten nach vorne): weisser Augapfel, schwarze Pupille
+// mit Lichtpunkt, schwarzes Oberlid, schwarzes Unterlid (beide auf den
+// Augapfel zugeschnitten), weisser Bogen für das geschlossene Auge.
+                       
+                                          
+            
+                                                                            
+             
+                                                        
+             
+                                   
+                                            
+                                                                                   
+                                                                                           
+                                                                          
+                                                                                  
+                                                             
+                                                                
+  
+
+// Eine Braue: kurzer weisser Bogen.
+                        
+            
+            
+                                 
+                                                   
+                         
+  
+
+// Alle Münder existieren gleichzeitig; sichtbar ist nur einer (Überblendung).
+const DOT_MOUTHS = ['none', 'smile', 'grin', 'bigGrin', 'smirk', 'o', 'wave', 'flat']         ;
+                                                    
+
+                       
+                                                                                        
+                                                                               
+                                  
+                                                                          
+                              
+                                        
+                                                                           
+  
+
+// Teil-Pose für Abwandlungen: jedes Feld optional, Augen/Brauen einzeln.
+                            
+                                      
+                                  
+                                                                 
+                                                
+                                                                      
+                              
+                                                   
+                                    
+                                      
+  
+
+// ---------------------------------------------------------------------------
+// Grundpose «neutral» (aus dem Entwurf) und Hilfsfunktionen
+// ---------------------------------------------------------------------------
+const INK_HIDDEN      = { d: 0, a: 0, s: 1, o: 0 };
+
+const EYE_NEUTRAL                     = {
+  y: -5,
+  sx: 1,
+  sy: 1,
+  px: 0,
+  py: 0,
+  ps: 1,
+  lid: 0,
+  tilt: 0,
+  low: 0,
+  closed: 0,
+  arc: 1,
+  ay: -2.5,
+  glint: 0,
+};
+
+// Brauen sitzen über den Augen und sind im Normalfall unsichtbar.
+const BROW_HIDDEN_L           = { x: -21, y: -31, rot: 0, curve: 1, o: 0 };
+const BROW_HIDDEN_R           = { x: 21, y: -31, rot: 0, curve: 1, o: 0 };
+
+const DOT_NEUTRAL          = {
+  figure: { s: 1, x: 0, y: 0 },
+  body: { sx: 1, sy: 1 },
+  ink: { c: INK_HIDDEN, m: INK_HIDDEN, y: INK_HIDDEN },
+  eyes: [
+    { ...EYE_NEUTRAL, x: -21 },
+    { ...EYE_NEUTRAL, x: 21 },
+  ],
+  brows: [BROW_HIDDEN_L, BROW_HIDDEN_R],
+  mouth: { kind: 'none', s: 1 },
+  extras: { zzz: 0, sparkles: 0, ring: 0 },
+};
+
+// Farbkreis sichtbar machen: Abstand und Richtung wie im Entwurf.
+function ink(d        , a        , s = 1)      {
+  return { d, a, s, o: 1 };
+}
+
+// Pose aus einer Grundpose und einer Abwandlung zusammensetzen. Gibt immer ein
+// NEUES Objekt zurück (die Grundposen bleiben unverändert).
+function patchPose(base         , patch              )          {
+  const eye = (i       )          => ({
+    ...base.eyes[i],
+    ...patch.bothEyes,
+    // Beim rechten Auge wird die Neigung gespiegelt, damit «bothEyes: { tilt }»
+    // beide Lider symmetrisch (innen tiefer bzw. höher) neigt.
+    ...(patch.bothEyes?.tilt !== undefined && i === 1 ? { tilt: -patch.bothEyes.tilt } : {}),
+    ...patch.eyes?.[i],
+  });
+  return {
+    figure: { ...base.figure, ...patch.figure },
+    body: { ...base.body, ...patch.body },
+    ink: {
+      c: { ...base.ink.c, ...patch.ink?.c },
+      m: { ...base.ink.m, ...patch.ink?.m },
+      y: { ...base.ink.y, ...patch.ink?.y },
+    },
+    eyes: [eye(0), eye(1)],
+    brows: [
+      { ...base.brows[0], ...patch.brows?.[0] },
+      { ...base.brows[1], ...patch.brows?.[1] },
+    ],
+    mouth: { ...base.mouth, ...patch.mouth },
+    extras: { ...base.extras, ...patch.extras },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Die 14 Ausdrücke (Werte aus assets/dot/dot-entwurf.svg)
+// ---------------------------------------------------------------------------
+// Farbversatz siehe Tabelle in assets/dot/README.md.
+const P = (patch              ) => patchPose(DOT_NEUTRAL, patch);
+
+const DOT_POSES                                 = {
+  neutral: DOT_NEUTRAL,
+
+  // Lachende Wangen drücken von unten, offenes Lächeln, drei Farbsicheln.
+  freudig: P({
+    ink: { c: ink(6, -60), m: ink(6, 60), y: ink(6, 180) },
+    bothEyes: { y: -6, low: 0.38, py: -1 },
+    mouth: { kind: 'grin' },
+  }),
+
+  // Halb gesenkte Lider, kleines schiefes Lächeln, etwas grösser.
+  stolz: P({
+    figure: { s: 64 / 60 },
+    ink: { c: ink(9, 0), m: ink(9, 120), y: ink(9, -120) },
+    bothEyes: { y: -3, lid: 0.32, tilt: -4, py: 1, ps: 0.8 },
+    mouth: { kind: 'smirk' },
+  }),
+
+  // Blick nach oben rechts zur Cyan-Sichel, rechte Braue gehoben.
+  neugierig: P({
+    ink: { c: ink(6, 60) },
+    eyes: [
+      { x: -17, y: -9, px: 2, py: -2 },
+      { x: 25, y: -9, px: 2, py: -2 },
+    ],
+    brows: [{}, { x: 26, y: -33, rot: -10, o: 1 }],
+  }),
+
+  // Grosse runde Augen, beide Brauen hoch, kleiner runder Mund, Farben springen heraus.
+  ueberrascht: P({
+    ink: { c: ink(12, 0), m: ink(12, 120), y: ink(12, -120) },
+    bothEyes: { y: -7, sx: 16 / 14, sy: 1, ps: 1.15, py: -0.5 },
+    brows: [{ o: 1 }, { o: 1 }],
+    mouth: { kind: 'o' },
+  }),
+
+  // Leicht elliptisch, Lider schräg (innen tiefer), kleiner gerader Mund.
+  // Der Mund fehlt im Entwurf; er unterscheidet «konzentriert» von «schläfrig».
+  konzentriert: P({
+    body: { sx: 57 / 60, sy: 63 / 60 },
+    bothEyes: { lid: 0.32, tilt: 5, ps: 0.7, py: 1.5 },
+    mouth: { kind: 'flat' },
+  }),
+
+  // Ungleiche Augen, schräge Braue, Wellenmund, Passerfehler.
+  verwirrt: P({
+    ink: { c: ink(7, 30), m: ink(4, -150), y: ink(9, -60) },
+    eyes: [
+      { x: -20, y: -6, sx: 15 / 14, sy: 17 / 16, px: -1 },
+      { x: 22, y: -4, sx: 11 / 14, sy: 13 / 16, ps: 0.85, px: 1 },
+    ],
+    brows: [{ x: -22.5, y: -33, rot: -13, curve: 0.2, o: 1 }, {}],
+    mouth: { kind: 'wave' },
+  }),
+
+  // Weiche, leicht besorgte Augen (Lider innen höher), kleiner, gelbe Sichel unten.
+  mitfuehlend: P({
+    figure: { s: 54 / 60 },
+    ink: { y: ink(5, 180) },
+    bothEyes: { lid: 0.2, tilt: -14, py: 1.5, ps: 0.9 },
+  }),
+
+  // Linkes Auge offen, rechtes zwinkert (⌒), Magenta-Sichel rechts.
+  zwinkern: P({
+    ink: { m: ink(6, 90) },
+    eyes: [{}, { lid: 1, closed: 1, arc: 1, ay: -2 }],
+    mouth: { kind: 'smile' },
+  }),
+
+  // Schwere, hängende Lider, kleine tiefe Pupillen.
+  schlaefrig: P({
+    bothEyes: { lid: 0.58, ps: 0.55, py: 4, tilt: 0 },
+  }),
+
+  // Augen zu (‿), «z z z» steigt auf.
+  schlafend: P({
+    bothEyes: { lid: 1, closed: 1, arc: -1, ay: -5 },
+    extras: { zzz: 1 },
+  }),
+
+  // Grosse Glanzaugen mit zweitem Lichtpunkt, breites Lachen, Funken.
+  begeistert: P({
+    ink: { c: ink(10, -60), m: ink(10, 60), y: ink(10, 180) },
+    eyes: [
+      { x: -22, y: -6, sx: 16 / 14, sy: 18 / 16, ps: 1.15, glint: 1 },
+      { x: 22, y: -6, sx: 16 / 14, sy: 18 / 16, ps: 1.15, glint: 1 },
+    ],
+    mouth: { kind: 'bigGrin' },
+    extras: { sparkles: 1 },
+  }),
+
+  // Langer Unterbruch: nur noch ein 30-%-Punkt (heller Tonwert).
+  klein: P({ figure: { s: 18 / 60 } }),
+
+  // Pause: Augen ruhig geschlossen (⌒), Cyan-Ring.
+  ruhig: P({
+    bothEyes: { lid: 1, closed: 1, arc: 1, ay: -3 },
+    extras: { ring: 1 },
+  }),
+};
+
+// ---------------------------------------------------------------------------
+// Pose → Darstellung der Bauteile
+// ---------------------------------------------------------------------------
+// Jedes Bauteil im SVG trägt data-part="…". Für jede Pose berechnen wir pro
+// Bauteil eine CSS-Transformation und eine Deckkraft. WICHTIG für weiche
+// Übergänge: Die Liste der Transformationsfunktionen eines Bauteils ist immer
+// gleich (z. B. immer «translate rotate scale»), nur die Zahlen ändern sich.
+                                                                 
+                                                   
+
+const n = (v        ) => Math.round(v * 1000) / 1000; // kurze, stabile Zahlen
+const px = (v        ) => `${n(v)}px`;
+
+// Lider: Oberlid ist ein Rechteck, dessen Unterkante bei lid = 0 knapp über dem
+// Augapfel liegt (−16.5) und bei lid = 1 knapp darunter (+16.5).
+const lidY = (lid        ) => -16.5 + 33 * lid;
+// Unterlid ist eine Ellipse (Radius 20 × 14); ihre Oberkante wandert von +16.5
+// (weg) bis −4 (lachende Augen).
+const lowY = (low        ) => 30.5 - 20.5 * low;
+
+function eyeStyles(prefix        , e         )             {
+  return {
+    [`${prefix}`]: { transform: `translate(${px(e.x)}, ${px(e.y)}) scale(${n(e.sx)}, ${n(e.sy)})` },
+    [`${prefix}-pupil`]: { transform: `translate(${px(e.px)}, ${px(e.py)}) scale(${n(e.ps)})` },
+    [`${prefix}-glint`]: { opacity: n(e.glint) },
+    [`${prefix}-lid`]: { transform: `translate(0px, ${px(lidY(e.lid))}) rotate(${n(e.tilt)}deg)` },
+    [`${prefix}-low`]: { transform: `translate(0px, ${px(lowY(e.low))})` },
+    [`${prefix}-arc`]: {
+      transform: `translate(0px, ${px(e.ay)}) scale(1, ${n(e.arc)})`,
+      opacity: n(e.closed),
+    },
+  };
+}
+
+function inkStyle(i     )            {
+  // Erst in Richtung drehen, dann nach «oben» verschieben, dann skalieren.
+  return { transform: `rotate(${n(i.a)}deg) translate(0px, ${px(-i.d)}) scale(${n(i.s)})`, opacity: n(i.o) };
+}
+
+function dotPartStyles(p         )             {
+  const styles             = {
+    figure: { transform: `translate(${px(p.figure.x)}, ${px(p.figure.y)}) scale(${n(p.figure.s)})` },
+    'ink-c': inkStyle(p.ink.c),
+    'ink-m': inkStyle(p.ink.m),
+    'ink-y': inkStyle(p.ink.y),
+    body: { transform: `scale(${n(p.body.sx)}, ${n(p.body.sy)})` },
+    // Das Gesicht folgt dem Stauchen/Strecken des Körpers.
+    face: { transform: `scale(${n(p.body.sx)}, ${n(p.body.sy)})` },
+    ...eyeStyles('eye-l', p.eyes[0]),
+    ...eyeStyles('eye-r', p.eyes[1]),
+    'brow-l': browStyle(p.brows[0]),
+    'brow-r': browStyle(p.brows[1]),
+    mouth: { transform: `translate(0px, 18px) scale(${n(p.mouth.s)})` },
+    zzz: { opacity: n(p.extras.zzz) },
+    sparkles: { opacity: n(p.extras.sparkles) },
+    ring: { opacity: n(p.extras.ring) },
+  };
+  for (const kind of DOT_MOUTHS) {
+    if (kind === 'none') continue;
+    styles[`mouth-${kind}`] = { opacity: p.mouth.kind === kind ? 1 : 0 };
+  }
+  return styles;
+}
+
+function browStyle(b          )            {
+  return {
+    transform: `translate(${px(b.x)}, ${px(b.y)}) rotate(${n(b.rot)}deg) scale(1, ${n(b.curve)})`,
+    opacity: n(b.o),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// SVG-Markup
+// ---------------------------------------------------------------------------
+// Münder relativ zum Punkt (0, 18) – die Mund-Gruppe wird dorthin verschoben,
+// damit «scale» um die Mundmitte wirkt. Formen aus dem Entwurf.
+const MOUTH_SHAPES                                                                     = {
+  smile: { d: 'M-6 -3 Q0 2 6 -3', filled: false },
+  grin: { d: 'M-14 -6 Q0 -4 14 -6 C12 2 6 6 0 6 S-12 2 -14 -6 Z', filled: true },
+  bigGrin: { d: 'M-17 -4 Q0 -3 17 -4 C15 6 7 10 0 10 S-15 6 -17 -4 Z', filled: true },
+  smirk: { d: 'M-6 -3 Q1 3 7 -4', filled: false },
+  o: { d: 'M-4.5 0.5 A4.5 5.5 0 1 1 4.5 0.5 A4.5 5.5 0 1 1 -4.5 0.5 Z', filled: true },
+  wave: { d: 'M-7 -1 C-3 -7 2 4 7 -2', filled: false },
+  flat: { d: 'M-5 -1 L5 -1', filled: false },
+};
+
+const STAR = 'M0 -6 L1.65 -1.65 6 0 1.65 1.65 0 6 -1.65 1.65 -6 0 -1.65 -1.65 Z';
+
+                                
+                                                                                
+                    
+     
+                                                                                
+                                                                     
+     
+                   
+                                                                                        
+                         
+                                                                               
+                   
+  
+
+function styleAttr(s                       )         {
+  if (!s) return '';
+  const parts           = [];
+  if (s.transform !== undefined) parts.push(`transform:${s.transform}`);
+  if (s.opacity !== undefined) parts.push(`opacity:${s.opacity}`);
+  return parts.length ? ` style="${parts.join(';')}"` : '';
+}
+
+function eyeMarkup(side           , clipId        , st                          )         {
+  const p = `eye-${side}`;
+  // Reihenfolge = Zeichenreihenfolge: Augapfel, Pupille, Lider (zugeschnitten
+  // auf den Augapfel), Bogen für das geschlossene Auge.
+  return `<g data-part="${p}"${st(p)}>
+  <g clip-path="url(#${clipId})">
+    <ellipse rx="14" ry="16" fill="${DOT_COLORS.face}"/>
+    <g data-part="${p}-pupil"${st(`${p}-pupil`)}>
+      <ellipse cy="0.5" rx="9.5" ry="11.5" fill="${DOT_COLORS.k}"/>
+      <circle cx="-3.42" cy="-4.2" r="3.2" fill="${DOT_COLORS.face}"/>
+      <circle data-part="${p}-glint"${st(`${p}-glint`)} cx="4" cy="4.5" r="1.5" fill="${DOT_COLORS.face}"/>
+    </g>
+    <g data-part="${p}-lid"${st(`${p}-lid`)}><rect x="-22" y="-60" width="44" height="60" fill="${DOT_COLORS.k}"/></g>
+    <g data-part="${p}-low"${st(`${p}-low`)}><ellipse rx="20" ry="14" fill="${DOT_COLORS.k}"/></g>
+  </g>
+  <path data-part="${p}-arc"${st(`${p}-arc`)} d="M-10.5 0 Q0 -14 10.5 0" fill="none" stroke="${DOT_COLORS.face}" stroke-width="5" stroke-linecap="round"/>
+</g>`;
+}
+
+// Inneres Markup des <svg> (ohne das <svg>-Element selbst). Der Inhalt ist
+// komplett in diesem Code festgelegt (keine Benutzerdaten), darf also in React
+// per dangerouslySetInnerHTML eingesetzt werden.
+function dotInnerMarkup(pose         , options                   = {})         {
+  const prefix = (options.idPrefix ?? 'dot').replace(/[^A-Za-z0-9_-]/g, '');
+  const styles = dotPartStyles(pose);
+  const st = (part        ) => (options.inlineStyles ? styleAttr(styles[part]) : '');
+  const outline = options.outline ?? 'var(--dot-outline, transparent)';
+  const clipL = `${prefix}-clip-l`;
+  const clipR = `${prefix}-clip-r`;
+  const mouths = (Object.keys(MOUTH_SHAPES)                                )
+    .map((kind) => {
+      const m = MOUTH_SHAPES[kind];
+      const paint = m.filled
+        ? `fill="${DOT_COLORS.face}"`
+        : `fill="none" stroke="${DOT_COLORS.face}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"`;
+      return `<path data-part="mouth-${kind}"${st(`mouth-${kind}`)} d="${m.d}" ${paint}/>`;
+    })
+    .join('\n    ');
+  const brow = (side           ) =>
+    `<path data-part="brow-${side}"${st(`brow-${side}`)} d="M-6 2 Q0 -4 6 2" fill="none" stroke="${DOT_COLORS.face}" stroke-width="5" stroke-linecap="round"/>`;
+
+  // clipPath-Koordinaten gelten im Raum des Elements, das sie verwendet (dem
+  // Auge) – sie wachsen also mit, wenn das Auge skaliert wird.
+  return `<defs>
+  <clipPath id="${clipL}"><ellipse rx="14.2" ry="16.2"/></clipPath>
+  <clipPath id="${clipR}"><ellipse rx="14.2" ry="16.2"/></clipPath>
+</defs>
+<g data-part="breath">
+<g data-part="figure"${st('figure')}>
+  <circle data-part="ring"${st('ring')} r="66" fill="none" stroke="${DOT_COLORS.c}" stroke-width="3" stroke-opacity="0.6"/>
+  <g data-part="inks" style="isolation:isolate">
+    <circle data-part="ink-c"${st('ink-c')} r="${DOT_RADIUS}" fill="${DOT_COLORS.c}" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-m"${st('ink-m')} r="${DOT_RADIUS}" fill="${DOT_COLORS.m}" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-y"${st('ink-y')} r="${DOT_RADIUS}" fill="${DOT_COLORS.y}" style="mix-blend-mode:multiply"/>
+  </g>
+  <circle data-part="body"${st('body')} r="${DOT_RADIUS}" fill="${DOT_COLORS.k}" stroke="${outline}" stroke-width="2.5"/>
+  <g data-part="face"${st('face')}>
+    ${eyeMarkup('l', clipL, st)}
+    ${eyeMarkup('r', clipR, st)}
+    ${brow('l')}
+    ${brow('r')}
+    <g data-part="mouth"${st('mouth')}>
+    ${mouths}
+    </g>
+  </g>
+  <g data-part="zzz"${st('zzz')} fill="${DOT_COLORS.extra}" font-family="system-ui, 'Segoe UI', sans-serif" font-weight="600">
+    <text data-z="1" x="50" y="-44" font-size="12">z</text>
+    <text data-z="2" x="62" y="-58" font-size="16">z</text>
+    <text data-z="3" x="77" y="-74" font-size="20">z</text>
+  </g>
+  <!-- Funken: Position über die äussere Gruppe, damit die CSS-Animation
+       (Funkeln) die Lage nicht überschreibt. -->
+  <g data-part="sparkles"${st('sparkles')}>
+    <g transform="translate(-74 -31)"><path data-star="1" d="${STAR}" fill="${DOT_COLORS.c}"/></g>
+    <g transform="translate(72 -39)"><path data-star="2" d="${STAR}" fill="${DOT_COLORS.m}"/></g>
+    <g transform="translate(66 49)"><path data-star="3" d="${STAR}" fill="${DOT_COLORS.y}"/></g>
+  </g>
+</g>
+</g>`;
+}
+
+// Vollständiges, eigenständiges SVG (für Skripte, PNGs und Vorschau). Die
+// Übergangsregeln aus dot.css fehlen hier absichtlich: ein Standbild.
+function dotSvg(pose         , size        , options                   = {})         {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${options.viewBox ?? DOT_VIEWBOX}" width="${size}" height="${size}">
+<style>[data-part]{transform-box:view-box;transform-origin:0 0}</style>
+${dotInnerMarkup(pose, { inlineStyles: true, ...options })}
+</svg>`;
+}
+
+// Animationen von Dot als Abfolgen von Posen («Schlüsselbilder»).
+//
+// Prinzip: Eine Animation ist eine Liste von Schritten. Jeder Schritt sagt
+// «geh in dieser Zeit zu dieser Pose». Die eigentliche Bewegung dazwischen
+// rechnet der Browser (CSS-Übergang auf transform/opacity). Darum braucht es
+// keine Einzelbilder und keine Animationsbibliothek, und jede Animation kann
+// bei jedem Ausdruck beginnen.
+//
+// Ablauf und Zwischenstände folgen den Animationsreihen in
+// assets/dot/dot-entwurf.svg (blink, freude, staunen, schlaf, rosette, tonwert,
+// passer). Wann welche Animation läuft, steht in dot-triggers.ts.
+//
+// Keine Imports ausser dot-rig: Die Vorschau (scripts/render-dot.mjs) lädt
+// diese Datei ebenfalls.
+
+const DOT_ANIMATIONS = [
+  'blinzeln', // Augen kurz zu und auf (im Leerlauf automatisch)
+  'erscheinen', // aus dem Nichts hineinwachsen, leichtes Überschwingen
+  'verschwinden', // kurz anschwellen, dann wegschrumpfen
+  'freude', // neutral → freudig mit Zwischenschritten, Farben treten hervor
+  'staunen', // stauchen, strecken, überrascht (squash & stretch)
+  'einschlafen', // schläfrig → Augen zu → schlafend mit «z z z»
+  'aufwachen', // schlafend → blinzelnd wach
+  'rosette', // Meilenstein: Farben kreisen als Rosette um Dot, dann stolz
+  'tonwert-ab', // wird kleiner (heller Tonwert)
+  'tonwert-auf', // wächst zurück und freut sich
+  'passer', // Farbkreise ruckeln wie ein Passerfehler (verwirrt)
+  'atmen', // ruhiges Atmen in der Pause (Schleife)
+]         ;
+                                                           
+
+                       
+                
+                                                                
+                              
+                                                                  
+  
+
+                           
+                   
+                                                                     
+                     
+                                                       
+                 
+                                                 
+                   
+  
+
+// Bewegungskurven
+const DOT_EASE = {
+  out: 'cubic-bezier(0.2, 0.8, 0.2, 1)', // schnell los, weich ankommen
+  in: 'cubic-bezier(0.5, 0, 0.75, 0)', // weich los, schnell weg
+  inOut: 'cubic-bezier(0.45, 0, 0.25, 1)',
+  back: 'cubic-bezier(0.34, 1.56, 0.64, 1)', // mit Überschwingen (lebendig)
+}         ;
+
+// Standardzeit für einen gewöhnlichen Ausdruckswechsel
+const DOT_CHANGE_MS = 250;
+
+const pose = (e               ) => DOT_POSES[e];
+
+// Beide Augen zu, als Strich (Mitte des Blinzelns, Entwurf «blink-3»).
+function eyesShut(from         , arc = 0, ay = -4)          {
+  return patchPose(from, {
+    eyes: [
+      from.eyes[0].closed >= 1 ? {} : { lid: 1, closed: 1, arc, ay },
+      from.eyes[1].closed >= 1 ? {} : { lid: 1, closed: 1, arc, ay },
+    ],
+  });
+}
+
+// Alle drei Farbkreise auf einmal setzen (Abstand, Richtungen, Grösse).
+function inks(d        , angles                          , s = 1) {
+  return { c: ink(d, angles[0], s), m: ink(d, angles[1], s), y: ink(d, angles[2], s) };
+}
+
+/**
+ * Baut die Schritte einer Animation.
+ * @param name   Animation
+ * @param target Ausdruck, in dem die Animation endet (bei manchen fest)
+ * @param from   aktuelle Pose (Startpunkt)
+ */
+function dotSequence(name              , target               , from         )              {
+  const to = pose(target);
+  switch (name) {
+    case 'blinzeln':
+      // 70 ms zu, 90 ms auf: schneller als bewusst wahrnehmbar, wirkt lebendig.
+      return {
+        end: target,
+        steps: [
+          { pose: eyesShut(from), ms: 70, ease: DOT_EASE.in },
+          { pose: from, ms: 90, ease: DOT_EASE.out },
+        ],
+      };
+
+    case 'erscheinen':
+      // Aus Grösse 0 mit Überschwingen in den Zielausdruck.
+      return {
+        end: target,
+        steps: [
+          { pose: patchPose(to, { figure: { s: 0 } }), ms: 0 },
+          { pose: to, ms: 420, ease: DOT_EASE.back },
+        ],
+      };
+
+    case 'verschwinden':
+      return {
+        end: target,
+        hidden: true,
+        steps: [
+          { pose: patchPose(from, { figure: { s: from.figure.s * 1.08 } }), ms: 90, ease: DOT_EASE.out },
+          { pose: patchPose(from, { figure: { s: 0 } }), ms: 220, ease: DOT_EASE.in },
+        ],
+      };
+
+    case 'freude': {
+      // Entwurf «freude-1…4»: Mund kommt, Wangen heben sich, Farben treten hervor,
+      // kurz breit gedrückt, dann rund und freudig.
+      const end = target === 'neutral' ? 'freudig' : target;
+      return {
+        end,
+        steps: [
+          {
+            pose: patchPose(pose('neutral'), {
+              ink: inks(2, [-60, 60, 180]),
+              bothEyes: { low: 0.15 },
+              mouth: { kind: 'smile' },
+            }),
+            ms: 120,
+            ease: DOT_EASE.out,
+          },
+          {
+            pose: patchPose(pose('freudig'), {
+              body: { sx: 64 / 60, sy: 56 / 60 },
+              ink: inks(4, [-60, 60, 180]),
+            }),
+            ms: 130,
+            ease: DOT_EASE.out,
+          },
+          { pose: pose(end), ms: 220, ease: DOT_EASE.back },
+        ],
+      };
+    }
+
+    case 'staunen': {
+      // Entwurf «staunen-1…4»: stauchen (Augen zukneifen), strecken mit
+      // herausspringenden Farben, dann überrascht.
+      const end = target === 'neutral' ? 'ueberrascht' : target;
+      return {
+        end,
+        steps: [
+          {
+            pose: patchPose(eyesShut(from, 1, -2), {
+              body: { sx: 68 / 60, sy: 50 / 60 },
+              mouth: { kind: 'none' },
+            }),
+            ms: 120,
+            ease: DOT_EASE.in,
+          },
+          {
+            pose: patchPose(pose('ueberrascht'), {
+              body: { sx: 52 / 60, sy: 70 / 60 },
+              ink: inks(16, [0, 120, -120]),
+            }),
+            ms: 140,
+            ease: DOT_EASE.out,
+          },
+          { pose: pose(end), ms: 200, ease: DOT_EASE.back },
+        ],
+      };
+    }
+
+    case 'einschlafen':
+      // Entwurf «schlaf-1…4»: Lider werden schwer, Augen zu und kleiner, «z z z».
+      return {
+        end: 'schlafend',
+        steps: [
+          { pose: pose('schlaefrig'), ms: 500, ease: DOT_EASE.inOut, hold: 300 },
+          {
+            pose: patchPose(pose('schlafend'), { figure: { s: 56 / 60 }, extras: { zzz: 0 } }),
+            ms: 500,
+            ease: DOT_EASE.inOut,
+          },
+          { pose: pose('schlafend'), ms: 600, ease: DOT_EASE.inOut },
+        ],
+      };
+
+    case 'aufwachen':
+      return {
+        end: target,
+        steps: [
+          { pose: pose('schlaefrig'), ms: 250, ease: DOT_EASE.out, hold: 150 },
+          { pose: eyesShut(pose('schlaefrig')), ms: 80, ease: DOT_EASE.in },
+          { pose: to, ms: 260, ease: DOT_EASE.back },
+        ],
+      };
+
+    case 'rosette': {
+      // Entwurf «rosette-1…6»: Farben treten heraus, ordnen sich als Rosette um
+      // den verkleinerten Dot, drehen sich, kehren zurück; am Ende stolz mit Funken.
+      const end = target === 'neutral' ? 'stolz' : target;
+      const small = 34 / 60; // Rosette: alle vier Punkte gleich gross
+      return {
+        end,
+        steps: [
+          { pose: pose('freudig'), ms: 200, ease: DOT_EASE.out },
+          {
+            pose: patchPose(pose('freudig'), {
+              body: { sx: 50 / 60, sy: 50 / 60 },
+              ink: inks(20, [0, 120, -120]),
+            }),
+            ms: 220,
+            ease: DOT_EASE.out,
+          },
+          {
+            pose: patchPose(pose('freudig'), {
+              body: { sx: small, sy: small },
+              ink: inks(56, [0, 120, -120], small),
+            }),
+            ms: 280,
+            ease: DOT_EASE.out,
+            hold: 120,
+          },
+          {
+            pose: patchPose(pose('freudig'), {
+              body: { sx: small, sy: small },
+              ink: inks(56, [30, 150, -90], small),
+            }),
+            ms: 260,
+            ease: DOT_EASE.inOut,
+          },
+          {
+            pose: patchPose(pose('freudig'), { ink: inks(6, [30, 150, -90]) }),
+            ms: 260,
+            ease: DOT_EASE.back,
+          },
+          { pose: patchPose(pose(end), { extras: { sparkles: 1 } }), ms: 260, ease: DOT_EASE.out, hold: 900 },
+          { pose: pose(end), ms: 400, ease: DOT_EASE.inOut },
+        ],
+      };
+    }
+
+    case 'tonwert-ab': {
+      const end = target === 'neutral' ? 'klein' : target;
+      return {
+        end,
+        steps: [
+          { pose: patchPose(pose('mitfuehlend'), { figure: { s: 42 / 60 } }), ms: 350, ease: DOT_EASE.inOut },
+          { pose: pose(end), ms: 400, ease: DOT_EASE.inOut },
+        ],
+      };
+    }
+
+    case 'tonwert-auf': {
+      const end = target === 'neutral' ? 'freudig' : target;
+      return {
+        end,
+        steps: [
+          { pose: patchPose(pose('neutral'), { figure: { s: 36 / 60 } }), ms: 250, ease: DOT_EASE.out },
+          { pose: patchPose(pose('freudig'), { figure: { s: 64 / 60 } }), ms: 320, ease: DOT_EASE.back },
+          { pose: pose(end), ms: 220, ease: DOT_EASE.out },
+        ],
+      };
+    }
+
+    case 'passer': {
+      // Entwurf «passer-1…4»: gleiches Gesicht, Farbkreise springen hin und her.
+      const v = pose('verwirrt');
+      const frame = (c                  , m                  , y                  ) =>
+        patchPose(v, { ink: { c: ink(...c), m: ink(...m), y: ink(...y) } });
+      return {
+        end: 'verwirrt',
+        steps: [
+          { pose: v, ms: 180, ease: DOT_EASE.out },
+          { pose: frame([3, 150], [8, -30], [5, 60]), ms: 90, ease: DOT_EASE.inOut },
+          { pose: frame([9, -90], [6, 90], [3, 180]), ms: 90, ease: DOT_EASE.inOut },
+          { pose: frame([2, 0], [2, 120], [2, -120]), ms: 110, ease: DOT_EASE.inOut, hold: 250 },
+          { pose: v, ms: 220, ease: DOT_EASE.out },
+        ],
+      };
+    }
+
+    case 'atmen':
+      // Ruhig werden; das eigentliche Atmen ist eine CSS-Schleife (dot.css).
+      return {
+        end: target === 'neutral' ? 'ruhig' : target,
+        loop: 'atmen',
+        steps: [{ pose: pose(target === 'neutral' ? 'ruhig' : target), ms: 500, ease: DOT_EASE.inOut }],
+      };
+  }
+}
+
+// Gesamtdauer einer Abfolge (für Tests und Planung)
+function sequenceDuration(seq             )         {
+  return seq.steps.reduce((sum, s) => sum + s.ms + (s.hold ?? 0), 0);
+}
+
+// Spielt Posen und Animationen auf einem Dot-SVG ab (ohne React).
+//
+// Der Player kennt nur das SVG mit den data-part-Bauteilen (dotInnerMarkup).
+// Für jeden Schritt setzt er die Übergangsdauer (CSS-Variable --dot-t) und die
+// neuen transform/opacity-Werte; den Rest erledigt der Browser (dot.css).
+//
+// Bewusst ohne React, damit dieselbe Logik in der App (Dot.tsx) und in der
+// Vorschau-Seite (scripts/render-dot.mjs) läuft.
+
+
+const BLINK_MIN_MS = 4000;
+const BLINK_MAX_MS = 7000;
+
+function createDotPlayer(svg               , options                  )            {
+  const reducedMotion =
+    options.reducedMotion ??
+    (() => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const random = options.random ?? Math.random;
+
+  // Alle Bauteile einmal nachschlagen
+  const parts = new Map                    ();
+  svg.querySelectorAll            ('[data-part]').forEach((el) => {
+    const name = el.dataset['part'];
+    if (name) parts.set(name, el);
+  });
+
+  let expression                = options.initial;
+  let current          = DOT_POSES[expression];
+  let hidden = false;
+  let run = 0; // Zähler: jede neue Animation macht laufende ungültig
+  let busy = false; // läuft gerade eine Animation (dann nicht blinzeln)
+  let blinkTimer                                           ;
+  let destroyed = false;
+  const timers = new Set                               ();
+
+  // Pose anwenden: Dauer setzen, dann die Werte. Der Browser nimmt für den
+  // Übergang die Dauer, die beim Ändern des Werts gilt – darum zuerst --dot-t.
+  function apply(pose         , ms        , ease         = DOT_EASE.out) {
+    const instant = ms <= 0 || reducedMotion();
+    svg.style.setProperty('--dot-t', `${instant ? 0 : ms}ms`);
+    svg.style.setProperty('--dot-ease', ease);
+    const styles = dotPartStyles(pose);
+    for (const [name, style] of Object.entries(styles)) {
+      const el = parts.get(name);
+      if (!el) continue;
+      if (style.transform !== undefined) el.style.transform = style.transform;
+      if (style.opacity !== undefined) el.style.opacity = String(style.opacity);
+    }
+    current = pose;
+    // Sofort-Schritt (z. B. Start von «erscheinen» bei Grösse 0): Stil jetzt
+    // berechnen lassen. Sonst sieht der Browser nur den nächsten Wert im selben
+    // Frame, und der Übergang dorthin fällt aus.
+    if (instant) void svg.getBoundingClientRect();
+  }
+
+  function wait(ms        )                {
+    return new Promise((resolve) => {
+      if (ms <= 0) return resolve();
+      const t = setTimeout(() => {
+        timers.delete(t);
+        resolve();
+      }, ms);
+      timers.add(t);
+    });
+  }
+
+  function setLoop(loop                ) {
+    svg.classList.toggle('lj-dot--atmen', loop === 'atmen');
+  }
+
+  // Augen offen? Nur dann blinzeln (bei geschlossenen Augen sähe man nichts).
+  function eyesOpen(p         ) {
+    return p.eyes.every((e) => e.closed < 0.5 && e.lid < 0.6) && p.figure.s > 0.5;
+  }
+
+  function scheduleBlink() {
+    if (options.idleBlink === false || destroyed) return;
+    clearTimeout(blinkTimer);
+    const delay = BLINK_MIN_MS + random() * (BLINK_MAX_MS - BLINK_MIN_MS);
+    blinkTimer = setTimeout(() => void blinkNow(), delay);
+  }
+
+  async function blinkNow() {
+    if (destroyed) return;
+    if (!busy && !hidden && !reducedMotion() && eyesOpen(current)) {
+      const token = run;
+      const base = current;
+      const seq = dotSequence('blinzeln', expression, base);
+      for (const step of seq.steps) {
+        if (token !== run) break; // eine echte Animation hat übernommen
+        apply(step.pose, step.ms, step.ease);
+        await wait(step.ms);
+      }
+    }
+    scheduleBlink();
+  }
+
+  const player            = {
+    get expression() {
+      return expression;
+    },
+    get hidden() {
+      return hidden;
+    },
+
+    setExpression(next, ms = DOT_CHANGE_MS) {
+      run++;
+      busy = false;
+      setLoop(null);
+      expression = next;
+      hidden = false;
+      apply(DOT_POSES[next], ms, DOT_EASE.out);
+    },
+
+    async play(animation, target = expression) {
+      const token = ++run;
+      busy = true;
+      setLoop(null);
+      // Aus dem unsichtbaren Zustand kommt nur «erscheinen» sinnvoll heraus.
+      const from = hidden && animation !== 'erscheinen' ? patchPose(current, { figure: { s: 0 } }) : current;
+      const seq = dotSequence(animation, target, from);
+
+      if (reducedMotion()) {
+        // Ohne Bewegung: direkt in den Endzustand (keine Schleife).
+        const last = seq.steps[seq.steps.length - 1]?.pose ?? DOT_POSES[seq.end];
+        apply(seq.hidden ? patchPose(last, { figure: { s: 0 } }) : DOT_POSES[seq.end], 0);
+      } else {
+        hidden = false;
+        for (const step of seq.steps) {
+          if (token !== run || destroyed) return; // abgelöst: nichts mehr tun
+          apply(step.pose, step.ms, step.ease);
+          await wait(step.ms + (step.hold ?? 0));
+        }
+        if (token !== run || destroyed) return;
+        if (seq.loop) setLoop(seq.loop);
+      }
+      expression = seq.end;
+      hidden = seq.hidden === true;
+      busy = false;
+    },
+
+    stop() {
+      run++;
+      busy = false;
+      setLoop(null);
+    },
+
+    destroy() {
+      destroyed = true;
+      run++;
+      clearTimeout(blinkTimer);
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+      setLoop(null);
+    },
+  };
+
+  // Startzustand ohne Übergang, dann Blinzeln planen
+  apply(current, 0);
+  scheduleBlink();
+  return player;
+}
+
+// Wann zeigt sich Dot, mit welchem Ausdruck, welcher Animation und welchem Satz?
+//
+// Zwei Schritte, beide reine Funktionen (ohne React, ohne DOM, gut testbar):
+//   1. reactionFor(event)  – Was WÜRDE Dot auf dieses Ereignis tun?
+//   2. decideDot(reaction, context) – DARF Dot das jetzt? (zeigen, später, gar nicht)
+//
+// «Smart» heisst hier: feste Regeln über den Zustand der App. Keine KI (im MVP
+// ausgeschlossen, AGENTS.md), keine Daten nach aussen, nichts in der Projekt-
+// datenbank. Übersicht in Worten: assets/dot/ANIMATIONEN.md.
+                                                     
+                                               
+
+// ---------------------------------------------------------------------------
+// Einstellungen
+// ---------------------------------------------------------------------------
+/** Einstellung in der App: «Dot: Immer · Nur Meilensteine · Aus» */
+                                                       
+
+                         
+     
+                                                                            
+                                                                     
+     
+                       
+     
+                                                                             
+                                                                                
+     
+                    
+  
+
+const DOT_DEFAULT_CONFIG            = { milestones: [1, 6, 12], qvMinimum: 12 };
+
+// ---------------------------------------------------------------------------
+// Ereignisse, die die App meldet
+// ---------------------------------------------------------------------------
+                      
+                                                                         
+                            
+                                                
+     
+                           
+                                                                           
+                                          
+                                                                            
+                                 
+     
+                                           
+                              
+                                                            
+                             
+                                                                  
+                                               
+                                                                                 
+                                                                              
+                                                                       
+                                  
+                              
+                                 
+                                 
+                                  
+                                                 
+                                                                           
+                        
+                            
+                  
+                                                
+                                                                 
+                                                   
+                                   
+                                                          
+                                                   
+                             
+                              
+
+// ---------------------------------------------------------------------------
+// Reaktionen
+// ---------------------------------------------------------------------------
+/**
+ * Art der Reaktion – bestimmt, wann sie erlaubt ist:
+ * - antwort:     Antwort auf eine eigene Handlung (Klick auf Dot, Suche). Immer, ausser «Aus».
+ * - schreibzeit: Begleitung des Timers, den die Person selbst gestartet hat. Immer, ausser «Aus».
+ * - meilenstein: Erfolgsmoment. Auch bei «Nur Meilensteine»; wartet, falls gerade getippt wird.
+ * - hinweis:     ungefragter Satz. Nur bei «Immer», höchstens einer pro Sitzung.
+ * - stimmung:    nur Ausdruck/Animation ohne Sprechblase. Nur bei «Immer».
+ */
+                                                                                             
+
+                           
+                                                           
+             
+                        
+                                           
+                                                            
+                                                    
+                                                                         
+                             
+                                                               
+                     
+                                                               
+                      
+  
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+// Tipps beim Klick auf Dot – der Reihe nach. Bezug: Abschnitte Auftrag,
+// Durchführung, Reflexion (SPEC) und bestehende Funktionen.
+const DOT_TIPS = [
+  'Tipp: Beschreib zuerst den Auftrag. Was war zu tun, und für wen?',
+  'Tipp: Halte bei der Durchführung fest, wie du vorgegangen bist – Schritt für Schritt.',
+  'Tipp: In der Reflexion zählt, was du gelernt hast und was du nächstes Mal anders machst.',
+  'Tipp: Ein Foto oder eine Skizze sagt oft mehr als ein langer Absatz.',
+  'Tipp: Mit Strg+F findest du jedes Journal und jeden Fachbegriff.',
+  'Tipp: Wenn ich störe, kannst du mich in den Einstellungen ausblenden.',
+]         ;
+
+// Ereignis → Reaktion (ohne zu prüfen, ob Dot gerade darf)
+function reactionFor(event          , config            = DOT_DEFAULT_CONFIG)                     {
+  switch (event.type) {
+    case 'erster-start':
+      return {
+        id: event.type,
+        category: 'meilenstein',
+        expression: 'freudig',
+        animation: 'erscheinen',
+        message:
+          'Hallo, ich bin Dot! Ich begleite dich beim Festhalten, was du lernst. Wenn ich störe, kannst du mich in den Einstellungen ausblenden.',
+        autoHideMs: 12000,
+      };
+
+    case 'startansicht': {
+      const days = event.daysSinceLastJournal;
+      if (days !== null && days >= 14) {
+        return {
+          id: 'willkommen-zurueck',
+          category: 'hinweis',
+          expression: 'freudig',
+          animation: 'tonwert-auf',
+          message: 'Schön, dass du wieder da bist! Was hast du seit dem letzten Journal Neues gemacht?',
+          cooldownMs: 7 * DAY,
+        };
+      }
+      if (event.draftTitle) {
+        return {
+          id: 'weiterschreiben',
+          category: 'hinweis',
+          expression: 'neugierig',
+          animation: 'erscheinen',
+          message: `Magst du an «${event.draftTitle}» weiterschreiben?`,
+          cooldownMs: 12 * HOUR,
+        };
+      }
+      // Sonst sitzt Dot einfach da und blinzelt (ohne Sprechblase).
+      return { id: 'startansicht', category: 'stimmung', expression: 'neutral', animation: 'erscheinen' };
+    }
+
+    case 'keine-journale':
+      return {
+        id: event.type,
+        category: 'hinweis',
+        expression: 'neugierig',
+        animation: 'erscheinen',
+        message: 'Noch kein Journal. Was hast du diese Woche zum ersten Mal gemacht?',
+        cooldownMs: DAY,
+      };
+
+    case 'keine-treffer':
+      // Die Suche zeigt selbst «keine Treffer»; Dot reagiert nur mit Mimik.
+      return { id: event.type, category: 'antwort', expression: 'verwirrt', animation: 'passer' };
+
+    case 'journal-angelegt':
+      if (event.count <= 3) {
+        return {
+          id: event.type,
+          category: 'hinweis',
+          expression: 'freudig',
+          animation: 'staunen',
+          message: 'Los geht’s! Beginn mit dem Auftrag: Was war zu tun?',
+          autoHideMs: 6000,
+        };
+      }
+      return { id: event.type, category: 'stimmung', expression: 'freudig', animation: 'freude' };
+
+    case 'journal-abgeschlossen': {
+      if (config.milestones.includes(event.count)) {
+        return {
+          id: `meilenstein-${event.count}`,
+          category: 'meilenstein',
+          expression: 'stolz',
+          animation: 'rosette',
+          message: milestoneText(event.count, config),
+          autoHideMs: 9000,
+        };
+      }
+      if (event.reflectionEmpty) {
+        return {
+          id: 'reflexion-leer',
+          category: 'hinweis',
+          expression: 'mitfuehlend',
+          animation: 'erscheinen',
+          message:
+            'Die Reflexion ist noch leer. Zwei Sätze dazu, was du gelernt hast, helfen dir später beim QV.',
+          cooldownMs: DAY,
+        };
+      }
+      return { id: event.type, category: 'stimmung', expression: 'freudig', animation: 'freude' };
+    }
+
+    case 'erinnerung-faellig':
+      // Die Infoleiste spricht; Dot schaut nur etwas traurig, ohne zu drängen.
+      return { id: event.type, category: 'stimmung', expression: 'mitfuehlend', animation: 'erscheinen' };
+
+    case 'schreibzeit-start':
+      return {
+        id: event.type,
+        category: 'schreibzeit',
+        expression: 'konzentriert',
+        animation: 'erscheinen',
+        message: 'Schreibzeit läuft. Ich halte mich zurück.',
+        autoHideMs: 3000,
+        thenHide: true,
+      };
+
+    case 'schreibzeit-pause':
+      return {
+        id: event.type,
+        category: 'schreibzeit',
+        expression: 'ruhig',
+        animation: 'atmen',
+        message: 'Pause! Kurz aufstehen, strecken, etwas trinken.',
+        autoHideMs: null, // bleibt bis «Weiter»
+      };
+
+    case 'schreibzeit-weiter':
+      return {
+        id: event.type,
+        category: 'schreibzeit',
+        expression: 'konzentriert',
+        animation: 'aufwachen',
+        autoHideMs: 1500,
+        thenHide: true,
+      };
+
+    case 'schreibzeit-ende':
+      return {
+        id: event.type,
+        category: 'schreibzeit',
+        expression: 'freudig',
+        animation: 'freude',
+        message:
+          event.minutes > 0
+            ? `Geschafft: ${event.minutes} Minuten Schreibzeit. Gönn dir eine Pause!`
+            : 'Schreibzeit beendet.',
+        autoHideMs: 8000,
+      };
+
+    case 'leerlauf':
+      return { id: event.type, category: 'stimmung', expression: 'schlafend', animation: 'einschlafen' };
+
+    case 'wieder-aktiv':
+      return { id: event.type, category: 'stimmung', expression: 'neutral', animation: 'aufwachen' };
+
+    case 'dot-angeklickt': {
+      const tip = DOT_TIPS[Math.abs(event.tipIndex) % DOT_TIPS.length] ?? DOT_TIPS[0];
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: 'zwinkern',
+        animation: 'freude',
+        message: tip,
+        autoHideMs: 9000,
+      };
+    }
+
+    case 'fachbegriff-des-tages':
+      return {
+        id: event.type,
+        category: 'hinweis',
+        expression: 'neugierig',
+        animation: 'erscheinen',
+        message: `Fachbegriff des Tages: «${event.term}». Weisst du, was er bedeutet?`,
+        cooldownMs: 20 * HOUR,
+      };
+
+    case 'update':
+      return {
+        id: `update-${event.version}`,
+        category: 'meilenstein',
+        expression: 'begeistert',
+        animation: 'staunen',
+        message: `Neu in Version ${event.version}: ${event.highlight}`,
+        autoHideMs: 10000,
+      };
+
+    case 'export-fertig':
+    case 'import-fertig':
+      return { id: event.type, category: 'stimmung', expression: 'freudig', animation: 'freude' };
+  }
+}
+
+// Texte zu Meilensteinen. Bewusst vorsichtig formuliert: Ein abgeschlossenes
+// Journal ist Material für einen Lernbericht, nicht automatisch einer.
+function milestoneText(count        , config            = DOT_DEFAULT_CONFIG)         {
+  if (count === 1) return 'Dein erstes abgeschlossenes Journal. Der Anfang ist gemacht!';
+  if (count === config.qvMinimum) {
+    return `${count} abgeschlossene Journale! Damit hast du genug Material für die mindestens ${config.qvMinimum} Lernberichte fürs QV.`;
+  }
+  return `${count} abgeschlossene Journale. Weiter so!`;
+}
+
+// ---------------------------------------------------------------------------
+// Darf Dot jetzt?
+// ---------------------------------------------------------------------------
+                          
+                
+                                 
+                                                               
+                              
+                                                                     
+                      
+                                                         
+                    
+                                  
+                      
+                                                                 
+                        
+                                               
+                         
+                                              
+                     
+                                                                                
+                          
+                                                           
+                                              
+  
+
+const DOT_TYPING_QUIET_MS = 30_000; // so lange nach dem Tippen bleibt Dot weg
+const DOT_MAX_HINTS_PER_SESSION = 1;
+const DOT_QUICK_DISMISS_LIMIT = 3; // danach nur noch Meilensteine (für diese Sitzung)
+
+                         
+                                           
+                                                                         
+                                     
+
+// Wirksamer Modus: Wer Dot dreimal schnell wegklickt, bekommt nur noch Meilensteine.
+function effectiveMode(ctx                                              )          {
+  if (ctx.mode === 'immer' && ctx.quickDismissals >= DOT_QUICK_DISMISS_LIMIT) return 'meilensteine';
+  return ctx.mode;
+}
+
+// Gründe, warum Dot gerade stören würde (leer = frei)
+function busyReasons(ctx            )           {
+  const reasons           = [];
+  if (ctx.lastTypingAt !== null && ctx.now - ctx.lastTypingAt < DOT_TYPING_QUIET_MS) reasons.push('tippt');
+  if (ctx.dialogOpen) reasons.push('dialog');
+  if (ctx.readMode) reasons.push('lesemodus');
+  if (ctx.fullscreen) reasons.push('vollbild');
+  if (ctx.errorVisible) reasons.push('fehler');
+  if (ctx.writingActive) reasons.push('schreibzeit');
+  return reasons;
+}
+
+function decideDot(reaction                    , ctx            )              {
+  if (!reaction) return { kind: 'skip', reason: 'keine Reaktion' };
+  const mode = effectiveMode(ctx);
+  if (mode === 'aus') return { kind: 'skip', reason: 'aus' };
+
+  const last = ctx.lastShown[reaction.id];
+  if (reaction.cooldownMs && last !== undefined && ctx.now - last < reaction.cooldownMs) {
+    return { kind: 'skip', reason: 'kürzlich gezeigt' };
+  }
+
+  switch (reaction.category) {
+    case 'antwort':
+    case 'schreibzeit':
+      // Die Person hat es selbst ausgelöst: sofort, auch bei «Nur Meilensteine».
+      // Ausnahme: Fehlermeldung sichtbar.
+      return ctx.errorVisible ? { kind: 'skip', reason: 'fehler' } : { kind: 'show', reaction };
+
+    case 'meilenstein': {
+      const busy = busyReasons(ctx);
+      if (busy.includes('fehler')) return { kind: 'skip', reason: 'fehler' };
+      // Erfolg nicht verschlucken: warten, bis die Person nicht mehr tippt usw.
+      return busy.length ? { kind: 'defer', reaction } : { kind: 'show', reaction };
+    }
+
+    case 'hinweis': {
+      if (mode !== 'immer') return { kind: 'skip', reason: 'nur Meilensteine' };
+      if (ctx.hintsShown >= DOT_MAX_HINTS_PER_SESSION) return { kind: 'skip', reason: 'Hinweis-Grenze' };
+      const busy = busyReasons(ctx);
+      return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
+    }
+
+    case 'stimmung': {
+      if (mode !== 'immer') return { kind: 'skip', reason: 'nur Meilensteine' };
+      const busy = busyReasons(ctx);
+      return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
+    }
+  }
+}
+
+// Standarddauer der Sprechblase je Kategorie (ms)
+function bubbleDuration(reaction             )                {
+  if (reaction.autoHideMs !== undefined) return reaction.autoHideMs;
+  switch (reaction.category) {
+    case 'antwort':
+      return 7000;
+    case 'meilenstein':
+      return 8000;
+    case 'hinweis':
+      return 9000;
+    default:
+      return 5000;
+  }
+}
+
+
+const svg = document.getElementById('dot');
+svg.innerHTML = dotInnerMarkup(DOT_POSES.neutral, { idPrefix: 'gross', inlineStyles: true });
+const bubble = document.getElementById('bubble');
+const reduziert = document.getElementById('reduziert');
+const player = createDotPlayer(svg, { initial: 'neutral', reducedMotion: () => reduziert.checked });
+reduziert.addEventListener('change', () => document.body.classList.toggle('reduziert', reduziert.checked));
+document.querySelectorAll('input[name=farbe]').forEach((r) =>
+  r.addEventListener('change', () => { document.body.className = r.value + (reduziert.checked ? ' reduziert' : ''); }),
+);
+
+document.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => {
+  bubble.textContent = '';
+  player.setExpression(b.dataset.expr);
+}));
+
+const anim = document.getElementById('animationen');
+for (const name of DOT_ANIMATIONS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = name;
+  b.addEventListener('click', async () => {
+    bubble.textContent = '';
+    // Nach «verschwinden» zurückholen, damit man weiter probieren kann
+    if (name === 'verschwinden') { await player.play(name); setTimeout(() => player.play('erscheinen', 'neutral'), 600); }
+    else await player.play(name, player.expression === 'klein' && name !== 'tonwert-auf' ? 'neutral' : player.expression);
+  });
+  anim.append(b);
+}
+
+// Beispiel-Ereignisse (wie die App sie meldet)
+const EVENTS = [
+  ['Erster Start', { type: 'erster-start' }],
+  ['Startansicht', { type: 'startansicht', daysSinceLastJournal: 3 }],
+  ['Startansicht mit Entwurf', { type: 'startansicht', daysSinceLastJournal: 2, draftTitle: 'Farbwerk einstellen' }],
+  ['Zurück nach 3 Wochen', { type: 'startansicht', daysSinceLastJournal: 21 }],
+  ['Noch kein Journal', { type: 'keine-journale' }],
+  ['Suche ohne Treffer', { type: 'keine-treffer' }],
+  ['Journal angelegt (1.)', { type: 'journal-angelegt', count: 1 }],
+  ['Journal abgeschlossen (1.)', { type: 'journal-abgeschlossen', count: 1, reflectionEmpty: false }],
+  ['Abgeschlossen, Reflexion leer', { type: 'journal-abgeschlossen', count: 4, reflectionEmpty: true }],
+  ['12 abgeschlossen', { type: 'journal-abgeschlossen', count: 12, reflectionEmpty: false }],
+  ['Erinnerung fällig', { type: 'erinnerung-faellig' }],
+  ['Schreibzeit Start', { type: 'schreibzeit-start' }],
+  ['Schreibzeit Pause', { type: 'schreibzeit-pause' }],
+  ['Schreibzeit weiter', { type: 'schreibzeit-weiter' }],
+  ['Schreibzeit Ende', { type: 'schreibzeit-ende', minutes: 25 }],
+  ['Leerlauf (10 Min.)', { type: 'leerlauf' }],
+  ['Wieder aktiv', { type: 'wieder-aktiv' }],
+  ['Klick auf Dot', { type: 'dot-angeklickt', tipIndex: 0 }],
+  ['Fachbegriff des Tages', { type: 'fachbegriff-des-tages', term: 'Tonwertzunahme' }],
+  ['Update', { type: 'update', version: '0.5.0', highlight: 'Schreibzeit mit Pausen.' }],
+  ['Export fertig', { type: 'export-fertig' }],
+];
+let tip = 0;
+const ev = document.getElementById('ereignisse');
+for (const [label, event] of EVENTS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  const r0 = reactionFor(event);
+  b.innerHTML = label + ' <small>(' + r0.category + ')</small>';
+  b.addEventListener('click', async () => {
+    const r = reactionFor(event.type === 'dot-angeklickt' ? { ...event, tipIndex: tip++ } : event);
+    bubble.textContent = r.message ?? '';
+    if (player.hidden && r.animation !== 'erscheinen') await player.play('erscheinen', 'neutral');
+    await player.play(r.animation ?? 'erscheinen', r.expression);
+    if (r.thenHide) setTimeout(async () => { bubble.textContent = ''; await player.play('verschwinden'); setTimeout(() => player.play('erscheinen', 'neutral'), 800); }, 2500);
+  });
+  ev.append(b);
+}
+</script>
+</body>
+</html>

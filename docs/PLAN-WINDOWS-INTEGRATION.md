@@ -18,8 +18,8 @@ Dieser Plan beschreibt die geplanten Features als einzelne Tickets. Jedes Ticket
 | A | AJ-49 | Toast-Buttons über das Protokoll | S | – | AJ-48 |
 | A | AJ-50 | Sprungliste | S | – | AJ-47 |
 | A | AJ-51 | Markierung auf dem Taskleisten-Symbol | S | – | – |
-| B | AJ-52 | Dot: Grafik und Komponente | M | – | SVG-Entwurf |
-| B | AJ-53 | Dot: Auftrittsregeln und Einstellungen | M | – | AJ-52 |
+| B | AJ-52 | Dot: Grafik und Komponente (Modul fertig, Einbinden offen) | S | – | – |
+| B | AJ-53 | Dot: Auftrittsregeln und Einstellungen (Regeln fertig, Einstellung offen) | S | – | AJ-52 |
 | C | AJ-54 | Schreibzeit-Timer (ohne Windows-Fokus) | M | – | AJ-51 (optional AJ-53) |
 | D | AJ-55 | Natives Windows-Modul: Grundgerüst (ADR 0017) | M–L | ✔ | – |
 | D | AJ-56 | Geplante Erinnerung bei geschlossener App | M | ✔ | AJ-48, AJ-49, AJ-55 |
@@ -211,6 +211,8 @@ Screenreader, Auslöser aus den beiden Erinnerungsleisten.
 ## 4. Phase B – Dot, der Rasterpunkt
 
 **Figur:** «Dot», ein schwarzer Rasterpunkt mit weissem Gesicht. Er reagiert, indem Cyan, Magenta und Gelb hinter ihm hervortreten (Passerversatz, Rosette, Tonwert). Grafische Grundlage: SVG nach dem Prompt aus der Planung (Ausdrücke und Animationszeilen).
+
+> **Stand 2026-12-14:** Rig, Animationen, Player, Regeln, Ablage unten rechts und Toast-Bilder sind umgesetzt und getestet (`src/renderer/src/dot/`, 35 Tests). Offen ist nur noch das Einbinden in die App: Anleitung und Prompt in [assets/dot/EINBINDEN.md](../assets/dot/EINBINDEN.md), Verhalten in [assets/dot/ANIMATIONEN.md](../assets/dot/ANIMATIONEN.md). AJ-52 und AJ-53 werden zusammen in einer Session eingebunden.
 
 ### AJ-52 Dot: Grafik und Komponente · M
 
