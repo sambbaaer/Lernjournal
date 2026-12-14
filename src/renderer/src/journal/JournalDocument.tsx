@@ -22,6 +22,7 @@ import {
   isJournalReadOnly,
   JOURNAL_READ_ONLY_NOTICE,
   LEARNING_PLACE_LABELS,
+  plainTextOf,
   withSectionDocument,
   type JournalDetail,
   type JournalMeta,
@@ -34,6 +35,8 @@ import { analyzeUek, countsForUek, uekHints } from '@shared/uek-analysis';
 import { UekHints } from '../uek/UekView';
 import { effectiveSchoolYear } from '@shared/school-year';
 import { useApp } from '../state/AppContext';
+import { useDot } from '../dot/DotProvider';
+import { countTextStats } from '../dot/dot-preferences';
 import { SectionEditor } from '../editor/SectionEditor';
 import { registerSaveNow, saveOnUnmount } from '../editor/save-registry';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
@@ -78,6 +81,7 @@ const actionButton =
 
 export function JournalDocument({ journal }: { journal: JournalDetail }) {
   const { state, dispatch } = useApp();
+  const { registerWritingStats, registerJournalText } = useDot();
   const isUek = Boolean(journal.uek);
   const isCompleted = isJournalReadOnly(journal);
   const statusPending = state.journalStatusPending.includes(journal.id);
@@ -296,6 +300,18 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
     registerSaveNow(flush);
     return () => registerSaveNow(null);
   }, [flush]);
+
+  // Live-Zeichen- und Wortanzahl sowie Klartext für Dot bereitstellen (ohne Re-Render beim Tippen)
+  useEffect(() => {
+    registerWritingStats(() =>
+      countTextStats(sectionsRef.current.map((section) => plainTextOf(section.doc))),
+    );
+    registerJournalText(() => sectionsRef.current.map((section) => plainTextOf(section.doc)).join('\n'));
+    return () => {
+      registerWritingStats(null);
+      registerJournalText(null);
+    };
+  }, [registerWritingStats, registerJournalText]);
 
   // Neues, leeres Journal: Cursor direkt in den Titel, ans Ende des schon
   // Getippten. Als Layout-Effekt, damit der Fokus steht, bevor die nächste

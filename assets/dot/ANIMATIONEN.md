@@ -5,17 +5,17 @@ Diese Übersicht beschreibt das Verhalten, das im Code umgesetzt ist (`src/rende
 ## Grundsätze
 
 1. **Dot erscheint unten rechts.** Im Standard darf er auf der Startansicht sitzen bleiben. Bei «Lebendig» ist er zusätzlich in den Übersichten für Journale, üK-Arbeiten und Fachbuch sichtbar.
-2. **Beim Schreiben ist Dot weg.** Wer im Editor oder in einem Feld tippt, sieht Dot für 30 Sekunden nicht. Eine sichtbare Sprechblase verschwindet beim ersten Tastenanschlag.
-3. **Nie bei Fehlern.** Ist eine Fehlermeldung sichtbar, zeigt sich Dot gar nicht, auch nicht auf Klick.
-4. **Nie in Exporten.** Word, PDF und `.ajournal` enthalten Dot nie.
-5. **Im Standard ein ungefragter Hinweis pro Sitzung.** Bei «Lebendig» bis zu drei mit mindestens 90 Sekunden Abstand. Gleiche Hinweise haben zusätzlich Mindestabstände (z. B. Fachbegriff des Tages einmal täglich).
-6. **Wer Dot wegklickt, bekommt weniger Dot.** Dreimal eine Sprechblase innerhalb von 3 Sekunden geschlossen → für den Rest der Sitzung nur noch Meilensteine (die App kann die Einstellung dann anbieten).
+2. **Schreib-Peek statt hartem Verschwinden.** Beim Schreiben in einem Journal zieht sich Dot standardmässig an den unteren Rand zurück und schaut als leicht angeschnittener Kreis ins Bild (abschaltbar unter «Einstellungen → Dot»). Ein Klick holt ihn hervor und zeigt Zeichenanzahl und/oder Tipp. Eine offene Sprechblase schliesst beim ersten Tastenanschlag.
+3. **Weiche Übergänge.** Bei Tab- und Ansichtswechseln blendet Dot sanft aus statt abrupt zu verschwinden (bei «Animationen reduzieren» stark verkürzt).
+4. **Nie bei Fehlern.** Ist eine Fehlermeldung sichtbar, zeigt sich Dot gar nicht, auch nicht auf Klick.
+5. **Nie in Exporten.** Word, PDF und `.ajournal` enthalten Dot nie.
+6. **Frei konfigurierbar in jedem Modus.** Grösse, CMY-Intensität (`Aus` · `Dezent` · `Deutlich`), Blinzeln, lebendige Gesichtszüge, Einschlafzeit, Schreib-Peek, Klick-Aktion, Übersichtstipps und einzelne Auslöser lassen sich im eigenen Einstellungstab «Dot» unabhängig vom Grundmodus anpassen.
 7. **Einstellung:** `Lebendig` · `Standard` · `Nur Meilensteine` · `Aus`. Dot fragt auf der Startseite einmal nach der gewünschten Häufigkeit.
 8. **Bewegung reduzieren** (Windows): keine Animation, Dot wechselt direkt in den Endzustand.
 
-## CMY bei «Lebendig»
+## CMY und Gesichtszüge bei «Lebendig»
 
-Die drei Farbflächen bewegen sich nacheinander um bis zu rund 10 sichtbare Pixel aus der Mitte und wieder zurück. Ein Durchlauf mit Ruhephase dauert 4,8 Sekunden. Das Gesicht bleibt ruhig. Das gilt auch für die Pause der Schreibzeit. Bei reduzierter Bewegung entfällt die Schleife.
+Im Modus «Lebendig» bewegt sich der CMY-Farbsaum nur noch dezent (wenige Pixel Passerhauch alle 6,4 Sekunden, frei anpassbar auf «Aus» oder «Deutlich»). Die eigentliche Lebendigkeit kommt aus den Gesichtszügen: Blinzeln, Doppelblinzeln, Umschauen nach links/rechts, kurzes Zwinkern, gelegentliches Gähnen und Einschlafen bei Leerlauf (Standard 3 Minuten bei «Lebendig», konfigurierbar). Bei reduzierter Bewegung entfallen Schleifen und Leerlauf-Bewegungen.
 
 Nach 3,5 Sekunden in einer Übersicht kann Dot einen passenden Tipp geben. Der Wechsel in eine andere Ansicht bricht die Wartezeit ab. Die Regeln für Ruhephasen und die tägliche Sperre pro Übersicht bleiben wirksam.
 
@@ -79,6 +79,10 @@ Die App übergibt als Props: Einstellung, Startansicht ja/nein, Lesemodus, Vollb
 | Animation | Dauer | Ablauf |
 |---|---|---|
 | blinzeln | 160 ms | automatisch alle 4–7 s, nur mit offenen Augen und wenn nichts anderes läuft |
+| doppelblinzeln | 380 ms | zwei schnelle Blinzler hintereinander (Leerlauf-Mimik) |
+| umschauen-links / -rechts | 1,17 s | Blick schweift neugierig zur Seite und kehrt zurück (Leerlauf-Mimik) |
+| zwinkern-kurz | 810 ms | kurzes freundliches Zwinkern mit Lächeln (Leerlauf-Mimik) |
+| gaehnen | 1,21 s | schläfriges Gähnen, dann blinzelnd zurück (Leerlauf-Mimik) |
 | erscheinen | 420 ms | wächst aus dem Nichts, leichtes Überschwingen |
 | verschwinden | 310 ms | kurz anschwellen, wegschrumpfen |
 | freude | 470 ms | Mund kommt, Wangen heben sich, Farben treten hervor, kurz breit, dann rund |

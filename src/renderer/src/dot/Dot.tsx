@@ -10,6 +10,7 @@
 // (Sprechblase, Infoleiste). Bewegung entfällt bei «Animationen reduzieren».
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DotAnimation } from './dot-animations';
+import { observeDotGaze } from './dot-gaze';
 import { createDotPlayer, type DotPlayer } from './dot-player';
 import { DOT_POSES, DOT_VIEWBOX, dotInnerMarkup, type DotExpression } from './dot-rig';
 import './dot.css';
@@ -26,6 +27,10 @@ export type DotProps = {
   size?: number;
   /** Im Leerlauf blinzeln (Standard: ja) */
   idleBlink?: boolean;
+  /** Im Leerlauf mit Gesichtszügen spielen (Standard: nein) */
+  idleMimic?: boolean;
+  /** Augen folgen dem Mauszeiger und beim Schreiben der Textstelle (Standard: nein) */
+  followCursor?: boolean;
   /** Wird nach dem letzten Schritt der Sequenz aufgerufen (nicht, wenn sie abgelöst wurde) */
   onSequenceEnd?: (key: number | string | undefined) => void;
   className?: string;
@@ -37,6 +42,8 @@ export function Dot({
   sequenceKey,
   size = 72,
   idleBlink = true,
+  idleMimic = false,
+  followCursor = false,
   onSequenceEnd,
   className,
 }: DotProps) {
@@ -63,13 +70,30 @@ export function Dot({
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
-    const player = createDotPlayer(svg, { initial, idleBlink });
+    const player = createDotPlayer(svg, { initial, idleBlink, idleMimic });
     playerRef.current = player;
     return () => {
       player.destroy();
       playerRef.current = null;
     };
-  }, [initial, idleBlink]);
+    // idleBlink/idleMimic werden separat live nachgeführt (kein Player-Neustart)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
+  useEffect(() => {
+    playerRef.current?.setIdleOptions({ idleBlink, idleMimic });
+  }, [idleBlink, idleMimic]);
+
+  useEffect(() => {
+    const svg = svgRef.current;
+    const player = playerRef.current;
+    if (!svg || !player) return;
+    if (!followCursor) {
+      player.setGaze(0, 0);
+      return;
+    }
+    return observeDotGaze(svg, (nx, ny) => player.setGaze(nx, ny));
+  }, [followCursor]);
 
   // Neue Sequenz abspielen, sobald sich sequenceKey ändert. useLayoutEffect:
   // Der erste Schritt (z. B. «erscheinen» ab Grösse 0) muss vor dem ersten
@@ -94,10 +118,10 @@ export function Dot({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sequenceKey]);
 
-  // Ausdruck ohne Sequenz: weich wechseln
+  // Ausdruck ohne Sequenz: weich wechseln (auch falls Player zuvor auf «verschwinden» stand)
   useEffect(() => {
     const player = playerRef.current;
-    if (!player || player.expression === expression) return;
+    if (!player || (player.expression === expression && !player.hidden)) return;
     if (sequence?.length && sequenceKey !== undefined && playedKey.current === sequenceKey) {
       // Die laufende Sequenz endet ohnehin im Zielausdruck.
       const last = sequence[sequence.length - 1];

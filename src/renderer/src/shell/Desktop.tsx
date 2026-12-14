@@ -1,12 +1,32 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { JOURNAL_REMINDER } from '@shared/backup';
-import { isJournalReadOnly, learningReports } from '@shared/journal';
+import { isJournalReadOnly, learningReports, plainTextOf } from '@shared/journal';
 import { fachbegriff } from '@shared/fachwissen/erkennen';
-import { withHints } from '../dot/dot-triggers';
+import { nameKey } from '@shared/taxonomy';
 import { DotProvider, useDot } from '../dot/DotProvider';
+import {
+  computeDotSuggestions,
+  formatAppliedSuggestionMessage,
+  type DotLinkSuggestion,
+} from '../dot/dot-suggestions';
+import type { DotBubbleAction } from '../dot/dot-triggers';
 import { useApp } from '../state/AppContext';
 import { saveIfNeeded } from '../editor/save-registry';
-import { createJournal } from '../journal/actions';
+import {
+  createJournal,
+  linkJournals,
+  openJournal,
+  setJournalCategories,
+  setJournalTags,
+} from '../journal/actions';
 import { reflectionEmpty, useWriting } from './Writing';
 
 const modal = 'dialog[open],[aria-modal="true"]';
@@ -99,7 +119,15 @@ function useLaunch() {
 
 export function Desktop({ children, version }: { children: ReactNode; version: string | null }) {
   const { state: s, dispatch } = useApp();
-  const { mode } = useWriting();
+  const { mode, startWriting, openWritingDialog } = useWriting();
+  const [pendingSuggestion, setPendingSuggestion] = useState<DotLinkSuggestion | null>(null);
+  const [suggestionScope, setSuggestionScope] = useState(s.projectEpoch);
+  if (suggestionScope !== s.projectEpoch) {
+    setSuggestionScope(s.projectEpoch);
+    setPendingSuggestion(null);
+  }
+  const dismissedSuggestions = useRef(new Set<string>());
+  const applySuggestionRef = useRef<((suggestion: DotLinkSuggestion) => Promise<void>) | null>(null);
   useLaunch();
   const start = Boolean(s.project && s.view === 'start' && !s.backstage && !s.wizardOpen);
   const readMode = s.view === 'journal' && !!s.openJournal && isJournalReadOnly(s.openJournal);
@@ -111,6 +139,12 @@ export function Desktop({ children, version }: { children: ReactNode; version: s
     reminderTime: time,
     dot,
   } = s;
+
+  // Bei Projektwechsel abgelehnte Vorschläge zurücksetzen
+  useEffect(() => {
+    dismissedSuggestions.current.clear();
+  }, [s.projectEpoch]);
+
   // Planung vor dem Effekt der Infoleiste senden, damit nur ein Toast erscheint.
   useLayoutEffect(() => {
     if (project || !enabled)
@@ -119,37 +153,103 @@ export function Desktop({ children, version }: { children: ReactNode; version: s
         days,
         snoozedUntil,
         time,
-        dot: withHints(dot),
+        dot: dot !== 'aus',
       });
   }, [project, enabled, days, snoozedUntil, time, dot]);
+
+  const handleDotAction = useCallback(
+    (act: DotBubbleAction) => {
+      switch (act.kind) {
+        case 'start-writing':
+          startWriting(act.minutes);
+          break;
+        case 'open-writing-dialog':
+          openWritingDialog();
+          break;
+        case 'open-journal':
+          void openJournal(dispatch, act.journalId);
+          break;
+        case 'apply-link-suggestion':
+          dismissedSuggestions.current.add(act.suggestion.signature);
+          setPendingSuggestion(null);
+          void applySuggestionRef.current?.(act.suggestion);
+          break;
+        case 'dismiss-link-suggestion':
+          dismissedSuggestions.current.add(act.signature);
+          setPendingSuggestion(null);
+          break;
+        case 'show-journal-details':
+          if (!s.journalDetailsOpen) dispatch({ type: 'toggleJournalDetails' });
+          break;
+      }
+    },
+    [dispatch, openWritingDialog, s.journalDetailsOpen, startWriting],
+  );
+
   return (
     <DotProvider
       projectEpoch={s.project ? s.projectEpoch : null}
-      mode={s.project && !s.wizardOpen && !s.backstage && s.view !== 'export' ? s.dot : 'aus'}
+      mode={s.dot}
+      preferences={s.dotPrefs}
+      suppressed={!s.project || s.wizardOpen || Boolean(s.backstage) || s.view === 'export'}
       view={
-        s.view === 'start' || s.view === 'journale' || s.view === 'uek' || s.view === 'fachbuch'
-          ? s.view
-          : 'other'
+        s.view === 'einstellungen' && s.settingsTab === 'dot'
+          ? 'dot-settings'
+          : s.view === 'start' ||
+              s.view === 'journale' ||
+              s.view === 'uek' ||
+              s.view === 'fachbuch' ||
+              s.view === 'journal'
+            ? s.view
+            : 'other'
       }
       onChoose={
         start && s.journalsLoaded && !s.dotChoiceMade
           ? (dot) => dispatch({ type: 'windowsSettings', change: { dot } })
           : undefined
       }
+      onAction={handleDotAction}
+      pendingSuggestion={
+        s.view === 'journal' &&
+        s.openJournal &&
+        !readMode &&
+        mode === 'idle' &&
+        pendingSuggestion?.journalId === s.openJournal.id
+          ? pendingSuggestion
+          : null
+      }
       config={{ milestones: [1, 6, s.qvMinimum], qvMinimum: s.qvMinimum }}
       readMode={readMode}
       errorVisible={s.saveStatus.kind === 'error' || Boolean(s.journalDetailSave.error)}
       writingActive={mode !== 'idle'}
     >
-      <DotEvents start={start} version={version} />
+      <DotEvents
+        start={start}
+        version={version}
+        dismissedSuggestions={dismissedSuggestions}
+        onSuggestion={setPendingSuggestion}
+        applySuggestionRef={applySuggestionRef}
+      />
       {children}
     </DotProvider>
   );
 }
 
-function DotEvents({ start, version }: { start: boolean; version: string | null }) {
-  const { state: s } = useApp();
-  const { emit } = useDot();
+function DotEvents({
+  start,
+  version,
+  dismissedSuggestions,
+  onSuggestion,
+  applySuggestionRef,
+}: {
+  start: boolean;
+  version: string | null;
+  dismissedSuggestions: React.MutableRefObject<Set<string>>;
+  onSuggestion: (suggestion: DotLinkSuggestion | null) => void;
+  applySuggestionRef: React.MutableRefObject<((suggestion: DotLinkSuggestion) => Promise<void>) | null>;
+}) {
+  const { state: s, dispatch } = useApp();
+  const { emit, readJournalText } = useDot();
   const { mode, total } = useWriting();
   const previous = useRef(s);
   const lastMode = useRef(mode);
@@ -191,10 +291,15 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
         return;
       }
       const latest = reports.reduce((n, j) => Math.max(n, Date.parse(j.updatedAt)), 0);
+      const drafts = reports.filter((j) => j.status === 'draft');
+      const completedCount = reports.filter((j) => j.status === 'completed').length;
       emit({
         type: 'startansicht',
         daysSinceLastJournal: Math.floor((Date.now() - latest) / 86400000),
-        draftTitle: reports.find((j) => j.status === 'draft')?.title,
+        draftTitle: drafts[0]?.title,
+        draftId: drafts[0]?.id,
+        draftCount: drafts.length,
+        completedCount,
       });
     };
     const today = new Date().toDateString();
@@ -214,7 +319,9 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
       if (
         s.autoTerms &&
         reports.length &&
-        withHints(s.dot) &&
+        s.dot !== 'aus' &&
+        s.dotPrefs.showTermOfDay &&
+        s.dotPrefs.maxHintsPerSession > 0 &&
         localStorage.getItem('lj-dot-term') !== today
       ) {
         // Wie im Fachbuch nur Begriffe aus eigenen Einträgen verwenden.
@@ -241,6 +348,143 @@ function DotEvents({ start, version }: { start: boolean; version: string | null 
     }
     greet();
   }, [s, mode, total, start, version, emit]);
+
+  // Beim Öffnen eines bestehenden Entwurfs bietet Dot nach kurzer Ruhe optional die Schreibzeit an.
+  const openJournalId = s.view === 'journal' ? s.openJournal?.id : null;
+  const openEditableDraft = Boolean(
+    openJournalId &&
+    s.openJournal &&
+    !isJournalReadOnly(s.openJournal) &&
+    s.pristineJournalId !== openJournalId &&
+    mode === 'idle',
+  );
+  useEffect(() => {
+    if (!openEditableDraft || !s.dotPrefs.showWritingTimer || s.dot === 'aus') return;
+    const timer = window.setTimeout(() => {
+      emit({ type: 'schreibzeit-anbieten' });
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [openJournalId, openEditableDraft, s.dotPrefs.showWritingTimer, s.dot, emit]);
+
+  // Ein-Klick-Übernahme vorgeschlagener Verknüpfungen, Kategorien und Schlagwörter
+  useEffect(() => {
+    applySuggestionRef.current = async (suggestion: DotLinkSuggestion) => {
+      const cur = previous.current;
+      const open = cur.openJournal;
+      if (!open || open.id !== suggestion.journalId || isJournalReadOnly(open)) return;
+
+      const applied = { journals: [] as string[], categories: [] as string[], tags: [] as string[] };
+
+      for (const target of suggestion.journals) {
+        const ok = await linkJournals(dispatch, open.id, target.id);
+        if (ok) applied.journals.push(target.title);
+      }
+
+      if (suggestion.categories.length > 0) {
+        const nextCatIds = Array.from(
+          new Set([...open.categoryIds, ...suggestion.categories.map((c) => c.id)]),
+        );
+        if (nextCatIds.length > open.categoryIds.length) {
+          const ok = await setJournalCategories(dispatch, open.id, nextCatIds);
+          if (ok) applied.categories.push(...suggestion.categories.map((c) => c.name));
+        }
+      }
+
+      if (suggestion.tags.length > 0) {
+        const tagById = new Map(cur.taxonomy.tags.map((t) => [t.id, t.name]));
+        const currentTags = open.tagIds
+          .map((id) => tagById.get(id))
+          .filter((name): name is string => Boolean(name));
+        const existingKeys = new Set(currentTags.map(nameKey));
+        const additions = suggestion.tags.filter((name) => !existingKeys.has(nameKey(name)));
+        if (additions.length > 0) {
+          const ok = await setJournalTags(dispatch, open.id, [...currentTags, ...additions]);
+          if (ok) applied.tags.push(...additions);
+        }
+      }
+
+      const msg = formatAppliedSuggestionMessage(applied);
+      dispatch({ type: 'notice', text: msg });
+      emit({ type: 'verknuepfung-uebernommen', message: msg });
+    };
+    return () => {
+      applySuggestionRef.current = null;
+    };
+  }, [applySuggestionRef, dispatch, emit]);
+
+  // Live-Suche nach passenden Journalen und Themen für das geöffnete, bearbeitbare Journal
+  const autoSuggestedRef = useRef(new Set<string>());
+  const saveKey = s.saveStatus.kind === 'saved' ? s.saveStatus.at : s.saveStatus.kind;
+  const openJournal = s.view === 'journal' ? s.openJournal : null;
+  const editableJournal = Boolean(
+    openJournal && !isJournalReadOnly(openJournal) && s.dot !== 'aus' && s.dotPrefs.suggestLinks,
+  );
+  useEffect(() => {
+    if (!editableJournal || !openJournal || mode !== 'idle') {
+      onSuggestion(null);
+      return;
+    }
+    let cancelled = false;
+    let autoTimer = 0;
+
+    const evaluate = async () => {
+      const scan = await window.lernjournal.search.fachbegriffe().catch(() => null);
+      if (cancelled) return;
+      const scannedMap = new Map<string, readonly string[]>();
+      if (scan?.ok) {
+        for (const entry of scan.data.journals) scannedMap.set(entry.id, entry.terms);
+      }
+      const liveText =
+        readJournalText() || openJournal.sections.map((sec) => plainTextOf(sec.doc)).join('\n');
+      const linkedIds = new Set<string>([
+        ...s.openJournalLinks.linked.map((j) => j.id),
+        ...s.openJournalLinks.mentionedIn.map((j) => j.id),
+      ]);
+      const suggestion = computeDotSuggestions({
+        current: openJournal,
+        currentText: liveText,
+        allJournals: s.journals,
+        linkedIds,
+        taxonomy: s.taxonomy,
+        scannedTermsByJournal: scannedMap,
+      });
+      if (cancelled) return;
+      if (!suggestion || dismissedSuggestions.current.has(suggestion.signature)) {
+        onSuggestion(null);
+        return;
+      }
+      onSuggestion(suggestion);
+      // Nach einer ruhigen Phase (ohne aktives Tippen) schlägt Dot den Fund auch von sich aus vor.
+      if (!autoSuggestedRef.current.has(suggestion.signature)) {
+        autoTimer = window.setTimeout(() => {
+          if (cancelled || dismissedSuggestions.current.has(suggestion.signature)) return;
+          if (emit({ type: 'verknuepfung-vorschlagen', suggestion })) {
+            autoSuggestedRef.current.add(suggestion.signature);
+          }
+        }, 8000);
+      }
+    };
+
+    const debounce = window.setTimeout(() => void evaluate(), 600);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(debounce);
+      window.clearTimeout(autoTimer);
+    };
+  }, [
+    editableJournal,
+    openJournal,
+    mode,
+    saveKey,
+    s.journals,
+    s.taxonomy,
+    s.openJournalLinks,
+    readJournalText,
+    dismissedSuggestions,
+    onSuggestion,
+    emit,
+  ]);
+
   return null;
 }
 

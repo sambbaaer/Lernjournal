@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { dotPresetForMode } from './dot-preferences';
 import {
   DOT_DEFAULT_CONFIG,
   DOT_TIPS,
   DOT_TYPING_QUIET_MS,
+  bubbleDuration,
   decideDot,
   effectiveMode,
   milestoneText,
@@ -67,9 +69,19 @@ describe('Dot: Reaktionen', () => {
     expect(r?.message).toBeUndefined();
   });
 
-  it('verteilt die Tipps reihum', () => {
+  it('verteilt die Tipps reihum und zeigt im Journal Zeichenanzahl je nach Klick-Option', () => {
     expect(reactionFor({ type: 'dot-angeklickt', tipIndex: 0 })?.message).toBe(DOT_TIPS[0]);
     expect(reactionFor({ type: 'dot-angeklickt', tipIndex: DOT_TIPS.length + 1 })?.message).toBe(DOT_TIPS[1]);
+    const stats = { characters: 256, words: 40 };
+    expect(reactionFor({ type: 'dot-angeklickt', tipIndex: 0, stats, clickAction: 'zeichen' })?.message).toBe(
+      'Du hast aktuell 256 Zeichen (40 Wörter) in diesem Journal.',
+    );
+    expect(
+      reactionFor({ type: 'dot-angeklickt', tipIndex: 0, stats, clickAction: 'tipp-und-zeichen' })?.message,
+    ).toContain('256 Zeichen (40 Wörter)');
+    expect(reactionFor({ type: 'dot-angeklickt', tipIndex: 0, stats, clickAction: 'tipps' })?.message).toBe(
+      DOT_TIPS[0],
+    );
   });
 
   it('begleitet die Schreibzeit und verschwindet danach', () => {
@@ -183,5 +195,99 @@ describe('Dot: darf er jetzt?', () => {
     expect(
       decide({ type: 'journal-abgeschlossen', count: 1, reflectionEmpty: false }, { quickDismissals: 3 }),
     ).toBe('show');
+    // Abschaltbar über Feineinstellungen
+    expect(
+      effectiveMode({
+        mode: 'immer',
+        quickDismissals: 3,
+        prefs: { ...dotPresetForMode('immer'), quietAfterQuickDismiss: false },
+      }),
+    ).toBe('immer');
+  });
+
+  it('erlaubt freie Feineinstellungen unabhängig vom Grundmodus', () => {
+    const custom = {
+      ...dotPresetForMode('meilensteine'),
+      maxHintsPerSession: 2,
+      showOverviewTips: true,
+      showTermOfDay: true,
+      showMilestones: false,
+      showWritingTimer: false,
+    };
+    expect(decide({ type: 'uebersicht', view: 'journale' }, { mode: 'meilensteine', prefs: custom })).toBe(
+      'show',
+    );
+    expect(
+      decide({ type: 'fachbegriff-des-tages', term: 'Passer' }, { mode: 'meilensteine', prefs: custom }),
+    ).toBe('show');
+    expect(
+      decide(
+        { type: 'journal-abgeschlossen', count: 1, reflectionEmpty: false },
+        { mode: 'meilensteine', prefs: custom },
+      ),
+    ).toBe('skip');
+    expect(decide({ type: 'schreibzeit-start' }, { mode: 'meilensteine', prefs: custom })).toBe('skip');
+    const r = reactionFor({ type: 'dot-angeklickt', tipIndex: 0 })!;
+    expect(bubbleDuration(r, 'kurz')!).toBeLessThan(bubbleDuration(r, 'normal')!);
+    expect(bubbleDuration(r, 'lang')!).toBeGreaterThan(bubbleDuration(r, 'normal')!);
+  });
+
+  it('erzeugt spielerische Tamagotchi-Emotes für Kitzeln, Schwindlig, Stupsen und Wecken', () => {
+    expect(reactionFor({ type: 'emote-gekitzelt', index: 0 })).toMatchObject({
+      category: 'antwort',
+      animation: 'kichern',
+      expression: 'begeistert',
+    });
+    expect(reactionFor({ type: 'emote-schwindlig', index: 0 })).toMatchObject({
+      category: 'antwort',
+      animation: 'passer',
+      expression: 'verwirrt',
+    });
+    expect(reactionFor({ type: 'emote-angestupst', streak: 4 })?.message).toContain('Rasterpunkt');
+    expect(reactionFor({ type: 'emote-angestupst', streak: 7 })).toMatchObject({
+      animation: 'rosette',
+      expression: 'stolz',
+    });
+    expect(reactionFor({ type: 'emote-geweckt' })).toMatchObject({
+      animation: 'staunen',
+      expression: 'freudig',
+    });
+  });
+
+  it('bietet Schreibzeit, Entwurf-Direktöffnung und QV-Endspurt smart an', () => {
+    const offer = reactionFor({ type: 'schreibzeit-anbieten' });
+    expect(offer?.actions?.map((a) => a.kind)).toEqual(['start-writing', 'open-writing-dialog']);
+    expect(
+      decide(
+        { type: 'schreibzeit-anbieten' },
+        { mode: 'lebendig', prefs: { ...dotPresetForMode('lebendig'), showWritingTimer: false } },
+      ),
+    ).toBe('skip');
+
+    const draft = reactionFor({
+      type: 'startansicht',
+      daysSinceLastJournal: 1,
+      draftTitle: 'Bogenoffset',
+      draftId: 'j-1',
+      draftCount: 3,
+    });
+    expect(draft?.message).toContain('3 offene Entwürfe');
+    expect(draft?.actions?.[0]).toMatchObject({ kind: 'open-journal', journalId: 'j-1' });
+
+    const qv = reactionFor(
+      { type: 'startansicht', daysSinceLastJournal: 1, completedCount: 11 },
+      { milestones: [1, 6, 12], qvMinimum: 12 },
+    );
+    expect(qv?.id).toBe('qv-endspurt');
+    expect(qv?.message).toContain('1 abgeschlossenes Journal');
+
+    const clicked = reactionFor({
+      type: 'dot-angeklickt',
+      tipIndex: 0,
+      stats: { characters: 620, words: 95 },
+      canOfferWriting: true,
+    });
+    expect(clicked?.message).toContain('Starker Fortschritt!');
+    expect(clicked?.actions?.map((a) => a.kind)).toEqual(['start-writing', 'open-writing-dialog']);
   });
 });

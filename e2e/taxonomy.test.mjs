@@ -147,6 +147,7 @@ test('Journalliste: nach Kategorie, «ohne Kategorie» und Schlagwort filtern', 
 
 test('Einstellungen: umbenennen, zusammenführen, löschen – Journale bleiben', async () => {
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   const section = page.getByRole('region', { name: 'Kategorien und Schlagwörter' });
   await section.waitFor();
   // Lange Seite: Nur der Dokumentbereich scrollt, nie das ganze Fenster
@@ -194,6 +195,7 @@ test('Einstellungen: umbenennen, zusammenführen, löschen – Journale bleiben'
 
 test('Vorschläge a–g lassen sich nach dem Löschen wieder ergänzen', async () => {
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   const section = page.getByRole('region', { name: 'Kategorien und Schlagwörter' });
   await section.getByRole('button', { name: /^«g – Warten.*löschen/ }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click();
@@ -213,6 +215,7 @@ test('Zuordnungen bleiben nach Neustart erhalten; Schlagwörter ohne Journal ver
   assert.match(await article.textContent(), /a – Umsetzen.*e – Ausführen/s);
 
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   const section = page.getByRole('region', { name: 'Kategorien und Schlagwörter' });
   assert.equal(await section.getByText('Spektralfotometer').count(), 0);
   assert.equal(await section.getByText('Laufrichtung', { exact: true }).count(), 0);

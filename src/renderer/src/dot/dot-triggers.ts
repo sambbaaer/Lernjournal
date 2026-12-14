@@ -8,7 +8,17 @@
 // ausgeschlossen, AGENTS.md), keine Daten nach aussen, nichts in der Projekt-
 // datenbank. Übersicht in Worten: assets/dot/ANIMATIONEN.md.
 import type { DotAnimation } from './dot-animations';
+import {
+  bubbleSpeedFactor,
+  dotPresetForMode,
+  formatWritingStats,
+  type DotBubbleSpeed,
+  type DotClickAction,
+  type DotPreferences,
+  type WritingTextStats,
+} from './dot-preferences';
 import type { DotExpression } from './dot-rig';
+import { formatSuggestionMessage, type DotLinkSuggestion } from './dot-suggestions';
 
 // ---------------------------------------------------------------------------
 // Einstellungen
@@ -18,7 +28,8 @@ export const DOT_MODES = [
   {
     id: 'lebendig',
     label: 'Lebendig',
-    detail: 'Ich gebe öfter Tipps und zeige in den Übersichten meine Druckfarben.',
+    detail:
+      'Augen folgen Cursor und Schreibstelle, lebendige Gesichtszüge, dezente Druckfarben und in Übersichten dabei.',
   },
   { id: 'immer', label: 'Standard', detail: 'Auf der Startseite und bei einzelnen Anlässen.' },
   { id: 'meilensteine', label: 'Nur Meilensteine', detail: 'Ich feiere deine Fortschritte mit dir.' },
@@ -67,7 +78,24 @@ export type DotEvent =
       daysSinceLastJournal: number | null;
       /** Titel des zuletzt bearbeiteten Entwurfs (für «Weiterschreiben») */
       draftTitle?: string | null;
+      /** ID des zuletzt bearbeiteten Entwurfs (für Direktknopf «Entwurf öffnen») */
+      draftId?: string | null;
+      /** Anzahl offener Entwürfe im Projekt */
+      draftCount?: number;
+      /** Anzahl abgeschlossener Journale (für QV-Endspurt) */
+      completedCount?: number;
     }
+  // Offener Entwurf im Journal: Dot bietet optional die Schreibzeit an
+  | { type: 'schreibzeit-anbieten' }
+  // Passende Journale oder Themen zum Ein-Klick-Verknüpfen vorschlagen
+  | {
+      type: 'verknuepfung-vorschlagen';
+      suggestion: DotLinkSuggestion;
+      requested?: boolean;
+      stats?: WritingTextStats | null;
+    }
+  // Bestätigung nach Übernahme der vorgeschlagenen Verknüpfungen
+  | { type: 'verknuepfung-uebernommen'; message: string }
   // Projekt hat noch kein einziges Journal
   | { type: 'keine-journale' }
   // Suche ohne Treffer (Titelleisten-Suche, Fachbuch-Suche)
@@ -87,7 +115,21 @@ export type DotEvent =
   | { type: 'leerlauf' }
   | { type: 'wieder-aktiv' }
   // Klick auf Dot
-  | { type: 'dot-angeklickt'; tipIndex: number }
+  | {
+      type: 'dot-angeklickt';
+      tipIndex: number;
+      /** Aktuelle Zeichen- und Wortanzahl, falls ein Journal geöffnet ist */
+      stats?: WritingTextStats | null;
+      clickAction?: DotClickAction;
+      /** Darf Dot in dieser Sprechblase direkt die Schreibzeit anbieten? */
+      canOfferWriting?: boolean;
+    }
+  // Spielerische Tamagotchi-Emotes (Kitzeln, Schwindlig-Kreisen, Schnell-Stupsen, Wecken, Steinschleuder)
+  | { type: 'emote-gekitzelt'; index: number }
+  | { type: 'emote-schwindlig'; index: number }
+  | { type: 'emote-angestupst'; streak: number }
+  | { type: 'emote-geweckt' }
+  | { type: 'emote-geschleudert'; bounces: number; index: number }
   // Fachbegriff des Tages (aus den Fachbegriff-Karten, ADR 0014)
   | { type: 'fachbegriff-des-tages'; term: string }
   // Erster Start nach einem Update
@@ -109,6 +151,14 @@ export type DotEvent =
  */
 export type DotCategory = 'antwort' | 'schreibzeit' | 'meilenstein' | 'hinweis' | 'stimmung';
 
+export type DotBubbleAction =
+  | { kind: 'start-writing'; minutes: number; label: string; primary?: boolean }
+  | { kind: 'open-writing-dialog'; label: string }
+  | { kind: 'open-journal'; journalId: string; label: string; primary?: boolean }
+  | { kind: 'apply-link-suggestion'; suggestion: DotLinkSuggestion; label: string; primary?: boolean }
+  | { kind: 'dismiss-link-suggestion'; signature: string; label: string }
+  | { kind: 'show-journal-details'; label: string };
+
 export type DotReaction = {
   /** Kennung (für Abstände zwischen gleichen Hinweisen) */
   id: string;
@@ -116,6 +166,8 @@ export type DotReaction = {
   expression: DotExpression; // Endausdruck
   animation?: DotAnimation; // Animation auf dem Weg dorthin
   message?: string; // Sprechblase; ohne = nur Mimik
+  /** Optionale direkte Aktions-Buttons unter dem Text in der Sprechblase */
+  actions?: DotBubbleAction[];
   /** Sprechblase nach so vielen ms ausblenden (Standard je Kategorie) */
   autoHideMs?: number | null;
   /** Danach verschwindet Dot ganz (z. B. Schreibzeit läuft) */
@@ -136,6 +188,36 @@ export const DOT_TIPS = [
   'Tipp: Ein Foto oder eine Skizze sagt oft mehr als ein langer Absatz.',
   'Tipp: Mit Strg+F findest du jedes Journal und jeden Fachbegriff.',
   'Tipp: Wenn ich störe, kannst du mich in den Einstellungen ausblenden.',
+] as const;
+
+const TICKLE_LINES = [
+  'Hihi, das kitzelt am Rasterpunkt!',
+  'Haha, vorsichtig – sonst verschmiert die Druckfarbe!',
+  'Kitzlig! Ein bisschen Ruhe, sonst verliere ich den Passer.',
+] as const;
+
+const DIZZY_LINES = [
+  'Whoa … mir dreht’s den Raster!',
+  'Halt, stopp – mein Passer rutscht weg!',
+  'Uff, noch eine Runde und ich drucke doppelt!',
+] as const;
+
+const POKE_LINES = [
+  'Hey, ich bin ein Rasterpunkt, kein Buzzer!',
+  'Vorsichtig, die Farbe ist noch frisch!',
+  'Okay, okay, ich bin ja schon aufmerksam!',
+] as const;
+
+const SLINGSHOT_LINES = [
+  'Huiii! Einmal quer über den ganzen Druckbogen!',
+  'Perfekte Landung – und nicht mal ein Farbspritzer!',
+  'Flugstunde bestanden! Zurück auf meinem Stammplatz.',
+] as const;
+
+const SLINGSHOT_DIZZY_LINES = [
+  'Whoa – %n Abpraller! Mein Passer braucht kurz Pause.',
+  'Uff, %n Banden! Ich sehe kurz CMY doppelt.',
+  '%n Treffer am Fensterrahmen – voll im Flipper-Modus!',
 ] as const;
 
 // Ereignis → Reaktion (ohne zu prüfen, ob Dot gerade darf)
@@ -173,18 +255,92 @@ export function reactionFor(event: DotEvent, config: DotConfig = DOT_DEFAULT_CON
         };
       }
       if (event.draftTitle) {
+        const prefix =
+          event.draftCount && event.draftCount >= 3 ? `Du hast ${event.draftCount} offene Entwürfe. ` : '';
         return {
           id: 'weiterschreiben',
           category: 'hinweis',
           expression: 'neugierig',
           animation: 'erscheinen',
-          message: `Magst du an «${event.draftTitle}» weiterschreiben?`,
+          message: `${prefix}Magst du an «${event.draftTitle}» weiterschreiben?`,
+          actions: event.draftId
+            ? [{ kind: 'open-journal', journalId: event.draftId, label: 'Entwurf öffnen', primary: true }]
+            : undefined,
           cooldownMs: 12 * HOUR,
+        };
+      }
+      const remaining = event.completedCount !== undefined ? config.qvMinimum - event.completedCount : null;
+      if (remaining !== null && remaining > 0 && remaining <= 2) {
+        return {
+          id: 'qv-endspurt',
+          category: 'hinweis',
+          expression: 'stolz',
+          animation: 'freude',
+          message:
+            remaining === 1
+              ? `Fast am Ziel – nur noch 1 abgeschlossenes Journal bis zu deinem QV-Ziel (${config.qvMinimum})!`
+              : `Stark – nur noch ${remaining} abgeschlossene Journale bis zu deinem QV-Ziel (${config.qvMinimum})!`,
+          cooldownMs: DAY,
         };
       }
       // Sonst sitzt Dot einfach da und blinzelt (ohne Sprechblase).
       return { id: 'startansicht', category: 'stimmung', expression: 'neutral', animation: 'erscheinen' };
     }
+
+    case 'schreibzeit-anbieten':
+      return {
+        id: event.type,
+        category: 'hinweis',
+        expression: 'neugierig',
+        animation: 'erscheinen',
+        message:
+          'Möchtest du in Ruhe schreiben? Starte eine Schreibzeit – Menüband und Erinnerungen pausieren dabei.',
+        actions: [
+          { kind: 'start-writing', minutes: 25, label: '25 Min. starten', primary: true },
+          { kind: 'open-writing-dialog', label: 'Dauer wählen …' },
+        ],
+        cooldownMs: 4 * HOUR,
+        autoHideMs: 11000,
+      };
+
+    case 'verknuepfung-vorschlagen': {
+      const baseMsg = formatSuggestionMessage(event.suggestion);
+      const message =
+        event.requested && event.stats ? `${formatWritingStats(event.stats)} ${baseMsg}` : baseMsg;
+      return {
+        id: `verknuepfung-${event.suggestion.signature}`,
+        category: event.requested ? 'antwort' : 'hinweis',
+        expression: 'neugierig',
+        animation: event.requested ? 'freude' : 'erscheinen',
+        message,
+        actions: [
+          {
+            kind: 'apply-link-suggestion',
+            suggestion: event.suggestion,
+            label: 'Ja, verknüpfen',
+            primary: true,
+          },
+          {
+            kind: 'dismiss-link-suggestion',
+            signature: event.suggestion.signature,
+            label: 'Nicht jetzt',
+          },
+        ],
+        cooldownMs: event.requested ? undefined : 30 * 60 * 1000,
+        autoHideMs: 14000,
+      };
+    }
+
+    case 'verknuepfung-uebernommen':
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: 'stolz',
+        animation: 'freude',
+        message: event.message,
+        actions: [{ kind: 'show-journal-details', label: 'Details ansehen' }],
+        autoHideMs: 7500,
+      };
 
     case 'keine-journale':
       return {
@@ -294,13 +450,97 @@ export function reactionFor(event: DotEvent, config: DotConfig = DOT_DEFAULT_CON
 
     case 'dot-angeklickt': {
       const tip = DOT_TIPS[Math.abs(event.tipIndex) % DOT_TIPS.length] ?? DOT_TIPS[0];
+      const action = event.clickAction ?? 'tipp-und-zeichen';
+      let message: string = tip;
+      if (event.stats) {
+        const praise =
+          event.stats.characters >= 1000
+            ? ' Richtig ausführlich!'
+            : event.stats.characters >= 500
+              ? ' Starker Fortschritt!'
+              : '';
+        if (action === 'zeichen') message = `${formatWritingStats(event.stats)}${praise}`;
+        else if (action === 'tipp-und-zeichen')
+          message = `${formatWritingStats(event.stats)}${praise} ${tip}`;
+      }
+      const actions: DotBubbleAction[] | undefined = event.canOfferWriting
+        ? [
+            { kind: 'start-writing', minutes: 25, label: 'Schreibzeit 25 Min.', primary: true },
+            { kind: 'open-writing-dialog', label: 'Dauer wählen …' },
+          ]
+        : undefined;
       return {
         id: event.type,
         category: 'antwort',
         expression: 'zwinkern',
         animation: 'freude',
-        message: tip,
-        autoHideMs: 9000,
+        message,
+        actions,
+        autoHideMs: actions ? 11000 : 9000,
+      };
+    }
+
+    case 'emote-gekitzelt':
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: 'begeistert',
+        animation: 'kichern',
+        message: TICKLE_LINES[Math.abs(event.index) % TICKLE_LINES.length],
+        autoHideMs: 4200,
+      };
+
+    case 'emote-schwindlig':
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: 'verwirrt',
+        animation: 'passer',
+        message: DIZZY_LINES[Math.abs(event.index) % DIZZY_LINES.length],
+        autoHideMs: 4200,
+      };
+
+    case 'emote-angestupst':
+      if (event.streak >= 7) {
+        return {
+          id: 'emote-rosette',
+          category: 'antwort',
+          expression: 'stolz',
+          animation: 'rosette',
+          message: 'Na gut, du hast dir eine Farbrosette verdient!',
+          autoHideMs: 5500,
+        };
+      }
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: event.streak % 2 === 0 ? 'ueberrascht' : 'zwinkern',
+        animation: event.streak % 2 === 0 ? 'staunen' : 'freude',
+        message: POKE_LINES[Math.abs(event.streak - 4) % POKE_LINES.length],
+        autoHideMs: 4500,
+      };
+
+    case 'emote-geweckt':
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: 'freudig',
+        animation: 'staunen',
+        message: 'Huch! Bin schon wach – ich habe nur kurz vom Passer geträumt.',
+        autoHideMs: 5000,
+      };
+
+    case 'emote-geschleudert': {
+      const dizzy = event.bounces >= 4;
+      const pool = dizzy ? SLINGSHOT_DIZZY_LINES : SLINGSHOT_LINES;
+      const raw = pool[Math.abs(event.index) % pool.length] ?? SLINGSHOT_LINES[0];
+      return {
+        id: event.type,
+        category: 'antwort',
+        expression: dizzy ? 'verwirrt' : 'begeistert',
+        animation: dizzy ? 'passer' : 'freude',
+        message: raw.replace('%n', String(event.bounces)),
+        autoHideMs: 4600,
       };
     }
 
@@ -365,6 +605,8 @@ export type DotContext = {
   quickDismissals: number;
   /** Zeitpunkt der letzten Anzeige je Reaktions-Kennung */
   lastShown: Readonly<Record<string, number>>;
+  /** Optionale Feineinstellungen (Standard: Vorgaben des aktuellen Modus) */
+  prefs?: DotPreferences;
 };
 
 export const DOT_TYPING_QUIET_MS = 30_000; // so lange nach dem Tippen bleibt Dot weg
@@ -377,8 +619,10 @@ export type DotDecision =
   | { kind: 'skip'; reason: string };
 
 // Wirksamer Modus: Wer Dot dreimal schnell wegklickt, bekommt nur noch Meilensteine.
-export function effectiveMode(ctx: Pick<DotContext, 'mode' | 'quickDismissals'>): DotMode {
-  if (withHints(ctx.mode) && ctx.quickDismissals >= DOT_QUICK_DISMISS_LIMIT) return 'meilensteine';
+export function effectiveMode(ctx: Pick<DotContext, 'mode' | 'quickDismissals' | 'prefs'>): DotMode {
+  const autoQuiet = ctx.prefs ? ctx.prefs.quietAfterQuickDismiss : true;
+  if (autoQuiet && withHints(ctx.mode) && ctx.quickDismissals >= DOT_QUICK_DISMISS_LIMIT)
+    return 'meilensteine';
   return ctx.mode;
 }
 
@@ -398,6 +642,7 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
   if (!reaction) return { kind: 'skip', reason: 'keine Reaktion' };
   const mode = effectiveMode(ctx);
   if (mode === 'aus') return { kind: 'skip', reason: 'aus' };
+  const prefs = ctx.prefs ?? dotPresetForMode(mode);
 
   const last = ctx.lastShown[reaction.id];
   if (reaction.cooldownMs && last !== undefined && ctx.now - last < reaction.cooldownMs) {
@@ -413,12 +658,17 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
 
   switch (reaction.category) {
     case 'antwort':
-    case 'schreibzeit':
       // Die Person hat es selbst ausgelöst: sofort, auch bei «Nur Meilensteine».
       // Ausnahme: Fehlermeldung sichtbar.
       return ctx.errorVisible ? { kind: 'skip', reason: 'fehler' } : { kind: 'show', reaction };
 
+    case 'schreibzeit':
+      if (!prefs.showWritingTimer) return { kind: 'skip', reason: 'Schreibzeit-Begleitung aus' };
+      return ctx.errorVisible ? { kind: 'skip', reason: 'fehler' } : { kind: 'show', reaction };
+
     case 'meilenstein': {
+      if (reaction.id.startsWith('meilenstein-') && !prefs.showMilestones)
+        return { kind: 'skip', reason: 'Meilensteine aus' };
       const busy = busyReasons(ctx);
       if (busy.includes('fehler')) return { kind: 'skip', reason: 'fehler' };
       // Erfolg nicht verschlucken: warten, bis die Person nicht mehr tippt usw.
@@ -426,10 +676,25 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
     }
 
     case 'hinweis': {
-      if (!withHints(mode)) return { kind: 'skip', reason: 'nur Meilensteine' };
-      if (ctx.hintsShown >= (mode === 'lebendig' ? 3 : 1)) return { kind: 'skip', reason: 'Hinweis-Grenze' };
-      if (ctx.lastHintAt !== undefined && ctx.now - ctx.lastHintAt < ACTIVE_HINT_INTERVAL_MS)
-        return { kind: 'skip', reason: 'erst kürzlich ein Hinweis' };
+      // Nach dreimaligem schnellem Wegklicken auf «meilensteine» heruntergeschaltet
+      if (mode !== ctx.mode && !withHints(mode)) return { kind: 'skip', reason: 'nur Meilensteine' };
+      const isLinkSuggestion = reaction.id.startsWith('verknuepfung-');
+      if (isLinkSuggestion && !prefs.suggestLinks)
+        return { kind: 'skip', reason: 'Verknüpfungsvorschläge aus' };
+      if (reaction.id === 'schreibzeit-anbieten' && !prefs.showWritingTimer)
+        return { kind: 'skip', reason: 'Schreibzeit-Begleitung aus' };
+      if (reaction.id.startsWith('tipp-') && !prefs.showOverviewTips)
+        return { kind: 'skip', reason: 'Übersichtstipps aus' };
+      if (reaction.id === 'fachbegriff-des-tages' && !prefs.showTermOfDay)
+        return { kind: 'skip', reason: 'Fachbegriff aus' };
+      if (reaction.id === 'reflexion-leer' && !prefs.showReflectionHint)
+        return { kind: 'skip', reason: 'Reflexionshinweis aus' };
+      if (!isLinkSuggestion) {
+        if (prefs.maxHintsPerSession <= 0) return { kind: 'skip', reason: 'nur Meilensteine' };
+        if (ctx.hintsShown >= prefs.maxHintsPerSession) return { kind: 'skip', reason: 'Hinweis-Grenze' };
+        if (ctx.lastHintAt !== undefined && ctx.now - ctx.lastHintAt < ACTIVE_HINT_INTERVAL_MS)
+          return { kind: 'skip', reason: 'erst kürzlich ein Hinweis' };
+      }
       const busy = busyReasons(ctx);
       // Nach dem Abschliessen wechselt der Editor unmittelbar in die Leseansicht.
       if (reaction.id === 'reflexion-leer' && busy.length && !ctx.errorVisible)
@@ -438,7 +703,9 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
     }
 
     case 'stimmung': {
-      if (!withHints(mode)) return { kind: 'skip', reason: 'nur Meilensteine' };
+      const sleepFlow = reaction.id === 'leerlauf' || reaction.id === 'wieder-aktiv';
+      if (!sleepFlow && !withHints(mode) && !prefs.stayInOverviews)
+        return { kind: 'skip', reason: 'nur Meilensteine' };
       const busy = busyReasons(ctx);
       return busy.length ? { kind: 'skip', reason: busy.join(', ') } : { kind: 'show', reaction };
     }
@@ -446,16 +713,19 @@ export function decideDot(reaction: DotReaction | null, ctx: DotContext): DotDec
 }
 
 // Standarddauer der Sprechblase je Kategorie (ms)
-export function bubbleDuration(reaction: DotReaction): number | null {
-  if (reaction.autoHideMs !== undefined) return reaction.autoHideMs;
+export function bubbleDuration(reaction: DotReaction, speed: DotBubbleSpeed = 'normal'): number | null {
+  const factor = bubbleSpeedFactor(speed);
+  if (reaction.autoHideMs !== undefined) {
+    return reaction.autoHideMs === null ? null : Math.round(reaction.autoHideMs * factor);
+  }
   switch (reaction.category) {
     case 'antwort':
-      return 7000;
+      return Math.round(7000 * factor);
     case 'meilenstein':
-      return 8000;
+      return Math.round(8000 * factor);
     case 'hinweis':
-      return 9000;
+      return Math.round(9000 * factor);
     default:
-      return 5000;
+      return Math.round(5000 * factor);
   }
 }

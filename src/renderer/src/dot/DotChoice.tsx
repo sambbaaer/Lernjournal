@@ -61,7 +61,7 @@ export function DotChoice({ mode, choose }: { mode: DotMode; choose: (mode: DotM
           ))}
         </div>
         <p className="border-t border-border pt-2 text-xs text-ink-muted">
-          Du kannst das jederzeit unter «Einstellungen» ändern.
+          Du kannst das jederzeit unter «Einstellungen → Dot» feinjustieren.
         </p>
       </section>
       <Dot expression="freudig" idleBlink={mode !== 'aus'} size={96} />

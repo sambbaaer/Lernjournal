@@ -8,12 +8,13 @@ const nav = (page, name) =>
     .getByRole('navigation', { name: 'Hauptnavigation' })
     .getByRole('button', { name, exact: true })
     .click();
+const settingsTab = (page, name) => page.getByRole('tab', { name, exact: true }).click();
 const prefs = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lernjournal.preferences')));
 
-test('Dot fragt beim Einrichten und bewegt sichtbar alle drei Druckfarben nur bei «Lebendig»', async () => {
+test('Dot: dezentes CMY bei «Lebendig», Schreib-Peek mit Zeichenanzahl und eigener Dot-Tab', async () => {
   const { app, page } = await launchApp();
   try {
-    page.setDefaultTimeout(9000);
+    page.setDefaultTimeout(10000);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const ask = question(page);
     await ask.waitFor();
@@ -24,10 +25,14 @@ test('Dot fragt beim Einrichten und bewegt sichtbar alle drei Druckfarben nur be
     await ask.getByRole('button', { name: /Lebendig/ }).press('Enter');
     await ask.waitFor({ state: 'hidden' });
     assert.equal((await prefs(page)).dot, 'lebendig');
+    assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'dezent');
+    assert.equal((await prefs(page)).dotPrefs.idleMimic, true);
+    assert.equal((await prefs(page)).dotPrefs.followCursor, true);
     const dot = page.getByTestId('dot-button');
+    const dock = page.getByTestId('dot-dock');
     await dot.waitFor();
-    // Tatsächliche Positionen im gerenderten SVG messen, einschliesslich
-    // Skalierung und Sichtbarkeit. Eine CSS-Klasse allein genügt hier nicht.
+    assert.equal(await dock.getAttribute('data-smooth'), 'true');
+    // Dezente CMY-Bewegung im gerenderten SVG messen: sichtbar, aber nicht extrem ausgefächert.
     const pose = (spread) =>
       page.waitForFunction((expanded) => {
         const svg = document.querySelector('[data-testid=dot-button] svg');
@@ -37,7 +42,9 @@ test('Dot fragt beim Einrichten und bewegt sichtbar alle drei Druckfarben nur be
           const el = svg.querySelector('[data-part=ink-' + ink + ']');
           const box = el.getBoundingClientRect();
           const offset = Math.hypot(box.left - body.left, box.top - body.top);
-          return getComputedStyle(el).opacity === '1' && (expanded ? offset > 7 : offset < 0.5);
+          return (
+            getComputedStyle(el).opacity === '1' && (expanded ? offset > 2 && offset < 6.5 : offset < 0.5)
+          );
         });
       }, spread);
     await pose(true);
@@ -58,37 +65,65 @@ test('Dot fragt beim Einrichten und bewegt sichtbar alle drei Druckfarben nur be
     await dot.waitFor({ state: 'hidden' });
     await nav(page, 'Export');
     await dot.waitFor({ state: 'hidden' });
+
+    // Neues Journal schreiben: Dot schaut im Schreib-Peek unten hervor, Klick zeigt Zeichenanzahl
+    await page.keyboard.press('Control+N');
+    const title = page.getByLabel('Titel des Journals');
+    await title.fill('Farbabstimmung');
+    const editor = page.getByRole('textbox', { name: 'Durchführung', exact: true });
+    await editor.waitFor();
+    await editor.click();
+    await page.keyboard.type('Druckbogen geprüft und gemessen.');
+    assert.equal(await title.inputValue(), 'Farbabstimmung');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-state') === 'peek',
+    );
+    await dot.click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-state') === 'visible',
+    );
+    await page.getByText(/32 Zeichen \(4 Wörter\)/).waitFor();
+    await page.getByRole('button', { name: 'Schreibzeit 25 Min.', exact: true }).waitFor();
+
+    // Reduzierte Bewegung und eigener Einstellungstab «Dot» (vorletzter Tab vor MCP; echter Dot als Live-Vorschau)
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.reload();
     await dot.waitFor();
     assert.equal(await ask.count(), 0);
     assert.equal(await dot.locator('svg').evaluate((svg) => svg.getAnimations({ subtree: true }).length), 0);
     await nav(page, 'Einstellungen');
-    const setting = page.getByLabel('Dot (Maskottchen)');
-    assert.equal(await setting.inputValue(), 'lebendig');
-    const preview = page.getByTestId('dot-preview');
-    await preview.waitFor();
-    assert.equal(await preview.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+    assert.deepEqual(await runAxe(page), []);
+    const tabLabels = await page.getByRole('tab').allTextContents();
+    assert.deepEqual(tabLabels.slice(-2), ['Dot', 'MCP']);
+    await settingsTab(page, 'Dot');
+    assert.deepEqual(await runAxe(page), []);
+    assert.equal(await page.getByRole('radio', { name: /^Lebendig/ }).isChecked(), true);
+    // Der echte Dot unten rechts dient direkt als Live-Vorschau (ohne doppelte Vorschau-Box)
+    await dot.waitFor();
+    assert.equal(await dot.locator('svg').evaluate((svg) => svg.getAnimations({ subtree: true }).length), 0);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.waitForFunction(
       () =>
-        document.querySelector('[data-testid="dot-preview"]').getAnimations({ subtree: true }).length >= 3,
+        document.querySelector('[data-testid="dot-button"] svg').getAnimations({ subtree: true }).length >= 3,
     );
-    await setting.selectOption('immer');
-    await preview.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Schreib-Peek testen' }).click();
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-state') === 'peek',
+    );
+    await page.getByRole('button', { name: 'Vollansicht zeigen' }).click();
+    // Modus auf «Standard» umstellen, aber CMY trotzdem manuell auf «Dezent» konfigurieren (modus-unabhängig)
+    await page.getByRole('radio', { name: /^Standard/ }).check();
+    assert.equal((await prefs(page)).dot, 'immer');
+    assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'aus');
+    await page.getByRole('button', { name: 'Dezent', exact: true }).click();
+    assert.equal((await prefs(page)).dotPrefs.cmyIntensity, 'dezent');
     await nav(page, 'Journale');
     await dot.waitFor({ state: 'hidden' });
     await nav(page, 'Start');
     assert.equal(await ask.count(), 0);
-    // Direktes Einfügen muss auch während des Wechsels vom vorläufigen
-    // zum gespeicherten Journal vollständig ankommen.
-    await page.reload();
-    await page.locator('.home-view').waitFor();
-    await page.keyboard.press('Control+N');
-    const title = page.getByLabel('Titel des Journals');
-    await title.fill('Farbabstimmung');
-    await page.getByRole('textbox', { name: 'Durchführung', exact: true }).waitFor();
-    assert.equal(await title.inputValue(), 'Farbabstimmung');
+    // Auf der Startseite ist Dot bei «Standard» immer sichtbar, auch direkt nach dem Schreiben.
+    await dot.waitFor();
+    assert.equal(await dock.getAttribute('data-state'), 'visible');
   } finally {
     await app.close();
   }
@@ -118,7 +153,8 @@ test('Dot fragt auch alte Profile derselben Version und respektiert «Aus» beim
     await page.locator('.home-view').waitFor();
     assert.equal(await page.getByTestId('dot-dock').count(), 0);
     await nav(page, 'Einstellungen');
-    assert.equal(await page.getByLabel('Dot (Maskottchen)').inputValue(), 'aus');
+    await settingsTab(page, 'Dot');
+    assert.equal(await page.getByRole('radio', { name: /^Aus/ }).isChecked(), true);
   } finally {
     await app.close();
   }
@@ -144,6 +180,136 @@ test('Ein unterdrückter Fachbegriff bleibt für den nächsten Start verfügbar'
     await page.reload();
     await page.getByText(/Fachbegriff des Tages.*Makulatur/).waitFor();
     assert.ok(await seen());
+  } finally {
+    await app.close();
+  }
+});
+
+test('Dot schlägt verwandte Journale und Themen vor und übernimmt die Verknüpfungen per Klick auf Dot', async () => {
+  const { app, page } = await launchApp();
+  try {
+    page.setDefaultTimeout(10000);
+    await question(page)
+      .getByRole('button', { name: /Lebendig/ })
+      .click();
+    await question(page).waitFor({ state: 'hidden' });
+
+    // Erstes Journal mit Schlagwort «Farbmessung» anlegen
+    await page.keyboard.press('Control+N');
+    await waitForNewSave(page, () =>
+      page.getByLabel('Titel des Journals').fill('Farbmessung im Bogenoffset'),
+    );
+    await page.getByRole('button', { name: /Journaldetails/ }).click();
+    const tagInput = page.getByRole('combobox', { name: 'Schlagwörter' });
+    await tagInput.fill('Farbmessung');
+    await tagInput.press('Enter');
+    await page
+      .getByRole('list', { name: 'Schlagwörter dieses Journals' })
+      .getByRole('listitem')
+      .filter({ hasText: /^Farbmessung$/ })
+      .waitFor();
+    await page.keyboard.press('Control+S');
+
+    // Zweites, verwandtes Journal anlegen (noch ohne Verknüpfung und ohne Schlagwort)
+    await page.keyboard.press('Control+N');
+    await waitForNewSave(page, () =>
+      page.getByLabel('Titel des Journals').fill('Passerkontrolle Bogenoffset'),
+    );
+    const editor = page.getByRole('textbox', { name: 'Durchführung', exact: true });
+    await editor.click();
+    await page.keyboard.type('Farbmessung am Druckbogen durchgeführt und Passer geprüft.');
+    await page.keyboard.press('Control+S');
+
+    // Dot zeigt im Schreib-Peek das Vorschlags-Badge; 1. Klick öffnet den Vorschlag,
+    // 2. Klick direkt auf Dot übernimmt die Verknüpfungen automatisch.
+    const dock = page.getByTestId('dot-dock');
+    const dot = page.getByTestId('dot-button');
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-has-suggestion') === 'true',
+    );
+    await dot.click();
+    await dock.getByText(/Farbmessung im Bogenoffset/).waitFor();
+    await dock.getByRole('button', { name: 'Ja, verknüpfen', exact: true }).waitFor();
+
+    // Direkt auf Dot klicken übernimmt alle vorgeschlagenen Verknüpfungen
+    await dot.click();
+    await dock.getByText(/Erledigt! Ich habe/).waitFor();
+    await dock.getByRole('button', { name: 'Details ansehen', exact: true }).click();
+    await page
+      .getByRole('button', { name: /Farbmessung im Bogenoffset/ })
+      .first()
+      .waitFor();
+    await page
+      .getByRole('list', { name: 'Schlagwörter dieses Journals' })
+      .getByRole('listitem')
+      .filter({ hasText: /^Farbmessung$/ })
+      .waitFor();
+    assert.equal(await dock.getAttribute('data-has-suggestion'), null);
+  } finally {
+    await app.close();
+  }
+});
+
+test('Dot lässt sich wie eine Steinschleuder aufziehen, prallt durchs Fenster und kehrt zurück', async () => {
+  const { app, page } = await launchApp();
+  try {
+    page.setDefaultTimeout(10000);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await question(page)
+      .getByRole('button', { name: /Lebendig/ })
+      .click();
+    await question(page).waitFor({ state: 'hidden' });
+
+    const dock = page.getByTestId('dot-dock');
+    const dot = page.getByTestId('dot-button');
+    await dot.waitFor({ state: 'visible' });
+    // Einblend-Transition (@starting-style) des Docks abwarten, bevor die Ausgangsstelle gemessen wird
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-testid=dot-dock]');
+      if (!el) return false;
+      return getComputedStyle(el).opacity === '1' && el.getAnimations().length === 0;
+    });
+    assert.equal(await dot.getAttribute('data-slingshot-ready'), 'true');
+
+    const before = await dot.boundingBox();
+    assert.ok(before, 'Dot-Button muss sichtbar sein');
+    const cx = before.x + before.width / 2;
+    const cy = before.y + before.height / 2;
+
+    // Aufziehen wie eine Steinschleuder (nach links-oben ziehen -> knallt rechts-unten ab und fliegt los)
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 85, cy - 60, { steps: 6 });
+
+    await page.getByTestId('dot-slingshot-overlay').waitFor({ state: 'visible' });
+    assert.equal(await dock.getAttribute('data-slingshot'), 'pulling');
+
+    // Loslassen startet Flug & Bouncing
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const state = document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-slingshot');
+      return state === 'flying' || state === 'returning';
+    });
+
+    // Danach kehrt Dot vollständig an seine Ausgangsstelle zurück und kommentiert den Flug
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-slingshot') === null,
+      undefined,
+      { timeout: 10000 },
+    );
+    await dock.getByRole('status').waitFor({ state: 'visible' });
+
+    const after = await dot.boundingBox();
+    assert.ok(after, 'Dot-Button muss nach der Rückkehr wieder sichtbar sein');
+    assert.equal(await dot.evaluate((el) => el.style.transform), '');
+    assert.ok(
+      Math.abs(after.x - before.x) <= 2,
+      `Dot ist waagrecht wieder an der Ausgangsstelle (vorher ${before.x}, nachher ${after.x})`,
+    );
+    assert.ok(
+      Math.abs(after.y - before.y) <= 2,
+      `Dot ist senkrecht wieder an der Ausgangsstelle (vorher ${before.y}, nachher ${after.y})`,
+    );
   } finally {
     await app.close();
   }

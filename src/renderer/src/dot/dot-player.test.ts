@@ -81,4 +81,44 @@ describe('Dot-Player', () => {
     expect(svg.part('eye-l-lid').style.transform).toContain('16.5px'); // gerade zu
     p.destroy();
   });
+
+  it('spielt bei aktivem Mimik-Modus lebendige Gesichtszüge und lässt Optionen live umschalten', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, {
+      initial: 'neutral',
+      idleBlink: false,
+      idleMimic: true,
+      reducedMotion: () => false,
+      random: () => 0,
+    });
+    const baseEye = svg.part('eye-l-pupil').style.transform;
+    // Bei random = 0 startet nach 5500 ms «umschauen-links» (Pupille verschiebt sich nach links)
+    await vi.advanceTimersByTimeAsync(5600);
+    expect(svg.part('eye-l-pupil').style.transform).not.toBe(baseEye);
+    // Danach kehrt Dot wieder zur Grundpose zurück
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(svg.part('eye-l-pupil').style.transform).toBe(baseEye);
+    // Live deaktivieren stoppt weitere Mimik-Durchläufe
+    p.setIdleOptions({ idleMimic: false });
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(svg.part('eye-l-pupil').style.transform).toBe(baseEye);
+    p.destroy();
+  });
+
+  it('bewegt Augen und Pupillen mit setGaze nur bei offenen Augen und kehrt bei (0, 0) zurück', () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const basePupil = svg.part('eye-l-pupil').style.transform;
+    p.setGaze(-0.8, -0.5);
+    expect(svg.part('eye-l-pupil').style.transform).not.toBe(basePupil);
+    expect(svg.part('eye-l-pupil').style.transform).toContain('-3.2px');
+    p.setGaze(0, 0);
+    expect(svg.part('eye-l-pupil').style.transform).toBe(basePupil);
+    // Schlafend: kein Blickwechsel
+    p.setExpression('schlafend', 0);
+    const sleepingPupil = svg.part('eye-l-pupil').style.transform;
+    p.setGaze(0.9, 0.4);
+    expect(svg.part('eye-l-pupil').style.transform).toBe(sleepingPupil);
+    p.destroy();
+  });
 });

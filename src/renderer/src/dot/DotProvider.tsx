@@ -1,8 +1,7 @@
-// Dot in der App: Ablage unten rechts, Sprechblase und Steuerung.
+// Dot in der App: Ablage unten rechts, Sprechblase, Schreib-Peek und Steuerung.
 //
-// Einbinden (einmal, z. B. in AppShell um den Inhalt):
-//   <DotProvider mode={settings.dot} view={isStart ? 'start' : 'other'} readMode={…}
-//                fullscreen={…} writingActive={…} config={{ milestones, qvMinimum }}>
+// Einbinden (einmal, z. B. in Desktop um den Inhalt):
+//   <DotProvider mode={settings.dot} preferences={settings.dotPrefs} view={…} …>
 //     …
 //   </DotProvider>
 //
@@ -10,9 +9,9 @@
 //   const dot = useDot();
 //   dot.emit({ type: 'keine-treffer' });
 //
-// Die Regeln, WANN Dot etwas zeigt, stehen in dot-triggers.ts; hier wird nur
-// umgesetzt: zeigen, Sprechblase ein-/ausblenden, wieder verschwinden,
-// Tippen/Leerlauf erkennen und zurückgestellte Meilensteine nachholen.
+// Die Regeln, WANN Dot etwas zeigt, stehen in dot-triggers.ts; hier wird
+// umgesetzt: weiches Ein-/Ausblenden bei Ansichtswechseln, Schreib-Peek am
+// unteren Rand, Sprechblase, Tippen/Leerlauf erkennen und Meilensteine nachholen.
 import { DotChoice } from './DotChoice';
 import { X } from 'lucide-react';
 import {
@@ -29,7 +28,11 @@ import {
 } from 'react';
 import { dotSequence, sequenceDuration, type DotAnimation } from './dot-animations';
 import { Dot, type DotSequenceItem } from './Dot';
+import { observeDotGestures } from './dot-gestures';
+import { dotPresetForMode, type DotPreferences, type WritingTextStats } from './dot-preferences';
 import { DOT_POSES, type DotExpression } from './dot-rig';
+import type { DotLinkSuggestion } from './dot-suggestions';
+import { useDotSlingshot } from './useDotSlingshot';
 import {
   DOT_DEFAULT_CONFIG,
   DOT_QUICK_DISMISS_LIMIT,
@@ -40,6 +43,7 @@ import {
   decideDot,
   effectiveMode,
   reactionFor,
+  type DotBubbleAction,
   type DotCategory,
   type DotConfig,
   type DotContext,
@@ -49,33 +53,63 @@ import {
   type DotReaction,
 } from './dot-triggers';
 
+export type DotView = 'start' | DotOverview | 'journal' | 'dot-settings' | 'other';
+export type DotDockState = 'visible' | 'peek' | 'hidden';
+
 export type DotApi = {
   /** Ereignis melden; Dot entscheidet selbst, ob und wie er reagiert */
   emit(event: DotEvent): boolean;
   /** Aktuelle Einstellung (z. B. für die Einstellungsseite) */
   mode: DotMode;
+  /** Live-Zeichen- und Wortanzahl des geöffneten Journals für Klicks bereitstellen */
+  registerWritingStats(getter: (() => WritingTextStats) | null): void;
+  /** Aktuellen Klartext des geöffneten Journals für Verknüpfungsvorschläge bereitstellen */
+  registerJournalText(getter: (() => string) | null): void;
+  /** Letzten aus dem geöffneten Journal gelesenen Klartext abrufen */
+  readJournalText(): string;
+  /** Animation direkt auf dem echten Dot unten rechts abspielen (für «Einstellungen → Dot») */
+  previewAnimation(animation: DotAnimation, target: DotExpression): void;
+  /** Ob der echte Dot im Tab «Dot» gerade im Schreib-Peek-Test steht */
+  previewPeek: boolean;
+  setPreviewPeek(peek: boolean): void;
 };
 
 // Ohne Provider (Tests, Vorschau) ist emit ein No-op – Komponenten dürfen
 // useDot() also immer aufrufen.
-const DotApiContext = createContext<DotApi>({ emit: () => false, mode: 'aus' });
+const DotApiContext = createContext<DotApi>({
+  emit: () => false,
+  mode: 'aus',
+  registerWritingStats: () => undefined,
+  registerJournalText: () => undefined,
+  readJournalText: () => '',
+  previewAnimation: () => undefined,
+  previewPeek: false,
+  setPreviewPeek: () => undefined,
+});
 export const useDot = () => useContext(DotApiContext);
 
 export type DotProviderProps = {
   mode: DotMode;
+  preferences?: DotPreferences;
   projectEpoch?: number | null;
   config?: DotConfig;
-  view?: 'start' | DotOverview | 'other';
+  view?: DotView;
+  /** Vorübergehend ausgeblendet (z. B. Exportansicht, Assistent, Backstage), blendet weich aus */
+  suppressed?: boolean;
   onChoose?: ((mode: DotMode) => void) | undefined;
+  /** Aktion aus einem Knopf in Dots Sprechblase ausführen (z. B. Schreibzeit starten) */
+  onAction?: (action: DotBubbleAction) => void;
+  /** Aktuell anstehender Verknüpfungsvorschlag für das geöffnete Journal (für Peek-Badge & Direktklick) */
+  pendingSuggestion?: DotLinkSuggestion | null;
   readMode?: boolean;
   fullscreen?: boolean;
   errorVisible?: boolean;
   writingActive?: boolean;
-  /** Ohne Eingabe so lange (ms) → Dot schläft ein (nur wenn er sitzt). Standard 10 Min. */
+  /** Optionale Überschreibung der Leerlaufzeit (ms) für Tests */
   idleMs?: number;
   /** Dreimal schnell weggeklickt: App kann z. B. die Einstellung anpassen */
   onQuickDismissLimit?: () => void;
-  /** Grösse von Dot in px */
+  /** Grösse von Dot in px (Fallback, falls preferences nicht gesetzt) */
   size?: number;
   children?: ReactNode;
 };
@@ -135,24 +169,35 @@ function observeDialogs(changed: () => void) {
   });
   return () => observer.disconnect();
 }
+
 export function DotProvider({
   mode,
+  preferences,
   projectEpoch = null,
   config = DOT_DEFAULT_CONFIG,
   view = 'other',
+  suppressed = false,
   onChoose,
+  onAction,
+  pendingSuggestion = null,
   readMode = false,
   fullscreen = false,
   errorVisible = false,
   writingActive = false,
-  idleMs = 10 * 60 * 1000,
+  idleMs,
   onQuickDismissLimit,
-  size = 72,
+  size,
   children,
 }: DotProviderProps) {
+  const prefs = useMemo(
+    () => preferences ?? { ...dotPresetForMode(mode), ...(size !== undefined ? { size } : {}) },
+    [preferences, mode, size],
+  );
   const hidden = useSyncExternalStore(observeDialogs, blocked);
   const [typing, setTyping] = useState(false);
   const [quiet, setQuiet] = useState(false);
+  const [peekSleeping, setPeekSleeping] = useState(false);
+  const [previewPeek, setPreviewPeekState] = useState(false);
   const [shown, setShown] = useState<Shown>(HIDDEN);
   // Beim Projektwechsel dürfen alte Titel und zurückgestellte Reaktionen
   // nicht in das nächste Projekt gelangen. Der Editor bleibt dabei montiert.
@@ -166,26 +211,44 @@ export function DotProvider({
     shownRef.current = shown;
   });
 
+  const writingStatsGetter = useRef<(() => WritingTextStats) | null>(null);
+  const registerWritingStats = useCallback((getter: (() => WritingTextStats) | null) => {
+    writingStatsGetter.current = getter;
+  }, []);
+  const journalTextGetter = useRef<(() => string) | null>(null);
+  const registerJournalText = useCallback((getter: (() => string) | null) => {
+    journalTextGetter.current = getter;
+  }, []);
+  const readJournalText = useCallback(() => journalTextGetter.current?.() ?? '', []);
+
   // Aktuelle Props für Rückrufe (ohne Neuaufbau der Funktionen)
   const props = useRef({
     mode,
+    prefs,
     config,
     view,
+    suppressed,
     readMode,
     fullscreen,
     errorVisible,
     writingActive,
+    onAction,
+    pendingSuggestion,
     onQuickDismissLimit,
   });
   useLayoutEffect(() => {
     props.current = {
       mode,
+      prefs,
       config,
       view,
+      suppressed,
       readMode,
       fullscreen,
       errorVisible,
       writingActive,
+      onAction,
+      pendingSuggestion,
       onQuickDismissLimit,
     };
   });
@@ -208,7 +271,7 @@ export function DotProvider({
     const p = props.current;
     const s = session.current;
     return {
-      mode: p.mode,
+      mode: p.suppressed ? 'aus' : p.mode,
       now: Date.now(),
       lastTypingAt: s.lastTypingAt,
       dialogOpen: blocked(),
@@ -220,14 +283,43 @@ export function DotProvider({
       lastHintAt: s.lastHintAt,
       quickDismissals: s.quickDismissals,
       lastShown: s.lastShown,
+      prefs: p.prefs,
     };
   }, []);
 
-  // Reaktionen auf der Startseite dürfen in eine ruhige Pose übergehen.
+  const canCompanion = useCallback(() => {
+    const p = props.current;
+    const eff = effectiveMode({
+      mode: p.mode,
+      quickDismissals: session.current.quickDismissals,
+      prefs: p.prefs,
+    });
+    if (eff === 'aus' || p.suppressed) return false;
+    if (p.view === 'dot-settings') return true;
+    if (p.view === 'start') return withHints(eff) || p.prefs.stayInOverviews;
+    if (p.view === 'journale' || p.view === 'fachbuch' || p.view === 'uek') return p.prefs.stayInOverviews;
+    return false;
+  }, []);
+
+  // Reaktionen auf der Startseite oder im Begleiter-Modus dürfen in eine ruhige Pose übergehen.
   const mayStay = useCallback(() => {
     const ctx = context();
-    return props.current.view === 'start' && withHints(effectiveMode(ctx)) && busyReasons(ctx).length === 0;
-  }, [context]);
+    return canCompanion() && busyReasons(ctx).length === 0;
+  }, [canCompanion, context]);
+
+  const canPeekInView = useCallback(() => {
+    const p = props.current;
+    return (
+      p.mode !== 'aus' &&
+      !p.suppressed &&
+      !p.readMode &&
+      !p.fullscreen &&
+      !p.errorVisible &&
+      !p.writingActive &&
+      p.prefs.peekWhileWriting &&
+      p.view === 'journal'
+    );
+  }, []);
 
   const clearTimers = () => {
     window.clearTimeout(timers.current.bubble);
@@ -241,22 +333,31 @@ export function DotProvider({
     session.current.sleeping = false;
   }, [projectEpoch]);
 
-  // Dot verabschiedet sich (Animation «verschwinden», dann ausblenden)
-  const leave = useCallback(() => {
-    clearTimers();
-    const cur = shownRef.current;
-    if (!cur.visible) return;
-    const key = ++session.current.key;
-    setShown({
-      ...cur,
-      message: null,
-      sequence: [{ animation: 'verschwinden', target: cur.expression }],
-      sequenceKey: key,
-    });
-    timers.current.leave = window.setTimeout(() => setShown(HIDDEN), LEAVE_MS + 50);
-  }, []);
+  // Dot zieht sich zurück: im Schreib-Peek direkt weich nach unten gleiten;
+  // sonst bei sanftem Übergang ausblenden oder die Verschwinden-Animation spielen.
+  const leave = useCallback(
+    (softOnly = false) => {
+      clearTimers();
+      const cur = shownRef.current;
+      if (!cur.visible) return;
+      session.current.sleeping = false;
+      if (canPeekInView() || softOnly || props.current.prefs.smoothTransitions) {
+        setShown(HIDDEN);
+        return;
+      }
+      const key = ++session.current.key;
+      setShown({
+        ...cur,
+        message: null,
+        sequence: [{ animation: 'verschwinden', target: cur.expression }],
+        sequenceKey: key,
+      });
+      timers.current.leave = window.setTimeout(() => setShown(HIDDEN), LEAVE_MS + 50);
+    },
+    [canPeekInView],
+  );
 
-  // Nach Sprechblase/Animation: bleiben oder gehen?
+  // Nach Sprechblase/Animation: bleiben, in Schreib-Peek gleiten oder gehen?
   const settle = useCallback(
     (thenHide: boolean | undefined, delay: number) => {
       window.clearTimeout(timers.current.linger);
@@ -272,8 +373,10 @@ export function DotProvider({
     window.clearTimeout(timers.current.bubble);
     const r = shownRef.current.reaction;
     setShown((cur) => ({ ...cur, message: null }));
-    settle(r?.thenHide, 1200);
-  }, [settle]);
+    settle(r?.thenHide, canPeekInView() ? 350 : 1200);
+  }, [canPeekInView, settle]);
+
+  const dockStateRef = useRef<DotDockState>('hidden');
 
   // Reaktion anzeigen
   const present = useCallback(
@@ -288,18 +391,24 @@ export function DotProvider({
       s.sleeping = reaction.id === 'leerlauf';
 
       const cur = shownRef.current;
+      const alreadyOnScreen = cur.visible || dockStateRef.current !== 'hidden';
       const items: DotSequenceItem[] = [];
       const anim: DotAnimation | undefined = reaction.animation;
-      // War Dot unsichtbar, kommt er zuerst herein (ausser die Animation tut das selbst).
-      if (!cur.visible && anim !== 'erscheinen') items.push({ animation: 'erscheinen', target: 'neutral' });
-      if (anim) items.push({ animation: anim, target: reaction.expression });
-      else items.push({ animation: 'erscheinen', target: reaction.expression });
+      // War Dot komplett unsichtbar (und nutzt keinen reinen Dock-Fade), kommt er zuerst herein.
+      if (!alreadyOnScreen && !props.current.prefs.smoothTransitions && anim !== 'erscheinen') {
+        items.push({ animation: 'erscheinen', target: 'neutral' });
+      }
+      if (anim && !(alreadyOnScreen && anim === 'erscheinen')) {
+        items.push({ animation: anim, target: reaction.expression });
+      } else if (!alreadyOnScreen && !props.current.prefs.smoothTransitions) {
+        items.push({ animation: 'erscheinen', target: reaction.expression });
+      }
 
       setShown({
         visible: true,
         expression: reaction.expression,
         sequence: items,
-        sequenceKey: ++s.key,
+        sequenceKey: items.length ? ++s.key : cur.sequenceKey,
         message: reaction.message ?? null,
         category: reaction.category,
         reaction,
@@ -312,7 +421,7 @@ export function DotProvider({
       );
       if (reaction.message) {
         s.bubbleAt = Date.now();
-        const d = bubbleDuration(reaction);
+        const d = bubbleDuration(reaction, props.current.prefs.bubbleSpeed);
         if (d !== null) timers.current.bubble = window.setTimeout(hideBubble, Math.max(d, motionMs));
       } else if (reaction.animation !== 'atmen' && reaction.id !== 'leerlauf') {
         settle(reaction.thenHide, motionMs + LINGER_MS);
@@ -340,7 +449,7 @@ export function DotProvider({
     const s = session.current;
     if (shownRef.current.message && Date.now() - s.bubbleAt < QUICK_DISMISS_MS) {
       s.quickDismissals++;
-      if (s.quickDismissals === DOT_QUICK_DISMISS_LIMIT) {
+      if (props.current.prefs.quietAfterQuickDismiss && s.quickDismissals === DOT_QUICK_DISMISS_LIMIT) {
         setQuiet(true);
         props.current.onQuickDismissLimit?.();
       }
@@ -348,13 +457,92 @@ export function DotProvider({
     hideBubble();
   }, [hideBubble]);
 
-  // Tipps beim Klick: der Reihe nach
-  const tipIndex = useRef(0);
-  const clickDot = useCallback(() => {
-    emit({ type: 'dot-angeklickt', tipIndex: tipIndex.current++ });
-  }, [emit]);
+  const setPreviewPeek = useCallback((peek: boolean) => {
+    setPreviewPeekState(peek);
+    if (peek) {
+      clearTimers();
+      setShown(HIDDEN);
+    }
+  }, []);
 
-  // Sobald die Person weiter schreibt, verschwindet auch eine gerade sichtbare Antwort.
+  const previewAnimation = useCallback((animation: DotAnimation, target: DotExpression) => {
+    clearTimers();
+    setPreviewPeekState(false);
+    setPeekSleeping(false);
+    session.current.sleeping = target === 'schlafend';
+    setShown({
+      visible: true,
+      expression: target,
+      sequence: [{ animation, target }],
+      sequenceKey: ++session.current.key,
+      message: null,
+      category: 'antwort',
+      reaction: null,
+    });
+  }, []);
+
+  // Tipps, Zeichenanzahl & spielerische Tamagotchi-Reaktionen beim Klick
+  const tipIndex = useRef(0);
+  const emoteCounts = useRef({ tickle: 0, dizzy: 0, slingshot: 0 });
+  const clickStreak = useRef({ count: 0, lastAt: 0 });
+  const consumeSuppressedClickRef = useRef<() => boolean>(() => false);
+  const clickDot = useCallback(() => {
+    if (consumeSuppressedClickRef.current()) return;
+    const p = props.current;
+    const now = Date.now();
+    // Zeigt Dot gerade einen Verknüpfungsvorschlag an, übernimmt ein direkter Klick auf Dot ihn sofort.
+    const activeApply = shownRef.current.visible
+      ? shownRef.current.reaction?.actions?.find((a) => a.kind === 'apply-link-suggestion')
+      : undefined;
+    if (activeApply) {
+      hideBubble();
+      p.onAction?.(activeApply);
+      return;
+    }
+    if (p.prefs.playfulEmotes && (session.current.sleeping || peekSleeping)) {
+      session.current.sleeping = false;
+      setPeekSleeping(false);
+      clickStreak.current = { count: 0, lastAt: now };
+      emit({ type: 'emote-geweckt' });
+      return;
+    }
+    setPeekSleeping(false);
+    // Liegt im Journal ein offener Verknüpfungsvorschlag bereit, zeigt Dot beim Klick zuerst diesen (inkl. Zeichenanzahl).
+    if (
+      p.view === 'journal' &&
+      p.pendingSuggestion &&
+      p.prefs.suggestLinks &&
+      !p.readMode &&
+      !p.writingActive
+    ) {
+      const stats = writingStatsGetter.current?.() ?? null;
+      emit({ type: 'verknuepfung-vorschlagen', suggestion: p.pendingSuggestion, requested: true, stats });
+      return;
+    }
+    if (p.prefs.playfulEmotes && dockStateRef.current === 'visible') {
+      const nextCount = now - clickStreak.current.lastAt <= 2200 ? clickStreak.current.count + 1 : 1;
+      clickStreak.current = { count: nextCount >= 7 ? 0 : nextCount, lastAt: now };
+      if (nextCount >= 4) {
+        emit({ type: 'emote-angestupst', streak: nextCount });
+        return;
+      }
+    } else {
+      clickStreak.current = { count: 1, lastAt: now };
+    }
+    const stats = p.view === 'journal' ? (writingStatsGetter.current?.() ?? null) : null;
+    const canOfferWriting =
+      p.view === 'journal' && !p.readMode && !p.writingActive && p.prefs.showWritingTimer;
+    emit({
+      type: 'dot-angeklickt',
+      tipIndex: tipIndex.current++,
+      stats,
+      clickAction: p.prefs.clickAction,
+      canOfferWriting,
+    });
+  }, [emit, hideBubble, peekSleeping]);
+
+  // Sobald die Person weiter schreibt, schliesst eine offene Antwort – im Journal
+  // gleitet Dot dabei in den Schreib-Peek statt komplett zu verschwinden.
   useEffect(() => {
     let resume = 0;
     const onKey = (e: Event) => {
@@ -364,7 +552,7 @@ export function DotProvider({
       window.clearTimeout(resume);
       resume = window.setTimeout(() => setTyping(false), DOT_TYPING_QUIET_MS);
       const cur = shownRef.current;
-      if (cur.visible) leave();
+      if (cur.visible) leave(true);
     };
     document.addEventListener('keydown', onKey, true);
     // Eingefügten Text erst nach Reacts onChange beobachten. Ein Rendern
@@ -378,17 +566,26 @@ export function DotProvider({
     };
   }, [leave]);
 
-  // Leerlauf: ohne Eingabe einschlafen (nur wenn Dot ohnehin sitzt), bei Eingabe aufwachen
+  // Leerlauf: ohne Eingabe einschlafen (wenn Dot ruhig sitzt oder im Journal-Peek wartet),
+  // bei Aktivität sanft wieder aufwachen.
+  const sleepMs =
+    idleMs !== undefined ? idleMs : prefs.sleepAfterMinutes > 0 ? prefs.sleepAfterMinutes * 60_000 : null;
   useEffect(() => {
     let timer = 0;
     const arm = () => {
       window.clearTimeout(timer);
+      if (sleepMs === null) return;
       timer = window.setTimeout(() => {
         const cur = shownRef.current;
-        if (cur.visible && !cur.message && mayStay()) emit({ type: 'leerlauf' });
-      }, idleMs);
+        if (dockStateRef.current === 'peek') {
+          setPeekSleeping(true);
+        } else if (dockStateRef.current === 'visible' && !cur.message && mayStay()) {
+          emit({ type: 'leerlauf' });
+        }
+      }, sleepMs);
     };
     const onActivity = () => {
+      setPeekSleeping((prev) => (prev ? false : prev));
       if (session.current.sleeping && shownRef.current.visible) {
         session.current.sleeping = false;
         emit({ type: 'wieder-aktiv' });
@@ -402,7 +599,7 @@ export function DotProvider({
       window.clearTimeout(timer);
       events.forEach((ev) => document.removeEventListener(ev, onActivity, { capture: true }));
     };
-  }, [emit, idleMs, mayStay]);
+  }, [emit, sleepMs, mayStay]);
 
   // Zurückgestellte Meilensteine nachholen, sobald es wieder ruhig ist
   useEffect(() => {
@@ -421,91 +618,296 @@ export function DotProvider({
   }, [context, present]);
 
   // Sobald etwas Störendes beginnt (Lesemodus, Vollbild, Fehler, Schreibzeit)
-  // oder die Startansicht verlassen wird: Dot geht, ausser er antwortet gerade.
+  // oder die Ansicht gewechselt wird: Dot blendet sauber aus.
   useEffect(() => {
     const cur = shownRef.current;
     if (!cur.visible) return;
-    if (mode === 'aus' || (cur.category === 'schreibzeit' && !writingActive)) return leave();
+    if (mode === 'aus' || suppressed || (cur.category === 'schreibzeit' && !writingActive))
+      return leave(true);
     if (
-      mode === 'meilensteine' &&
-      (!cur.category || cur.category === 'hinweis' || cur.category === 'stimmung')
+      prefs.maxHintsPerSession <= 0 &&
+      (!cur.category || cur.category === 'hinweis' || (cur.category === 'stimmung' && !prefs.stayInOverviews))
     )
-      return leave();
+      return leave(true);
     const disturbing = readMode || fullscreen || errorVisible;
     const keep =
       cur.category === 'antwort' || cur.category === 'schreibzeit' || cur.category === 'meilenstein';
-    if (disturbing && !(keep && !errorVisible)) return leave();
-    if (writingActive && cur.category !== 'schreibzeit') return leave();
+    if (disturbing && !(keep && !errorVisible)) return leave(true);
+    if (writingActive && cur.category !== 'schreibzeit') return leave(true);
     // Hinweise der Startseite dürfen nach der Navigation keine Listen überdecken.
-    if (view !== 'start' && !keep) leave();
-  }, [mode, view, readMode, fullscreen, errorVisible, writingActive, leave]);
+    if (view !== 'start' && !keep) leave(true);
+  }, [
+    mode,
+    suppressed,
+    view,
+    readMode,
+    fullscreen,
+    errorVisible,
+    writingActive,
+    prefs.maxHintsPerSession,
+    prefs.stayInOverviews,
+    leave,
+  ]);
 
-  // Erst nach kurzem Verweilen in einer Übersicht. Die normalen Ruhephasen
-  // und das Hinweislimit werden beim Auslösen nochmals in decideDot geprüft.
+  // Übersichtstipps erst nach kurzem Verweilen in einer Übersicht (konfigurierbar in jedem Modus)
   useEffect(() => {
-    if (mode !== 'lebendig' || view === 'start' || view === 'other') return;
+    if (mode === 'aus' || suppressed || !prefs.showOverviewTips) return;
+    if (view !== 'journale' && view !== 'fachbuch' && view !== 'uek') return;
     const timer = window.setTimeout(() => {
       if (!shownRef.current.visible) emit({ type: 'uebersicht', view });
     }, 3500);
     return () => window.clearTimeout(timer);
-  }, [view, mode, emit]);
+  }, [view, mode, suppressed, prefs.showOverviewTips, emit]);
+
+  // Beim Verlassen des Tabs «Dot» den Schreib-Peek-Test und Preview-Ausdrücke sauber beenden
+  const prevViewRef = useRef(view);
+  useEffect(() => {
+    if (prevViewRef.current === 'dot-settings' && view !== 'dot-settings') {
+      setPreviewPeekState(false);
+      if (shownRef.current.visible && !shownRef.current.message && !shownRef.current.reaction) {
+        leave(true);
+      }
+    }
+    prevViewRef.current = view;
+  }, [view, leave]);
 
   // Aufräumen
   useEffect(() => () => clearTimers(), []);
 
-  const api = useMemo<DotApi>(() => ({ emit, mode }), [emit, mode]);
+  const api = useMemo<DotApi>(
+    () => ({
+      emit,
+      mode,
+      registerWritingStats,
+      registerJournalText,
+      readJournalText,
+      previewAnimation,
+      previewPeek,
+      setPreviewPeek,
+    }),
+    [
+      emit,
+      mode,
+      registerWritingStats,
+      registerJournalText,
+      readJournalText,
+      previewAnimation,
+      previewPeek,
+      setPreviewPeek,
+    ],
+  );
 
-  // Die ruhige Figur braucht keine künstlich erzeugten Ereignisse. Auch
-  // nach Dialogen und der Tipp-Pause kehrt sie ohne neue Sprechblase zurück.
-  const clear = !hidden && !errorVisible && !readMode && !fullscreen;
+  // Sichtbarkeitszustand berechnen: voll sichtbar, Schreib-Peek oder sanft ausgeblendet.
+  // Auf der Startseite darf Dot bei «Standard» und «Lebendig» immer sichtbar bleiben;
+  // im Tab «Einstellungen → Dot» dient der echte Dot unten rechts als Live-Vorschau.
+  const clear = !hidden && !suppressed && !errorVisible && !readMode && !fullscreen;
   const ask = clear && !typing && !writingActive ? onChoose : undefined;
-  const lively = mode === 'lebendig' && !quiet;
-  const companion = lively && view !== 'other' && !typing && !writingActive;
-  const visible = clear && mode !== 'aus' && (shown.visible || companion);
+  const effectiveQuiet = quiet && prefs.quietAfterQuickDismiss;
+  const inDotSettings = view === 'dot-settings';
+  const alwaysOnStart = view === 'start' && withHints(mode);
+  const companion =
+    inDotSettings ||
+    alwaysOnStart ||
+    (!effectiveQuiet &&
+      ((view === 'start' && prefs.stayInOverviews) ||
+        ((view === 'journale' || view === 'fachbuch' || view === 'uek') && prefs.stayInOverviews)));
+  const fullVisible =
+    clear &&
+    mode !== 'aus' &&
+    !(inDotSettings && previewPeek) &&
+    (shown.visible ||
+      (inDotSettings && !writingActive) ||
+      (alwaysOnStart && !writingActive) ||
+      (companion && !typing && !writingActive));
+  const peeking =
+    !fullVisible &&
+    clear &&
+    mode !== 'aus' &&
+    !writingActive &&
+    ((inDotSettings && previewPeek) || (prefs.peekWhileWriting && view === 'journal'));
+  const dockState: DotDockState = fullVisible ? 'visible' : peeking ? 'peek' : 'hidden';
+
+  useLayoutEffect(() => {
+    dockStateRef.current = dockState;
+  }, [dockState]);
+
+  // Spielerische Gesten (Kitzeln, Schwindlig-Kreisen & Steinschleuder)
+  const peekFrameRef = useRef<HTMLDivElement>(null);
+  const dotButtonRef = useRef<HTMLButtonElement>(null);
+  const canSlingshot =
+    prefs.playfulEmotes && !ask && mode !== 'aus' && !writingActive && dockState !== 'hidden';
+  const handleSlingshotPullStart = useCallback(() => {
+    clearTimers();
+    session.current.sleeping = false;
+    setPeekSleeping(false);
+    setShown((cur) => (cur.message ? { ...cur, message: null } : cur));
+  }, []);
+  const handleSlingshotLanded = useCallback(
+    ({ bounces }: { bounces: number }) => {
+      emit({
+        type: 'emote-geschleudert',
+        bounces,
+        index: emoteCounts.current.slingshot++,
+      });
+    },
+    [emit],
+  );
+  const slingshot = useDotSlingshot({
+    enabled: canSlingshot,
+    buttonRef: dotButtonRef,
+    anchorRef: peekFrameRef,
+    dotSize: prefs.size,
+    onPullStart: handleSlingshotPullStart,
+    onLanded: handleSlingshotLanded,
+  });
+  useLayoutEffect(() => {
+    consumeSuppressedClickRef.current = slingshot.consumeSuppressedClick;
+  }, [slingshot.consumeSuppressedClick]);
+  const slingshotActive = slingshot.phase !== 'idle';
+
+  useEffect(() => {
+    const el = dotButtonRef.current;
+    if (
+      !el ||
+      !prefs.playfulEmotes ||
+      dockState !== 'visible' ||
+      slingshotActive ||
+      ask ||
+      mode === 'aus' ||
+      writingActive
+    )
+      return;
+    return observeDotGestures(el, (gesture) => {
+      if (gesture === 'tickle') emit({ type: 'emote-gekitzelt', index: emoteCounts.current.tickle++ });
+      else emit({ type: 'emote-schwindlig', index: emoteCounts.current.dizzy++ });
+    });
+  }, [prefs.playfulEmotes, dockState, slingshotActive, ask, mode, writingActive, emit]);
+
+  const activeExpression: DotExpression =
+    slingshot.expressionOverride ??
+    (shown.visible ? shown.expression : dockState === 'peek' && peekSleeping ? 'schlafend' : 'neutral');
+  const showCmy =
+    dockState === 'visible' &&
+    !slingshotActive &&
+    !effectiveQuiet &&
+    activeExpression !== 'schlafend' &&
+    activeExpression !== 'ruhig';
+  const cmyClass = !showCmy
+    ? ''
+    : prefs.cmyIntensity === 'dezent'
+      ? 'lj-dot--cmy-dezent'
+      : prefs.cmyIntensity === 'deutlich'
+        ? 'lj-dot--cmy-deutlich'
+        : '';
+
+  const hasSuggestionBadge =
+    Boolean(pendingSuggestion) &&
+    prefs.suggestLinks &&
+    view === 'journal' &&
+    !readMode &&
+    !writingActive &&
+    dockState === 'peek';
+
+  const buttonLabel =
+    shown.visible && shown.reaction?.actions?.some((a) => a.kind === 'apply-link-suggestion')
+      ? 'Dot: vorgeschlagene Verknüpfungen übernehmen'
+      : hasSuggestionBadge
+        ? 'Dot hat einen Verknüpfungsvorschlag – klicken zum Anzeigen'
+        : dockState === 'peek'
+          ? 'Dot hervorholen: Zeichenanzahl oder Tipp anzeigen'
+          : 'Dot: Tipp oder Zeichenanzahl anzeigen';
+
   return (
     <DotApiContext.Provider value={api}>
       {children}
       {ask && <DotChoice mode={mode} choose={ask} />}
-      {!ask && visible && (
-        <div className="lj-dot-dock" data-testid="dot-dock">
-          {shown.message && (
-            <div
-              role="status"
-              className="lj-dot-bubble flex items-start gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink shadow-xl"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') dismiss();
-              }}
-            >
-              <p className="min-w-0 flex-1">{shown.message}</p>
-              <button
-                type="button"
-                onClick={dismiss}
-                aria-label="Hinweis von Dot schliessen"
-                title="Schliessen"
-                className="-mr-1 shrink-0 rounded-sm p-0.5 text-ink-muted hover:bg-hover hover:text-ink"
+      {!ask && mode !== 'aus' && (
+        <>
+          {slingshot.overlay}
+          <div
+            className="lj-dot-dock"
+            data-testid="dot-dock"
+            data-state={dockState}
+            data-smooth={prefs.smoothTransitions ? 'true' : 'false'}
+            data-has-suggestion={hasSuggestionBadge && !slingshotActive ? 'true' : undefined}
+            data-slingshot={slingshotActive ? slingshot.phase : undefined}
+            hidden={dockState === 'hidden'}
+          >
+            {dockState === 'visible' && shown.message && (
+              <div
+                role="status"
+                className="lj-dot-bubble flex items-start gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink shadow-xl"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') dismiss();
+                }}
               >
-                <X aria-hidden="true" size={14} />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p>{shown.message}</p>
+                  {shown.reaction?.actions && shown.reaction.actions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {shown.reaction.actions.map((act) => (
+                        <button
+                          key={act.label}
+                          type="button"
+                          onClick={() => {
+                            hideBubble();
+                            props.current.onAction?.(act);
+                          }}
+                          className={
+                            'primary' in act && act.primary
+                              ? 'rounded-sm bg-action px-2.5 py-1 text-xs font-semibold text-white hover:bg-action-hover'
+                              : 'rounded-sm border border-border-strong bg-canvas px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover'
+                          }
+                        >
+                          {act.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={dismiss}
+                  aria-label="Hinweis von Dot schliessen"
+                  title="Schliessen"
+                  className="-mr-1 shrink-0 rounded-sm p-0.5 text-ink-muted hover:bg-hover hover:text-ink"
+                >
+                  <X aria-hidden="true" size={14} />
+                </button>
+              </div>
+            )}
+            <div ref={peekFrameRef} className="lj-dot-peek-frame">
+              <button
+                ref={dotButtonRef}
+                type="button"
+                className="lj-dot-button"
+                data-slingshot-ready={canSlingshot ? 'true' : undefined}
+                onClick={clickDot}
+                {...slingshot.handlers}
+                aria-label={buttonLabel}
+                title={
+                  dockState === 'peek'
+                    ? 'Dot hervorholen (oder ziehen als Steinschleuder)'
+                    : canSlingshot
+                      ? 'Dot (klicken für Tipps oder ziehen als Steinschleuder)'
+                      : 'Dot'
+                }
+                data-testid="dot-button"
+              >
+                <Dot
+                  expression={activeExpression}
+                  sequence={shown.sequence}
+                  sequenceKey={shown.sequenceKey}
+                  idleBlink={prefs.idleBlink && dockState !== 'hidden' && !slingshotActive}
+                  idleMimic={prefs.idleMimic && dockState === 'visible' && !shown.message && !slingshotActive}
+                  followCursor={prefs.followCursor && dockState !== 'hidden' && !slingshotActive}
+                  className={cmyClass}
+                  size={prefs.size}
+                />
               </button>
             </div>
-          )}
-          <button
-            type="button"
-            className="lj-dot-button"
-            onClick={clickDot}
-            aria-label="Dot: Tipp anzeigen"
-            title="Dot"
-            data-testid="dot-button"
-          >
-            <Dot
-              key={shown.visible ? 'reaction' : 'companion'}
-              expression={shown.expression}
-              sequence={shown.sequence}
-              sequenceKey={shown.sequenceKey}
-              className={lively && shown.expression !== 'schlafend' ? 'lj-dot--cmy' : ''}
-              size={lively ? 100 : size}
-            />
-          </button>
-        </div>
+          </div>
+        </>
       )}
     </DotApiContext.Provider>
   );

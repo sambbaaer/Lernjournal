@@ -63,6 +63,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "fflate": "0.8.3",
     "globals": "17.14.0",
+    "libheif-js": "^1.23.7",
     "lucide-react": "1.78.0",
     "node-gyp": "12.4.0",
     "playwright": "1.65.1",

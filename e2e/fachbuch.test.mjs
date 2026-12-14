@@ -219,6 +219,7 @@ test('Fachbuch zeigt abgeschlossene Journale vor Entwürfen und öffnet sie zum 
 
 test('Suchindex neu aufbauen (Einstellungen) und Suche nach Neustart', async () => {
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   await page.getByRole('button', { name: 'Suchindex neu aufbauen' }).click();
   await page.getByTestId('statusbar-live').getByText('Suchindex neu aufgebaut (2 Journale).').waitFor();
 

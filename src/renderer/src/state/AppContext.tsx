@@ -3,6 +3,7 @@ import { createContext, useContext, useLayoutEffect, useReducer, type ReactNode 
 import { JOURNAL_REMINDER } from '@shared/backup';
 import { COLLECTION_LIMITS } from '@shared/export';
 import { savedDotMode } from '../dot/dot-triggers';
+import { savedDotPreferences } from '../dot/dot-preferences';
 import { isAccentColor } from './accent-color';
 import { initialState, reducer, ZOOM_STEPS, type Action, type AppState } from './app-state';
 
@@ -21,9 +22,11 @@ function withPreferences(state: AppState): AppState {
     const journalReminderDays = stored.journalReminderDays;
     const journalReminderSnoozedUntil = stored.journalReminderSnoozedUntil;
     const autoTerms = stored.autoTerms;
+    const dot = savedDotMode(stored.dot);
     return {
       ...state,
-      dot: savedDotMode(stored.dot),
+      dot,
+      dotPrefs: savedDotPreferences(stored.dotPrefs, dot),
       // Frühere Versionen speicherten auch den Vorgabewert. Nur die ausdrückliche
       // Wahl oder das Schliessen der neuen Frage zählt als Antwort.
       dotChoiceMade: stored.dotChoiceMade === true,
@@ -73,6 +76,7 @@ export function AppProvider({
     qvMinimum,
     zoomPercent,
     dot,
+    dotPrefs,
     dotChoiceMade,
     windowsFocus,
     reminderTime,
@@ -93,6 +97,7 @@ export function AppProvider({
           qvMinimum,
           zoomPercent,
           dot,
+          dotPrefs,
           dotChoiceMade,
           windowsFocus,
           reminderTime,
@@ -111,6 +116,7 @@ export function AppProvider({
     qvMinimum,
     zoomPercent,
     dot,
+    dotPrefs,
     dotChoiceMade,
     windowsFocus,
     reminderTime,

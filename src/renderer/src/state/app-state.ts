@@ -20,6 +20,7 @@ import type { TemplateOverview } from '@shared/custom-templates';
 import { INITIAL_FACHBUCH, type FachbuchState } from '../fachbuch/fachbuch-logic';
 import { DEFAULT_FILTER, type JournalFilter } from '../journal/journal-filter';
 import type { DotMode } from '../dot/dot-triggers';
+import { dotPresetForMode, type DotPreferences } from '../dot/dot-preferences';
 import type { AccentColor } from './accent-color';
 
 export type RecentProject = { path: string; title: string; lastOpened: string };
@@ -48,6 +49,7 @@ export type AppState = {
   // Dokument-Zoom (wie rechts unten in Word: 75–150 %, Standard 100 %)
   zoomPercent: number;
   dot: DotMode;
+  dotPrefs: DotPreferences;
   dotChoiceMade: boolean;
   reminderTime: string;
   windowsFocus: boolean;
@@ -155,7 +157,7 @@ export type AppState = {
 export type ArchiveDialogMode = 'export' | 'import' | 'launch';
 
 export type Appearance = 'light' | 'dark' | 'system';
-export type SettingsTab = 'general' | 'templates' | 'mcp' | 'uek';
+export type SettingsTab = 'general' | 'dot' | 'project' | 'templates' | 'mcp' | 'uek';
 export type ExportDialogState = {
   journalIds: string[];
   format?: ExportFormat;
@@ -176,6 +178,7 @@ export const initialState: AppState = {
   qvMinimum: DEFAULT_QV_MINIMUM,
   zoomPercent: 100,
   dot: 'immer',
+  dotPrefs: dotPresetForMode('immer'),
   dotChoiceMade: false,
   reminderTime: '17:00',
   windowsFocus: true,
@@ -228,10 +231,17 @@ export type Action =
   | { type: 'setQvMinimum'; minimum: number }
   | { type: 'setZoomPercent'; zoomPercent: number }
   | { type: 'setJournalReminder'; enabled?: boolean; days?: number; snoozedUntil?: string | null }
-  | { type: 'windowsSettings'; change: Partial<Pick<AppState, 'dot' | 'reminderTime' | 'windowsFocus'>> }
+  | {
+      type: 'windowsSettings';
+      change: Partial<Pick<AppState, 'dot' | 'reminderTime' | 'windowsFocus'>>;
+      keepDotPrefs?: boolean;
+    }
+  | { type: 'setDotPrefs'; change: Partial<DotPreferences> }
+  | { type: 'resetDotPrefs' }
   | { type: 'setAutoTerms'; enabled: boolean }
   | { type: 'navigate'; view: View }
   | { type: 'showBackups' }
+  | { type: 'showDotSettings' }
   | { type: 'showJournalReminderSettings' }
   | { type: 'showMcp' }
   | { type: 'selectSettingsTab'; tab: SettingsTab }
@@ -313,11 +323,26 @@ export function reducer(state: AppState, action: Action): AppState {
       const clamped = Math.max(80, Math.min(150, Math.round(action.zoomPercent)));
       return { ...state, zoomPercent: clamped };
     }
-    case 'windowsSettings':
+    case 'windowsSettings': {
+      const nextDot = action.change.dot;
+      const shouldPreset =
+        !action.keepDotPrefs && nextDot !== undefined && nextDot !== 'aus' && nextDot !== state.dot;
       return {
         ...state,
         ...action.change,
-        dotChoiceMade: state.dotChoiceMade || action.change.dot !== undefined,
+        dotPrefs: shouldPreset ? dotPresetForMode(nextDot) : state.dotPrefs,
+        dotChoiceMade: state.dotChoiceMade || nextDot !== undefined,
+      };
+    }
+    case 'setDotPrefs':
+      return {
+        ...state,
+        dotPrefs: { ...state.dotPrefs, ...action.change },
+      };
+    case 'resetDotPrefs':
+      return {
+        ...state,
+        dotPrefs: dotPresetForMode(state.dot),
       };
     case 'setAutoTerms':
       return {
@@ -363,8 +388,13 @@ export function reducer(state: AppState, action: Action): AppState {
     case 'showBackups':
       return {
         ...reducer(state, { type: 'navigate', view: 'einstellungen' }),
-        settingsTab: 'general',
+        settingsTab: 'project',
         focusRequest: 'settings-backups',
+      };
+    case 'showDotSettings':
+      return {
+        ...reducer(state, { type: 'navigate', view: 'einstellungen' }),
+        settingsTab: 'dot',
       };
     case 'showJournalReminderSettings':
       return {

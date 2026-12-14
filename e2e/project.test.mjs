@@ -47,6 +47,7 @@ test('Erkannter OneDrive-Ordner zeigt einen neutralen Hinweis am Speicherort', a
     assert.ok(existsSync(path.join(location, 'journal.sqlite')));
     assert.equal(await hint.count(), 0);
     await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
+    await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
     await page
       .getByRole('region', { name: 'Projekt' })
       .getByText('Ordner in OneDrive.', { exact: true })
@@ -159,9 +160,6 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
       .getByRole('navigation', { name: 'Hauptnavigation' })
       .getByRole('button', { name: 'Einstellungen' })
       .click();
-    assert.equal(await second.page.getByLabel(/Lehrbetrieb/).inputValue(), 'Druckerei Beispiel AG');
-    assert.equal(await second.page.getByLabel(/Lehrbeginn/).inputValue(), '2025-08-04');
-    assert.equal(await second.page.getByTestId('project-path').textContent(), projectPath);
     const accents = second.page.getByRole('group', { name: 'Akzentfarbe' });
     assert.equal(await accents.getByRole('radio').count(), 22);
     assert.equal(
@@ -171,6 +169,10 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
     await accents.getByRole('radio', { name: 'PMS 286 C – Königsblau', exact: true }).check();
     assert.equal(await second.page.locator('html').getAttribute('data-accent'), 'royal-blue');
 
+    await second.page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
+    assert.equal(await second.page.getByLabel(/Lehrbetrieb/).inputValue(), 'Druckerei Beispiel AG');
+    assert.equal(await second.page.getByLabel(/Lehrbeginn/).inputValue(), '2025-08-04');
+    assert.equal(await second.page.getByTestId('project-path').textContent(), projectPath);
     await second.page.getByRole('button', { name: 'Projekt schliessen', exact: true }).click();
     await second.page.getByRole('button', { name: /Neues Lernjournal anlegen/ }).click();
     await second.page.getByRole('button', { name: 'Weiter', exact: true }).click();
@@ -191,6 +193,7 @@ test('Einstellungen: Profil ändern, speichern, barrierefrei; Projekt schliessen
       .getByRole('navigation', { name: 'Hauptnavigation' })
       .getByRole('button', { name: 'Einstellungen' })
       .click();
+    await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
     assert.deepEqual(await runAxe(page), []);
     await page.getByRole('radio', { name: 'Printmediatechnik' }).check();
     await page.getByRole('button', { name: 'Profil speichern' }).click();
@@ -204,6 +207,7 @@ test('Einstellungen: Profil ändern, speichern, barrierefrei; Projekt schliessen
       .getByRole('navigation', { name: 'Hauptnavigation' })
       .getByRole('button', { name: 'Einstellungen' })
       .click();
+    await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
     assert.equal(await page.getByRole('radio', { name: 'Printmediatechnik' }).isChecked(), true);
   } finally {
     await app.close();

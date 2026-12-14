@@ -1,12 +1,32 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Timer } from 'lucide-react';
 import { plainTextOf, type JournalDetail } from '@shared/journal';
 import { canExtendWriting, type TimerInput, type TimerSnapshot } from '@shared/windows';
 import { useApp } from '../state/AppContext';
 import { Dot } from '../dot/Dot';
 
+type WritingContextValue = TimerSnapshot & {
+  startWriting(minutes: number): void;
+  openWritingDialog(): void;
+  registerDialogOpener(opener: (() => void) | null): void;
+};
+
 const idle: TimerSnapshot = { mode: 'idle', total: 0, remaining: 0, focusAvailable: false };
-const Writing = createContext(idle);
+const Writing = createContext<WritingContextValue>({
+  ...idle,
+  startWriting: () => undefined,
+  openWritingDialog: () => undefined,
+  registerDialogOpener: () => undefined,
+});
 export const useWriting = () => useContext(Writing);
 export function reflectionEmpty(journal: JournalDetail | null) {
   return Boolean(
@@ -19,7 +39,13 @@ function command(request: TimerInput) {
   return window.lernjournal.app.writingTimer(request);
 }
 export function WritingProvider({ children }: { children: ReactNode }) {
+  const { state } = useApp();
   const [timer, set] = useState(idle);
+  const openerRef = useRef<(() => void) | null>(null);
+  const focusRef = useRef(state.windowsFocus);
+  useEffect(() => {
+    focusRef.current = state.windowsFocus;
+  }, [state.windowsFocus]);
   useEffect(() => {
     // Erst abonnieren, dann den Stand holen. Bei Reload bleibt die Uhr im
     // Hauptprozess und eine verspätete Antwort überschreibt keinen neuen Stand.
@@ -37,13 +63,31 @@ export function WritingProvider({ children }: { children: ReactNode }) {
       off();
     };
   }, []);
-  return <Writing.Provider value={timer}>{children}</Writing.Provider>;
+  const startWriting = useCallback((minutes: number) => {
+    void command({ action: 'start', minutes, focus: focusRef.current });
+  }, []);
+  const registerDialogOpener = useCallback((opener: (() => void) | null) => {
+    openerRef.current = opener;
+  }, []);
+  const openWritingDialog = useCallback(() => {
+    if (openerRef.current) openerRef.current();
+    else void command({ action: 'start', minutes: 25, focus: focusRef.current });
+  }, []);
+  const value = useMemo<WritingContextValue>(
+    () => ({ ...timer, startWriting, openWritingDialog, registerDialogOpener }),
+    [timer, startWriting, openWritingDialog, registerDialogOpener],
+  );
+  return <Writing.Provider value={value}>{children}</Writing.Provider>;
 }
 const action = 'min-h-7 rounded-md px-2 py-1 font-medium hover:bg-selected';
 export function WritingStart() {
   const { state, dispatch } = useApp();
-  const { focusAvailable } = useWriting();
+  const { focusAvailable, registerDialogOpener } = useWriting();
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    registerDialogOpener(() => dialog.current?.showModal());
+    return () => registerDialogOpener(null);
+  }, [registerDialogOpener]);
   function start(minutes: number) {
     dialog.current?.close();
     void command({ action: 'start', minutes, focus: state.windowsFocus });
@@ -53,7 +97,7 @@ export function WritingStart() {
       <button
         type="button"
         aria-haspopup="dialog"
-        className="mb-1 ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1 text-sm font-medium text-accent-strong hover:bg-selected"
+        className="mb-1 ml-auto inline-flex items-center gap-1.5 rounded-md border border-accent/45 bg-selected px-2.5 py-1 text-sm font-semibold text-accent-strong transition-colors hover:border-action hover:bg-action hover:text-white"
         onClick={() => dialog.current?.showModal()}
       >
         <Timer size={16} aria-hidden="true" />
@@ -197,7 +241,13 @@ export function WritingEnd() {
           <Dot
             expression={mode === 'finished' ? 'freudig' : 'ruhig'}
             size={112}
-            className={state.dot === 'lebendig' && mode === 'break' ? 'lj-dot--cmy' : ''}
+            className={
+              mode === 'break' && state.dotPrefs.cmyIntensity !== 'aus'
+                ? state.dotPrefs.cmyIntensity === 'deutlich'
+                  ? 'lj-dot--cmy-deutlich'
+                  : 'lj-dot--cmy-dezent'
+                : ''
+            }
           />
         </div>
       )}

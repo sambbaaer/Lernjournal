@@ -105,6 +105,7 @@ test('Wiederherstellen durch Ersetzen: Vorschau, Sicherheitskopie, alter Stand',
   assert.doesNotMatch(text, /Zweiter Stand/);
   // Liste: Sicherheitskopie zuoberst
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   await rows().nth(1).waitFor();
   assert.match(await rows().first().textContent(), /Vor einer Wiederherstellung.*2 Journale/);
   assert.equal(backupZips().length, 2);
@@ -137,6 +138,7 @@ test('Sicherung beim Beenden; Erinnerung nach 30 Tagen mit «Später erinnern»'
   assert.equal(await bar().count(), 0, 'bleibt ausgeblendet');
   // Die Übergabe selbst ist in e2e/archive.test.mjs geprüft; hier nur der Weg dorthin
   await nav('Einstellungen').click();
+  await page.getByRole('tab', { name: 'Projekt & Daten', exact: true }).click();
   assert.match(await page.getByTestId('last-export').textContent(), /noch nie/);
   await page.getByRole('button', { name: 'Projekt übergeben …' }).click();
   await page.getByRole('dialog', { name: 'Projekt übergeben (.ajournal)' }).waitFor();

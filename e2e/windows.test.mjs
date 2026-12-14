@@ -11,7 +11,9 @@ test('Dot, Schreibzeit und Startaktionen über die echte Brücke', async () => {
     assert.deepEqual(await runAxe(page), []);
     await page.keyboard.press('Control+N');
     await page.getByLabel('Titel des Journals').pressSequentially('Farbwerk');
-    await dot.waitFor({ state: 'hidden' });
+    await page.waitForFunction(
+      () => document.querySelector('[data-testid=dot-dock]')?.getAttribute('data-state') === 'peek',
+    );
     await page.getByRole('button', { name: 'Schreibzeit', exact: true }).click();
     await page.getByRole('button', { name: '25 Min.' }).click();
     const bar = page.getByRole('group', { name: 'Schreibzeit' });
@@ -33,7 +35,8 @@ test('Dot, Schreibzeit und Startaktionen über die echte Brücke', async () => {
     assert.match(await bar.getByRole('timer').textContent(), /29:|30:00/);
     await bar.getByText('Stopp').click();
     await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByText('Einstellungen').click();
-    await page.getByLabel('Dot (Maskottchen)').selectOption('aus');
+    await page.getByRole('tab', { name: 'Dot', exact: true }).click();
+    await page.getByRole('radio', { name: /^Aus/ }).check();
     await app.close();
     ({ app, page } = await launchApp({ dir, withProject: false, args: ['--lj-action=new-journal'] }));
     page.setDefaultTimeout(8000);

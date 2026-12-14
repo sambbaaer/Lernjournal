@@ -16,6 +16,12 @@ import { DOT_POSES, ink, patchPose, type DotExpression, type DotPose } from './d
 
 export const DOT_ANIMATIONS = [
   'blinzeln', // Augen kurz zu und auf (im Leerlauf automatisch)
+  'doppelblinzeln', // zwei schnelle Blinzler hintereinander (lebendig)
+  'umschauen-links', // Blick schweift kurz nach links
+  'umschauen-rechts', // Blick schweift kurz nach rechts
+  'zwinkern-kurz', // freundliches kurzes Zwinkern im Leerlauf
+  'gaehnen', // leicht schläfriges Gähnen, dann blinzelnd zurück
+  'kichern', // kitzliges Wackeln mit lachenden Augen und Funken
   'erscheinen', // aus dem Nichts hineinwachsen, leichtes Überschwingen
   'verschwinden', // kurz anschwellen, dann wegschrumpfen
   'freude', // neutral → freudig mit Zwischenschritten, Farben treten hervor
@@ -93,6 +99,130 @@ export function dotSequence(name: DotAnimation, target: DotExpression, from: Dot
           { pose: from, ms: 90, ease: DOT_EASE.out },
         ],
       };
+
+    case 'doppelblinzeln':
+      return {
+        end: target,
+        steps: [
+          { pose: eyesShut(from), ms: 65, ease: DOT_EASE.in },
+          { pose: from, ms: 75, ease: DOT_EASE.out, hold: 85 },
+          { pose: eyesShut(from), ms: 65, ease: DOT_EASE.in },
+          { pose: from, ms: 90, ease: DOT_EASE.out },
+        ],
+      };
+
+    case 'umschauen-links':
+      return {
+        end: target,
+        steps: [
+          {
+            pose: patchPose(from, {
+              eyes: [
+                { x: from.eyes[0].x - 2.5, y: from.eyes[0].y - 1.5, px: -3.5, py: -1.5 },
+                { x: from.eyes[1].x - 2.5, y: from.eyes[1].y - 1.5, px: -3.5, py: -1.5 },
+              ],
+              brows: [{ y: -33, rot: 8, o: 0.9 }, {}],
+            }),
+            ms: 260,
+            ease: DOT_EASE.out,
+            hold: 650,
+          },
+          { pose: from, ms: 260, ease: DOT_EASE.inOut },
+        ],
+      };
+
+    case 'umschauen-rechts':
+      return {
+        end: target,
+        steps: [
+          {
+            pose: patchPose(from, {
+              eyes: [
+                { x: from.eyes[0].x + 2.5, y: from.eyes[0].y - 1.5, px: 3.5, py: -1.5 },
+                { x: from.eyes[1].x + 2.5, y: from.eyes[1].y - 1.5, px: 3.5, py: -1.5 },
+              ],
+              brows: [{}, { y: -33, rot: -8, o: 0.9 }],
+            }),
+            ms: 260,
+            ease: DOT_EASE.out,
+            hold: 650,
+          },
+          { pose: from, ms: 260, ease: DOT_EASE.inOut },
+        ],
+      };
+
+    case 'zwinkern-kurz':
+      return {
+        end: target,
+        steps: [
+          {
+            pose: patchPose(from, {
+              eyes: [{ low: Math.max(from.eyes[0].low, 0.12) }, { lid: 1, closed: 1, arc: 1, ay: -2 }],
+              mouth: from.mouth.kind === 'none' ? { kind: 'smile' } : {},
+            }),
+            ms: 150,
+            ease: DOT_EASE.out,
+            hold: 460,
+          },
+          { pose: from, ms: 200, ease: DOT_EASE.inOut },
+        ],
+      };
+
+    case 'gaehnen':
+      return {
+        end: target,
+        steps: [
+          {
+            pose: patchPose(from, {
+              body: { sx: 58 / 60, sy: 62 / 60 },
+              bothEyes: { lid: 0.48, tilt: -4, py: 2, ps: 0.78 },
+              mouth: { kind: 'o', s: 1.15 },
+            }),
+            ms: 360,
+            ease: DOT_EASE.inOut,
+            hold: 480,
+          },
+          { pose: eyesShut(from), ms: 110, ease: DOT_EASE.in },
+          { pose: from, ms: 260, ease: DOT_EASE.out },
+        ],
+      };
+
+    case 'kichern': {
+      // Kitzliges Wackeln (squash & stretch), lachende Bögen, kleine Funken
+      const end = target === 'neutral' ? 'begeistert' : target;
+      const laugh = patchPose(pose('freudig'), {
+        bothEyes: { lid: 1, closed: 1, arc: 1, ay: -3 },
+        mouth: { kind: 'bigGrin' },
+        extras: { sparkles: 1 },
+      });
+      return {
+        end,
+        steps: [
+          {
+            pose: patchPose(laugh, { body: { sx: 65 / 60, sy: 54 / 60 }, ink: inks(8, [-50, 70, 190]) }),
+            ms: 110,
+            ease: DOT_EASE.out,
+          },
+          {
+            pose: patchPose(laugh, { body: { sx: 56 / 60, sy: 64 / 60 }, ink: inks(9, [-70, 50, 170]) }),
+            ms: 110,
+            ease: DOT_EASE.inOut,
+          },
+          {
+            pose: patchPose(laugh, { body: { sx: 64 / 60, sy: 56 / 60 }, ink: inks(8, [-55, 65, 185]) }),
+            ms: 110,
+            ease: DOT_EASE.inOut,
+          },
+          {
+            pose: patchPose(laugh, { body: { sx: 58 / 60, sy: 62 / 60 }, ink: inks(6, [-60, 60, 180]) }),
+            ms: 120,
+            ease: DOT_EASE.inOut,
+            hold: 160,
+          },
+          { pose: pose(end), ms: 240, ease: DOT_EASE.back },
+        ],
+      };
+    }
 
     case 'erscheinen':
       // Aus Grösse 0 mit Überschwingen in den Zielausdruck.

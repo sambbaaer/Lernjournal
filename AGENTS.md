@@ -19,12 +19,14 @@ Lies README.md, docs/SPEC.md, docs/BACKLOG.md und docs/QUELLEN.md. SPEC ist mass
 - Architekturentscheide als ADR unter docs/adr/; Spike-Code nur überführt (TS, Tests) übernehmen.
 - Pro Ticket Tests und Dokumentationspflege; aktuelle Bibliotheksversionen erst bei Implementierung prüfen.
 
-## Current Focus: Windows-Fokus im Store-Paket (AJ-67)
-## Status: Entwicklungsstand SPEC v1.35, Datenformat 10. LAF-Freigabe erhalten und unter der installierten Paketidentität geprüft. Native CI und Geräteabnahme des neuen MSIX offen.
+## Current Focus: Dot-Verbesserungen und neu strukturierte Einstellungen
+## Status: Dot-Mimik, dezentes CMY, sanftes Ausblenden, Schreib-Peek mit Zeichenanzahl sowie der neue Einstellungstab «Dot» und die aufgeräumte Einstellungsstruktur umgesetzt.
 ## Last Actions:
+- Dot verfeinert: dezenteres CMY (`aus`/`dezent`/`deutlich`), lebendige Gesichts-Animationen im Leerlauf (`doppelblinzeln`, `umschauen-links`/`-rechts`, `zwinkern-kurz`, `gaehnen`, `kichern`, konfigurierbare Einschlafzeit), Augen-Blickverfolgung für Mauszeiger und Text-Schreibmarke (`dot-gaze.ts`, `followCursor`), spielerische Tamagotchi-Emotes inkl. Steinschleuder-Physik mit CMY-Gummiband, Wand-Bouncing und elastischer Rückkehr (Kitzeln, Schwindlig-Kreisen, Mehrfach-Stupsen, Wecken, Steinschleuder; `dot-gestures.ts`, `dot-slingshot.ts`, `useDotSlingshot.tsx`, `playfulEmotes`), weiches Ein-/Ausblenden bei Ansichts-/Tabwechseln (`@starting-style` + `transition-behavior: allow-discrete`), dauerhafte Präsenz auf der Startseite bei «Standard» und «Lebendig».
+- Schreib-Peek & Ein-Klick-Verknüpfung im Journal: Dot lugt beim Schreiben angeschnitten über der Statusleiste hervor, zeigt ein Akzent-Badge bei passenden Journal-/Themenvorschlägen (`dot-suggestions.ts`, `suggestLinks`) und übernimmt vorgeschlagene Journal-Verknüpfungen, Kategorien und Schlagwörter direkt per Klick auf Dot oder «Ja, verknüpfen» (`DotProvider.tsx`, `Desktop.tsx`, `JournalDocument.tsx`).
+- Einstellungen neu gegliedert (`Allgemein`, `Projekt & Daten`, `üK-Arbeiten`, `Vorlagen`, `Dot`, `MCP`): `DotSettingsPanel` steuert den echten Dot unten rechts als Live-Vorschau samt Animations-/Peek-Buttons; «Schreibzeit»-Knopf hervorgehoben, Dot bietet Schreibzeit, Entwurf-Öffnen und QV-Endspurt direkt mit Aktions-Buttons in der Sprechblase an und nickt auch im Journal-Peek bei Leerlauf ein.
 - AJ-67 am 14.12.2026 unter der Store-Identität geprüft. `npm run store:focus` prüft die Build-Konfiguration. Lokale Freigabe über Windows-DPAPI ausserhalb des Repositorys. Keine Zugangsdaten in Quellcode, Logs oder Screenshots übernehmen.
-- AJ-70–AJ-72 behalten ausstehende Speicherversuche nach dem Ansichtswechsel, verbessern die Tastaturführung während der Schreibzeit und berücksichtigen die verfügbaren Windows-Funktionen und Dots Ruhephasen.
-- AJ-69 ergänzt «Lebendig» mit CMY-Bewegung und der lokalen Erstabfrage auch bei Bestandsprofilen. Das bisherige «Immer» heisst «Standard» und behält den Schlüssel `immer`.
+- AJ-69–AJ-72: «Lebendig»-Modus, Erstabfrage, ausstehende Speicherversuche und Tastaturführung in der Schreibzeit.
 - AJ-56–AJ-68 mit ADR 0017–0019, Windows-Modul nur für Store-Installationen. Keine LAF-Daten im Repository.
 - AJ-35–AJ-39 (BACKLOG «Update 0.4.0»), SPEC v1.27, ADR 0014 (Fachbegriffe: `src/shared/fachwissen/`, `src/main/fachwissen/`, `src/renderer/src/fachwissen/`, Daten `scripts/fachwissen/*.txt` → `generate.mjs`).
 - Neues Journal: `pristineJournalId` im Zustand, `journal:discardUntouched`, `purgeUntouched()` beim Öffnen/Schliessen; untouched = nie gespeichert, keine Beziehungen.
