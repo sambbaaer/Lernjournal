@@ -29,6 +29,7 @@ export const TimerState = z.strictObject({
   remaining: z.number().nonnegative(),
   total: z.number().nonnegative(),
   focusAvailable: z.boolean(),
+  focusStatus: z.enum(['off', 'linked', 'independent', 'interrupted']),
 });
 export type TimerSnapshot = z.infer<typeof TimerState>;
 export const ReminderSettings = z.strictObject({

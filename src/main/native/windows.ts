@@ -7,6 +7,7 @@ export interface WindowsApi {
   scheduleToast(xml: string, at: number): boolean;
   removeScheduledToasts(): boolean;
   focusAvailable(): boolean;
+  focusActive(): boolean | null;
   tryStartFocus(end: number): boolean;
   endFocus(): boolean;
 }
@@ -16,6 +17,7 @@ export const fallback: WindowsApi = {
   scheduleToast: unavailable,
   removeScheduledToasts: unavailable,
   focusAvailable: unavailable,
+  focusActive: () => null,
   tryStartFocus: unavailable,
   endFocus: unavailable,
 };

@@ -82,10 +82,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .lj-dot--cmy-dezent [data-part^='ink-'] {
-    animation: lj-dot-cmy 6.4s ease-in-out var(--dot-delay) infinite both;
+    animation: 6.4s ease-in-out var(--dot-delay) infinite both var(--dot-idle-ink, lj-dot-cmy);
   }
   .lj-dot--cmy-deutlich [data-part^='ink-'] {
-    animation: lj-dot-cmy 5.2s ease-in-out var(--dot-delay) infinite both;
+    animation: 5.2s ease-in-out var(--dot-delay) infinite both var(--dot-idle-ink, lj-dot-cmy);
   }
 }
 @keyframes lj-dot-cmy {
@@ -187,6 +187,45 @@
     scale 240ms ease-out,
     bottom 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   transition-behavior: allow-discrete;
+}
+
+/* Ein einziger interaktiver Dot. Die Verankerung lässt auch beim Aufziehen
+   und Fliegen das ganze Fenster frei, unabhängig vom Zoom des Dokuments. */
+.lj-dot-dock[data-greeting] {
+  position-anchor: --home-dot;
+  position-area: center;
+  position-visibility: anchors-visible;
+  inset: auto;
+  place-self: center;
+  width: max-content;
+  height: max-content;
+}
+
+/* Dot scrollt mit dem Gruss hinter die Fensterleisten. Nur beim Flug darf
+   er das Menüband überqueren. Die Suche bleibt vor dem Menüband. */
+.lj-dot-dock[data-greeting]:not([data-slingshot]) {
+  z-index: 1;
+}
+body:has(.home-dot-anchor) [data-region='ribbon'] {
+  z-index: 2;
+}
+body:has(.home-dot-anchor) .window-titlebar {
+  z-index: 3;
+}
+
+.home-hint .lj-dot-bubble {
+  width: fit-content;
+  max-width: min(100%, 34rem);
+  margin: 0;
+  padding-inline-start: 1rem;
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 5px #0000000a;
+  transform-origin: top left;
+}
+.home-hint .lj-dot-bubble::after {
+  inset: 0.85rem auto auto -6px;
+  transform: rotate(225deg);
 }
 
 @starting-style {
@@ -353,15 +392,6 @@
   position: relative;
   max-width: 19.5rem;
   margin-bottom: 1.25rem;
-}
-.lj-dot-choice {
-  width: min(22rem, calc(100vw - 8rem));
-  max-width: none;
-  max-height: calc(100dvh - 6rem);
-  overflow: auto;
-}
-.lj-dot-choice::after {
-  display: none;
 }
 /* Kleines Dreieck Richtung Dot */
 .lj-dot-bubble::after {

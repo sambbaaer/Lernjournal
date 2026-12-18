@@ -6,6 +6,9 @@ import { displayTitle, formatDate, openJournal } from '../journal/actions';
 import { NewJournalButton } from '../journal/NewJournalButton';
 import { StatusBadge } from '../journal/StatusBadge';
 import { useApp } from '../state/AppContext';
+import { DotChoice } from '../dot/DotChoice';
+import { Dot } from '../dot/Dot';
+import { useDot } from '../dot/DotProvider';
 import { templateLabel } from '../templates/template-actions';
 import { StartProgressPanel } from './ProgressPanel';
 
@@ -74,6 +77,7 @@ function MonthOverview({ month, journals }: { month: string; journals: JournalSu
 
 export function StartView() {
   const { state, dispatch } = useApp();
+  const { mode, chooseMode, greetingSize, homeHintRef } = useDot();
   const [month, setMonth] = useState(() => localIsoDate().slice(0, 7));
   useEffect(() => {
     const tick = () => setMonth(localIsoDate().slice(0, 7));
@@ -100,12 +104,21 @@ export function StartView() {
     <div className="home-view workspace-frame py-6 lg:py-8">
       <div className="home-hero">
         <div className="home-invitation">
-          <h1 className="home-question">
-            {firstName ? `${firstName}, was hast du heute gelernt?` : 'Was hast du heute gelernt?'}
-          </h1>
+          <div className="home-welcome">
+            {greetingSize && (
+              <div className="home-dot-anchor" style={{ width: greetingSize, height: greetingSize }}>
+                {chooseMode && <Dot expression="freudig" size={greetingSize} />}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="home-greeting">{firstName ? `Hallo, ${firstName}!` : 'Hallo!'}</p>
+              <h1 className="home-question">Was hast du heute gelernt?</h1>
+              <div ref={homeHintRef} className="home-hint" />
+            </div>
+          </div>
           <p className="home-intro">
             {noJournals
-              ? 'Noch kein Journal – leg dein erstes an. Ein Klick genügt, der Cursor steht gleich im Titel.'
+              ? 'Starte dein erstes Journal mit einem Moment aus deinem Arbeitstag.'
               : 'Halte einen konkreten Moment für dein Fachbuch fest.'}
           </p>
           <div className="home-new flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -127,6 +140,7 @@ export function StartView() {
         <MonthOverview month={month} journals={active} />
       </div>
 
+      {chooseMode && <DotChoice mode={mode} choose={chooseMode} />}
       <div className="home-session">
         {draft ? (
           <section aria-labelledby="home-draft" className="home-draft">

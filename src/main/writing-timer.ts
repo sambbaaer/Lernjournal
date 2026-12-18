@@ -1,5 +1,6 @@
 import { canExtendWriting, WRITING_EXTENSION_MS, type TimerInput, type TimerSnapshot } from '@shared/windows';
-type Focus = { focusAvailable(): boolean; tryStartFocus(end: number): boolean; endFocus(): boolean };
+import type { WindowsApi } from './native/windows';
+type Focus = Pick<WindowsApi, 'focusAvailable' | 'focusActive' | 'tryStartFocus' | 'endFocus'>;
 const minute = 60000;
 
 // Nur die absolute Endzeit läuft. Gedrosselte Renderer, Standby und späte
@@ -11,7 +12,8 @@ export class WritingTimer {
   private end = 0;
   private paused = 0;
   private useFocus = false;
-  private ownsFocus = false;
+  private focusStatus: TimerSnapshot['focusStatus'] = 'off';
+  private checkFocusAfter = 0;
   constructor(
     private focus: Focus,
     private notify: (s: TimerSnapshot) => void,
@@ -26,25 +28,48 @@ export class WritingTimer {
       total: this.total,
       remaining: this.remaining(),
       focusAvailable: this.focus.focusAvailable(),
+      focusStatus: this.focusStatus,
     };
   }
   private release() {
-    if (this.ownsFocus) this.focus.endFocus();
-    this.ownsFocus = false;
+    if (this.focusStatus === 'linked') this.focus.endFocus();
+    this.focusStatus = 'off';
   }
   private run(duration: number, rest = false) {
     this.release();
-    this.end = this.now() + duration;
+    const start = this.now();
+    this.end = start + duration;
     this.mode = rest ? 'break' : 'writing';
-    if (!rest && this.useFocus && this.focus.focusAvailable())
-      this.ownsFocus = this.focus.tryStartFocus(this.end);
+    if (!rest && this.useFocus && this.focus.focusAvailable()) {
+      this.focusStatus = this.focus.tryStartFocus(this.end) ? 'linked' : 'independent';
+      // Die Shell kann den neuen Zustand leicht verzögert melden.
+      this.checkFocusAfter = start + 1000;
+    }
+  }
+  private pause(remaining: number, interrupted = false) {
+    this.paused = remaining;
+    this.mode = 'paused';
+    this.release();
+    if (interrupted) this.focusStatus = 'interrupted';
+  }
+  private syncFocus(remaining: number) {
+    // Windows meldet nur den globalen Fokus. Eine fremde Aktivierung darf
+    // nie «Weiter» auslösen. Kurz vor Ablauf hat das normale Ende Vorrang.
+    if (
+      this.focusStatus === 'linked' &&
+      remaining > 1000 &&
+      this.now() >= this.checkFocusAfter &&
+      this.focus.focusActive() === false
+    )
+      this.pause(remaining, true);
   }
   tick() {
     if (this.mode !== 'writing' && this.mode !== 'break') return;
-    if (!this.remaining()) {
+    const remaining = this.remaining();
+    if (!remaining) {
       this.release();
       this.mode = this.mode === 'break' ? 'rested' : 'finished';
-    }
+    } else this.syncFocus(remaining);
     this.notify(this.snapshot());
   }
   command(input: TimerInput): TimerSnapshot {
@@ -59,17 +84,15 @@ export class WritingTimer {
         this.run(this.total);
         break;
       case 'pause':
-        if (this.mode === 'writing') {
-          this.paused = this.remaining();
-          this.mode = 'paused';
-          this.release();
-        }
+        if (this.mode === 'writing') this.pause(this.remaining());
         break;
       case 'resume':
         if (this.mode === 'paused') this.run(this.paused);
         break;
       case 'extend':
         if (!canExtendWriting(this.total)) break;
+        // Auch zwischen zwei Ticks darf +5 einen Windows-Stopp nicht aufheben.
+        if (this.mode === 'writing') this.syncFocus(this.remaining());
         if (this.mode === 'paused') {
           this.paused += WRITING_EXTENSION_MS;
           this.total += WRITING_EXTENSION_MS;

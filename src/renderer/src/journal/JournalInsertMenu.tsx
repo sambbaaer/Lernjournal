@@ -5,12 +5,12 @@
 import { useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import { ChevronUp, ClipboardPaste, FileText, Image, PencilRuler, Smartphone, Table } from 'lucide-react';
-import { DrawingEditor } from '../drawing/DrawingEditor';
+
 import { insertDrawing } from '../drawing/insert-drawing';
 import { BLOCKS, insertBlock, type BlockId } from '../editor/blocks';
 import { useActiveEditor } from '../editor/EditorContext';
 import { insertImages, pasteFromClipboard, pickImageFiles } from '../editor/insert-image';
-import { PhotoInboxDialog } from '../editor/PhotoInboxDialog';
+import { DrawingEditor, PhotoInboxDialog } from '../editor/lazy-dialogs';
 import { useApp } from '../state/AppContext';
 
 export function JournalInsertMenu({ journalId }: { journalId: string }) {
@@ -241,7 +241,7 @@ export function JournalInsertMenu({ journalId }: { journalId: string }) {
                 aria-label={`${s.label} (${s.title})`}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => runInsertSymbol(s.label)}
-                className="rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-hover"
+                className="min-h-7 min-w-7 rounded-sm border border-border px-2 py-0.5 text-xs font-medium hover:bg-hover"
               >
                 {s.label}
               </button>

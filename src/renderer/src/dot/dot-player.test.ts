@@ -29,10 +29,26 @@ describe('Dot-Player', () => {
     const svg = fakeSvg();
     const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
     const done = p.play('rosette');
+    await vi.advanceTimersByTimeAsync(800);
+    expect(svg.vars.get('--dot-idle-ink')).toBe('none');
     await vi.runAllTimersAsync();
     await done;
+    expect(svg.vars.get('--dot-idle-ink')).toBe('lj-dot-cmy');
     expect(p.expression).toBe('stolz');
     expect(svg.part('mouth-smirk').style.opacity).toBe('1');
+  });
+
+  it('gibt die Druckfarben auch nach einem Abbruch der Rosette frei', async () => {
+    const svg = fakeSvg();
+    const p = createDotPlayer(svg.el, { initial: 'neutral', idleBlink: false, reducedMotion: () => false });
+    const pending = p.play('rosette');
+    await vi.advanceTimersByTimeAsync(850);
+    p.setExpression('neutral', 0);
+    await vi.runAllTimersAsync();
+    await pending;
+    expect(svg.vars.get('--dot-idle-ink')).toBe('lj-dot-cmy');
+    expect(svg.part('body').style.transform).toBe(dotPartStyles(DOT_POSES.neutral)['body']?.transform);
+    expect(svg.part('sparkles').style.opacity).toBe('0');
   });
 
   it('bricht eine laufende Animation ab, wenn eine neue beginnt', async () => {

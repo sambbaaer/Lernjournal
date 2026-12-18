@@ -420,9 +420,9 @@ export type DotMarkupOptions = {
   viewBox?: string;
 };
 
-function styleAttr(s: PartStyle | undefined): string {
-  if (!s) return '';
-  const parts: string[] = [];
+function styleAttr(s: PartStyle | undefined, multiply = false): string {
+  if (!s) return multiply ? ' style="mix-blend-mode:multiply"' : '';
+  const parts: string[] = multiply ? ['mix-blend-mode:multiply'] : [];
   if (s.transform !== undefined) parts.push(`transform:${s.transform}`);
   if (s.opacity !== undefined) parts.push(`opacity:${s.opacity}`);
   return parts.length ? ` style="${parts.join(';')}"` : '';
@@ -453,7 +453,8 @@ function eyeMarkup(side: 'l' | 'r', clipId: string, st: (part: string) => string
 export function dotInnerMarkup(pose: DotPose, options: DotMarkupOptions = {}): string {
   const prefix = (options.idPrefix ?? 'dot').replace(/[^A-Za-z0-9_-]/g, '');
   const styles = dotPartStyles(pose);
-  const st = (part: string) => (options.inlineStyles ? styleAttr(styles[part]) : '');
+  const st = (part: string) =>
+    styleAttr(options.inlineStyles ? styles[part] : undefined, part.startsWith('ink-'));
   const outline = options.outline ?? 'var(--dot-outline, transparent)';
   const clipL = `${prefix}-clip-l`;
   const clipR = `${prefix}-clip-r`;
@@ -479,9 +480,9 @@ export function dotInnerMarkup(pose: DotPose, options: DotMarkupOptions = {}): s
 <g data-part="figure"${st('figure')}>
   <circle data-part="ring"${st('ring')} r="66" fill="none" stroke="${DOT_COLORS.c}" stroke-width="3" stroke-opacity="0.6"/>
   <g data-part="inks" style="isolation:isolate">
-    <circle data-part="ink-c"${st('ink-c')} r="${DOT_RADIUS}" fill="${DOT_COLORS.c}" style="mix-blend-mode:multiply"/>
-    <circle data-part="ink-m"${st('ink-m')} r="${DOT_RADIUS}" fill="${DOT_COLORS.m}" style="mix-blend-mode:multiply"/>
-    <circle data-part="ink-y"${st('ink-y')} r="${DOT_RADIUS}" fill="${DOT_COLORS.y}" style="mix-blend-mode:multiply"/>
+    <circle data-part="ink-c"${st('ink-c')} r="${DOT_RADIUS}" fill="${DOT_COLORS.c}"/>
+    <circle data-part="ink-m"${st('ink-m')} r="${DOT_RADIUS}" fill="${DOT_COLORS.m}"/>
+    <circle data-part="ink-y"${st('ink-y')} r="${DOT_RADIUS}" fill="${DOT_COLORS.y}"/>
   </g>
   <circle data-part="body"${st('body')} r="${DOT_RADIUS}" fill="${DOT_COLORS.k}" stroke="${outline}" stroke-width="2.5"/>
   <g data-part="face"${st('face')}>

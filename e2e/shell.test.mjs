@@ -190,9 +190,9 @@ test('Kompakte Fenstergrösse, 150 % und 200 % Zoom ohne horizontales Scrollen',
   await reset();
   const noHorizontalScroll = () =>
     page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 480));
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(500, 480));
   await page.waitForTimeout(300);
-  assert.equal(await noHorizontalScroll(), true, 'bei 760 × 480');
+  assert.equal(await noHorizontalScroll(), true, 'bei 500 × 480');
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows()[0];
     w.setContentSize(1600, 960);
@@ -256,7 +256,7 @@ test('Fachbuch und Exportkarten passen sich dem Arbeitsbereich an', async () => 
   assert.equal(wide.columns, 2);
   assert.ok(wide.width > 1200);
   assert.equal(wide.scrolls, false);
-  await resize(760, 480);
+  await resize(500, 480);
   const narrow = await layout();
   assert.equal(narrow.columns, 1);
   assert.equal(narrow.scrolls, false);

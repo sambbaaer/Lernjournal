@@ -68,6 +68,23 @@ bool schedule(napi_env env, napi_value* args) {
   return true;
 }
 
+// Ein Lesefehler ist kein Ausschalten des Fokus. Nur ein ausdrückliches
+// false darf die Schreibzeit unterbrechen. Die Sitzungs-ID bleibt hier.
+napi_value focusActive(napi_env env, napi_callback_info) noexcept {
+  napi_value value{};
+  try {
+    if (supported()) {
+      const auto manager = FocusSessionManager::GetDefault();
+      if (manager) {
+        napi_get_boolean(env, manager.IsFocusActive(), &value);
+        return value;
+      }
+    }
+  } catch (...) {}
+  napi_get_null(env, &value);
+  return value;
+}
+
 enum class Op { identity, schedule, remove, available, start, end };
 template<Op op> napi_value invoke(napi_env env, napi_callback_info info) noexcept {
   bool ok = false;
@@ -121,6 +138,7 @@ napi_value init(napi_env env, napi_value exports) {
     {"scheduleToast", nullptr, invoke<Op::schedule>},
     {"removeScheduledToasts", nullptr, invoke<Op::remove>},
     {"focusAvailable", nullptr, invoke<Op::available>},
+    {"focusActive", nullptr, focusActive},
     {"tryStartFocus", nullptr, invoke<Op::start>},
     {"endFocus", nullptr, invoke<Op::end>}
   };

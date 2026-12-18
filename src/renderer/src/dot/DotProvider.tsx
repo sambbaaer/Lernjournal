@@ -12,7 +12,7 @@
 // Die Regeln, WANN Dot etwas zeigt, stehen in dot-triggers.ts; hier wird
 // umgesetzt: weiches Ein-/Ausblenden bei Ansichtswechseln, Schreib-Peek am
 // unteren Rand, Sprechblase, Tippen/Leerlauf erkennen und Meilensteine nachholen.
-import { DotChoice } from './DotChoice';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import {
   createContext,
@@ -57,6 +57,9 @@ export type DotView = 'start' | DotOverview | 'journal' | 'dot-settings' | 'othe
 export type DotDockState = 'visible' | 'peek' | 'hidden';
 
 export type DotApi = {
+  homeHintRef?: (node: HTMLDivElement | null) => void;
+  greetingSize?: number | undefined;
+  chooseMode?: ((mode: DotMode) => void) | undefined;
   /** Ereignis melden; Dot entscheidet selbst, ob und wie er reagiert */
   emit(event: DotEvent): boolean;
   /** Aktuelle Einstellung (z. B. für die Einstellungsseite) */
@@ -261,7 +264,7 @@ export function DotProvider({
     lastHintAt: undefined as number | undefined,
     quickDismissals: 0,
     lastShown: {} as Record<string, number>,
-    pending: null as DotReaction | null,
+    retry: 0,
     bubbleAt: 0,
     sleeping: false,
     key: 0,
@@ -330,8 +333,9 @@ export function DotProvider({
 
   useLayoutEffect(() => {
     clearTimers();
-    session.current.pending = null;
-    session.current.sleeping = false;
+    const state = session.current;
+    state.sleeping = false;
+    return () => window.clearTimeout(state.retry);
   }, [projectEpoch]);
 
   // Dot zieht sich zurück: im Schreib-Peek direkt weich nach unten gleiten;
@@ -444,10 +448,21 @@ export function DotProvider({
     (event: DotEvent) => {
       const decision = decideDot(reactionFor(event, props.current.config), context());
       if (decision.kind === 'show') {
-        session.current.pending = null;
+        window.clearTimeout(session.current.retry);
         present(decision.reaction);
       } else if (decision.kind === 'defer') {
-        session.current.pending = decision.reaction; // neuester Meilenstein gewinnt
+        // Nur für den neuesten zurückgestellten Meilenstein auf Ruhe warten.
+        const state = session.current;
+        const pending = decision.reaction;
+        window.clearTimeout(state.retry);
+        state.retry = window.setTimeout(function retry() {
+          if (!props.current.suppressed || props.current.mode === 'aus') {
+            const next = decideDot(pending, context());
+            if (next.kind === 'show') present(pending);
+            if (next.kind !== 'defer') return;
+          }
+          state.retry = window.setTimeout(retry, RETRY_MS);
+        }, RETRY_MS);
       }
       return decision.kind === 'show';
     },
@@ -624,23 +639,6 @@ export function DotProvider({
     };
   }, [emit, sleepMs, mayStay]);
 
-  // Zurückgestellte Meilensteine nachholen, sobald es wieder ruhig ist
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      const pending = session.current.pending;
-      // Export oder Datei-Menü offen: Meilenstein aufheben statt verwerfen
-      if (!pending || (props.current.suppressed && props.current.mode !== 'aus')) return;
-      const decision = decideDot(pending, context());
-      if (decision.kind === 'show') {
-        session.current.pending = null;
-        present(pending);
-      } else if (decision.kind === 'skip') {
-        session.current.pending = null;
-      }
-    }, RETRY_MS);
-    return () => window.clearInterval(t);
-  }, [context, present]);
-
   // Sobald etwas Störendes beginnt (Lesemodus, Vollbild, Fehler, Schreibzeit)
   // oder die Ansicht gewechselt wird: Dot blendet sauber aus.
   useEffect(() => {
@@ -698,8 +696,16 @@ export function DotProvider({
   // Aufräumen
   useEffect(() => () => clearTimers(), []);
 
+  const clear = !hidden && !suppressed && !errorVisible && !readMode && !fullscreen;
+  const ask = clear && !typing && !writingActive ? onChoose : undefined;
+  const [homeHint, setHomeHint] = useState<HTMLDivElement | null>(null);
+  const greet = view === 'start' && (withHints(mode) || Boolean(clear && shown.message)) && !writingActive;
+  const greetingSize = greet ? prefs.size : undefined;
   const api = useMemo<DotApi>(
     () => ({
+      chooseMode: ask,
+      homeHintRef: setHomeHint,
+      greetingSize,
       emit,
       mode,
       registerWritingStats,
@@ -710,6 +716,8 @@ export function DotProvider({
       setPreviewPeek,
     }),
     [
+      ask,
+      greetingSize,
       emit,
       mode,
       registerWritingStats,
@@ -724,8 +732,6 @@ export function DotProvider({
   // Sichtbarkeitszustand berechnen: voll sichtbar, Schreib-Peek oder sanft ausgeblendet.
   // Auf der Startseite darf Dot bei «Standard» und «Lebendig» immer sichtbar bleiben;
   // im Tab «Einstellungen → Dot» dient der echte Dot unten rechts als Live-Vorschau.
-  const clear = !hidden && !suppressed && !errorVisible && !readMode && !fullscreen;
-  const ask = clear && !typing && !writingActive ? onChoose : undefined;
   const effectiveQuiet = quiet && prefs.quietAfterQuickDismiss;
   const inDotSettings = view === 'dot-settings';
   const alwaysOnStart = view === 'start' && withHints(mode);
@@ -815,7 +821,13 @@ export function DotProvider({
 
   const activeExpression: DotExpression =
     slingshot.expressionOverride ??
-    (shown.visible ? shown.expression : dockState === 'peek' && peekSleeping ? 'schlafend' : 'neutral');
+    (shown.visible
+      ? shown.expression
+      : dockState === 'peek' && peekSleeping
+        ? 'schlafend'
+        : greet
+          ? 'freudig'
+          : 'neutral');
   const showCmy =
     dockState === 'visible' &&
     !slingshotActive &&
@@ -847,10 +859,50 @@ export function DotProvider({
           ? 'Dot hervorholen: Zeichenanzahl oder Tipp anzeigen'
           : 'Dot: Tipp oder Zeichenanzahl anzeigen';
 
+  const bubble = dockState === 'visible' && shown.message && (
+    <div
+      role="status"
+      className="lj-dot-bubble flex items-start gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink shadow-xl"
+    >
+      <div className="min-w-0 flex-1 space-y-2">
+        <p>{shown.message}</p>
+        {shown.reaction?.actions && shown.reaction.actions.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {shown.reaction.actions.map((act) => (
+              <button
+                key={act.label}
+                type="button"
+                onClick={() => {
+                  hideBubble();
+                  props.current.onAction?.(act);
+                }}
+                className={
+                  'primary' in act && act.primary
+                    ? 'rounded-sm bg-action px-2.5 py-1 text-xs font-semibold text-white hover:bg-action-hover'
+                    : 'rounded-sm border border-border-strong bg-canvas px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover'
+                }
+              >
+                {act.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Hinweis von Dot schliessen"
+        title="Schliessen"
+        className="-mr-1 grid size-7 shrink-0 place-items-center rounded-sm text-ink-muted hover:bg-hover hover:text-ink"
+      >
+        <X aria-hidden="true" size={14} />
+      </button>
+    </div>
+  );
+
   return (
     <DotApiContext.Provider value={api}>
       {children}
-      {ask && <DotChoice mode={mode} choose={ask} />}
       {!ask && mode !== 'aus' && (
         <>
           {slingshot.overlay}
@@ -858,6 +910,7 @@ export function DotProvider({
             className="lj-dot-dock"
             data-testid="dot-dock"
             data-state={dockState}
+            data-greeting={greet && homeHint ? 'true' : undefined}
             data-smooth={prefs.smoothTransitions ? 'true' : 'false'}
             data-has-suggestion={hasSuggestionBadge && !slingshotActive ? 'true' : undefined}
             data-slingshot={slingshotActive ? slingshot.phase : undefined}
@@ -866,46 +919,7 @@ export function DotProvider({
               if (e.key === 'Escape' && shown.message) dismiss();
             }}
           >
-            {dockState === 'visible' && shown.message && (
-              <div
-                role="status"
-                className="lj-dot-bubble flex items-start gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-ink shadow-xl"
-              >
-                <div className="min-w-0 flex-1 space-y-2">
-                  <p>{shown.message}</p>
-                  {shown.reaction?.actions && shown.reaction.actions.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-0.5">
-                      {shown.reaction.actions.map((act) => (
-                        <button
-                          key={act.label}
-                          type="button"
-                          onClick={() => {
-                            hideBubble();
-                            props.current.onAction?.(act);
-                          }}
-                          className={
-                            'primary' in act && act.primary
-                              ? 'rounded-sm bg-action px-2.5 py-1 text-xs font-semibold text-white hover:bg-action-hover'
-                              : 'rounded-sm border border-border-strong bg-canvas px-2.5 py-1 text-xs font-medium text-ink hover:bg-hover'
-                          }
-                        >
-                          {act.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={dismiss}
-                  aria-label="Hinweis von Dot schliessen"
-                  title="Schliessen"
-                  className="-mr-1 shrink-0 rounded-sm p-0.5 text-ink-muted hover:bg-hover hover:text-ink"
-                >
-                  <X aria-hidden="true" size={14} />
-                </button>
-              </div>
-            )}
+            {greet && homeHint && bubble ? createPortal(bubble, homeHint) : bubble}
             <div ref={peekFrameRef} className="lj-dot-peek-frame">
               <button
                 ref={dotButtonRef}

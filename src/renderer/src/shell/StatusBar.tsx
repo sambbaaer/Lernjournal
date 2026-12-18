@@ -1,5 +1,5 @@
 // Statusleiste unten: Hinweise, Speicherstatus, direkter Zugang zu Sicherungen und Word-typischer Dokument-Zoom.
-import { WritingStatus } from './Writing';
+import { useWriting, WritingStatus } from './Writing';
 import { CircleAlert, LoaderCircle, Check, History, Minus, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { DEFAULT_UEK_SETTINGS, type UekAnalysis, type UekSettings } from '@shared/uek';
@@ -44,7 +44,7 @@ function SaveIndicator({ status, onBackups }: { status: SaveStatus; onBackups: (
       );
     case 'error':
       return (
-        <span className="flex items-center gap-1 font-semibold text-danger">
+        <span className="flex flex-wrap items-center gap-1 font-semibold text-danger">
           <CircleAlert aria-hidden="true" size={14} />
           Speichern fehlgeschlagen. {status.message}
           <button
@@ -61,6 +61,7 @@ function SaveIndicator({ status, onBackups }: { status: SaveStatus; onBackups: (
 
 export function StatusBar({ version }: { version: string | null }) {
   const { state, dispatch } = useApp();
+  const writing = useWriting().mode !== 'idle';
   const { saveStatus, journalDetailSave, openJournal, project, creatingJournal, zoomPercent } = state;
   let status = saveStatus;
   if (saveStatus.kind !== 'error' && journalDetailSave.active > 0) status = { kind: 'saving' };
@@ -79,18 +80,22 @@ export function StatusBar({ version }: { version: string | null }) {
       data-region="statusbar"
       aria-label="Statusleiste"
       tabIndex={-1}
-      className="flex min-h-8 shrink-0 items-center gap-3 border-t border-border bg-ribbon px-3 text-xs text-ink-muted"
+      className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border bg-ribbon px-3 text-xs text-ink-muted"
     >
       <WritingStatus />
-      <div className="flex min-w-0 flex-1 items-center gap-3" data-testid="statusbar-live">
-        <span className="min-w-0 flex-1 truncate" aria-live="polite">
+      <div className="contents" data-testid="statusbar-live">
+        <span
+          className="flex-1 truncate not-empty:min-w-20"
+          aria-live="polite"
+          title={state.notice ?? undefined}
+        >
           {state.notice}
         </span>
         {project && (
           <button
             type="button"
             onClick={() => void window.lernjournal.project.showFolder()}
-            className="max-w-[min(18vw,16rem)] truncate rounded-md px-1.5 py-0.5 hover:bg-selected"
+            className={`min-h-6 max-w-[min(18vw,16rem)] truncate rounded-md px-1.5 py-0.5 hover:bg-selected ${writing ? 'hidden xl:block' : ''}`}
             title={`${project.path} · Im Explorer öffnen`}
           >
             {project.title}
@@ -101,7 +106,12 @@ export function StatusBar({ version }: { version: string | null }) {
             MCP-Vorschläge ({state.mcp.proposals.length})
           </button>
         )}
-        <div aria-live="polite">
+        <div
+          aria-live="polite"
+          className={
+            status.kind === 'error' || detailError ? 'order-last basis-full py-1 wrap-anywhere' : 'shrink-0'
+          }
+        >
           {project &&
             !creatingJournal &&
             !state.wizardOpen &&
@@ -136,7 +146,7 @@ export function StatusBar({ version }: { version: string | null }) {
             aria-label={`Zoom ${zoomPercent} % (auf 100 % zurücksetzen)`}
             title="Auf 100 % zurücksetzen (Strg+0)"
             onClick={() => dispatch({ type: 'setZoomPercent', zoomPercent: 100 })}
-            className="min-w-11 rounded-sm px-1 py-0.5 text-center tabular-nums hover:bg-selected"
+            className="min-h-6 min-w-11 rounded-sm px-1 py-0.5 text-center tabular-nums hover:bg-selected"
           >
             {zoomPercent} %
           </button>
@@ -152,12 +162,15 @@ export function StatusBar({ version }: { version: string | null }) {
           </button>
         </div>
       )}
-      {version && <span className="shrink-0 whitespace-nowrap tabular-nums">Version {version}</span>}
+      {version && (
+        <span className="hidden shrink-0 whitespace-nowrap tabular-nums xl:inline">Version {version}</span>
+      )}
     </footer>
   );
 }
 
 function UekCounter({ analysis, settings }: { analysis: UekAnalysis; settings: UekSettings }) {
+  const writing = useWriting().mode !== 'idle';
   const dialog = useRef<HTMLDialogElement>(null);
   const extent = uekExtent(analysis, settings);
   const frame = `${formatUekNumber(settings.minimum)}–${formatUekNumber(settings.maximum)}`;
@@ -169,8 +182,8 @@ function UekCounter({ analysis, settings }: { analysis: UekAnalysis; settings: U
         className={`max-w-[45vw] rounded-sm px-2 py-1 text-left font-semibold hover:bg-selected ${extent.inRange ? 'text-success' : 'text-warning'}`}
         onClick={() => dialog.current?.showModal()}
       >
-        {formatUekNumber(extent.count)} Zeichen{' '}
-        <span className="hidden min-[850px]:inline">· Rahmen {frame}</span> · {extent.status}
+        {formatUekNumber(extent.count)} Zeichen <span className="hidden lg:inline">· Rahmen {frame}</span>
+        <span className={writing ? 'sr-only min-[900px]:not-sr-only' : undefined}> · {extent.status}</span>
       </button>
       <dialog
         ref={dialog}

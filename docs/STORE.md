@@ -1,6 +1,6 @@
 # Lernjournal im Microsoft Store – Einreichung vorbereiten
 
-Stand: 2026-12-15, Version 0.5.0 (Paketierung gemäss [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
+Stand: 2026-12-17, Version 0.5.3 (Paketierung gemäss [ADR 0008](adr/0008-microsoft-store-und-portable.md)). Diese Anleitung beschreibt, was im Projekt vorbereitet ist und welche Schritte in Partner Center nötig sind. Angaben zu Partner Center (Menüs, Grenzen, Kosten) können sich ändern – massgebend ist, was Partner Center beim Einreichen anzeigt.
 
 **Lernjournal ist ein inoffizielles Hilfsmittel.** Es wird nicht von SBFI, dpsuisse oder Prüfungsorganen herausgegeben ([QUELLEN.md](QUELLEN.md), R-14). Das muss auch im Store-Eintrag stehen; keine Logos oder Namen der Verbände als Marke verwenden.
 
@@ -80,38 +80,13 @@ App → «Einreichung starten». Die Abschnitte:
 
 Nach der Zertifizierung (Dauer zeigt Partner Center an) erscheint die App im Store. Updates: Version in `package.json` erhöhen, `npm run dist:store`, neue Einreichung mit dem neuen Paket. Die App selbst sucht nie nach Updates; der Store verteilt sie nach den Einstellungen des Geräts.
 
-## 7. Entwurf Store-Eintrag (de-CH und de)
-**Kurzbeschreibung**
-> Lerndokumentation für Lernende Medientechnolog*innen EFZ: Journale schreiben, Bilder einfügen, durchsuchen und als Word-Dokument ausgeben – offline, ohne Konto.
+## 7. Store-Eintrag (de-CH und de)
 
-**Beschreibung**
-> Lernjournal hilft Lernenden Medientechnolog*innen EFZ, ihre Lerndokumentation zu führen (Lernberichte nach Art. 12 der Bildungsverordnung) und daraus ein persönliches Fachbuch aufzubauen. Im Mittelpunkt steht die Fachrichtung Print.
->
-> Jedes Journal ist gegliedert in Auftrag, Durchführung und Reflexion. Texte werden frei formatiert, Bilder mit Legenden eingefügt. Über Kategorien, Schlagwörter, Verknüpfungen und eine Volltextsuche entsteht aus allen Journalen ein Fachbuch zum Nachschlagen. Einzelne oder mehrere Journale lassen sich als Word-Dokument ausgeben – mehrere mit Titelseite und Inhaltsverzeichnis.
->
-> Du kannst Lernjournal offline und ohne Konto verwenden. Eine optionale Weblink-Vorschau lädt die Seitendaten beim Einfügen. Alle Daten liegen in einem Projektordner, den du selbst wählst. Das Programm sichert automatisch und erinnert daran, eine Kopie ausserhalb des Computers abzulegen (z. B. auf einem USB-Stick). Für den Umzug auf einen anderen Computer gibt es eine geprüfte Projektdatei (.ajournal).
->
-> Inoffizielles Hilfsmittel: Lernjournal wird nicht von SBFI, dpsuisse oder Prüfungsorganen herausgegeben. Massgebend sind die Bildungsverordnung, der Bildungsplan und die Ausführungsbestimmungen zum Qualifikationsverfahren.
+Der [Eintrag für Version 0.5.3](store/0.5.3.md) enthält Kurzbeschreibung, Beschreibung, Neuerungen, Funktionen und acht Bildbeschreibungen. Die [Desktop-Screenshots](store/0.5.3/) sind im Format 1792 × 1008 Pixel gespeichert.
 
-**Funktionen** (je eine Zeile)
-- Journale mit den Abschnitten Auftrag, Durchführung und Reflexion
-- Bilder mit Legenden; Metadaten wie GPS-Position werden beim Einfügen entfernt
-- Kategorien, Schlagwörter und Verknüpfungen zwischen Journalen
-- Fachbuch mit Volltextsuche, auch nach Wortteilen
-- Word-Export einzelner Journale oder als Sammeldokument mit Inhaltsverzeichnis
-- Automatische Sicherungen und Wiederherstellung
-- Projektübergabe als .ajournal-Datei für einen anderen Computer
-- Vollständig offline, ohne Konto, ohne Werbung, ohne Nutzungsstatistik
-- Oberfläche in Schweizer Hochdeutsch, mit der Tastatur bedienbar
+Für neue Aufnahmen der Version 0.5.3 zuerst `npm run build`, danach `node scripts/store-screenshots.mjs --release` ausführen. Der zweite Befehl ersetzt die acht Bilder im Versionsordner. Die App verwendet dafür ein fiktives Projekt in einem temporären Verzeichnis.
 
 **Stichwörter** (Vorschlag): Lernjournal, Lerndokumentation, Medientechnologe, Lernbericht, Berufslehre, Fachbuch, Print
-
-**Screenshots** (mindestens einer; Partner Center nennt die zulässigen Grössen, für Desktop z. B. 1366 × 768 Pixel oder grösser). Vorschlag mit einem Beispielprojekt ohne echte Kunden- oder Personendaten:
-1. Journal im Editor mit Bild und Legende
-2. Fachbuch mit Suchergebnis und markierten Treffern
-3. Journalliste mit Kategorien und Filter
-4. Export-Ansicht (Sammeldokument)
-5. Startbildschirm bzw. Einrichtungsassistent
 
 **Weitere Angaben:** Copyright «© <Jahr> <Name>»; Datenschutz-Adresse; Support-Kontakt. Keine Logos von SBFI oder dpsuisse, keine Microsoft-Marken im Bildmaterial (die Oberfläche ist Office-ähnlich, aber eigenständig).
 
@@ -119,7 +94,13 @@ Nach der Zertifizierung (Dauer zeigt Partner Center an) erscheint die App im Sto
 
 Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`), `npm run dist:store` unter Windows bauen und mit `npm run verify:store` prüfen, in Partner Center eine neue Einreichung starten und das neue `.msix` hochladen. Ohne Windows-PC: Die CI baut dasselbe Paket im Job `store` (nur nach grünen Tests) und stellt es als Artefakt `lernjournal-store-msix` bereit (GitHub → Actions → Lauf → Artifacts). Text für das Feld «Neuerungen in dieser Version»:
 
-**0.5.0** (Store-Paketversion `0.5.0.0`): Text zum Kopieren und Prüfschritte in [store/0.5.0.md](store/0.5.0.md).
+**0.5.3** (Store-Paketversion `0.5.3.0`) · [Neuerungen und Store-Eintrag](store/0.5.3.md)
+
+**0.5.2** (Store-Paketversion `0.5.2.0`) · [Neuerungen und Prüfschritte](store/0.5.2.md)
+
+**0.5.1** (Store-Paketversion `0.5.1.0`) · [Neuerungen und Prüfschritte](store/0.5.1.md)
+
+**0.5.0** (Store-Paketversion `0.5.0.0`) · [Bisheriger Entwurf](store/0.5.0.md)
 
 **0.4.2** (Store-Paketversion `0.4.2.0`)
 
@@ -155,4 +136,4 @@ Für ein Update die Version in `package.json` erhöhen (Store-Version `x.y.z.0`)
 
 Vier Vorschauen mit dem erfundenen Beispielprojekt «Lea Muster» liegen unter [windows/](store/windows/). Sie zeigen die [Startseite mit Dot](store/windows/01-dot.png), die [Auswahl der Schreibzeit](store/windows/02-schreibzeit.png), den [Schreibmodus](store/windows/03-schreibmodus.png) und [Zeichnen im Vollbild](store/windows/04-zeichnung.png). Mit `npm run store:screenshots -- --windows` erneut aufnehmen, sobald die Versionsnummer für die Veröffentlichung feststeht.
 
-Vor der Veröffentlichung die [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) abschliessen. Importvorschau per Doppelklick, Erinnerungen bei geschlossener App und automatische Fokussitzungen erst für die jeweils geprüfte und freigegebene Paketversion ankündigen. Die Microsoft-Freigabe für Windows-Fokus liegt vor. Offen ist die Prüfung der Schreibzeit mit dem installierten Paket 0.5.0.
+Vor der Veröffentlichung die [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) abschliessen. Importvorschau per Doppelklick, Erinnerungen bei geschlossener App und automatische Fokussitzungen erst für die jeweils geprüfte und freigegebene Paketversion ankündigen. Die Microsoft-Freigabe für Windows-Fokus liegt vor. Offen ist die Prüfung der Schreibzeit mit dem installierten Paket 0.5.3.

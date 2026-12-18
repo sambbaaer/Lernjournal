@@ -84,6 +84,7 @@ test('Harter Absturz nach «Gespeichert»: Daten intakt, verwaiste Sperre übern
 test('Gesperrte Datenbank: «Speichern fehlgeschlagen», Wiederholversuch speichert ohne Verlust', async () => {
   const { app, page, dir } = await launchApp();
   try {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(760, 480));
     await page.keyboard.press('Control+N');
     await page.getByLabel('Titel des Journals').fill('Sperre-Test');
     await live(page).getByText('Gespeichert').waitFor();
@@ -95,10 +96,20 @@ test('Gesperrte Datenbank: «Speichern fehlgeschlagen», Wiederholversuch speich
     await page.keyboard.type('Text während der Sperre.');
     await live(page).getByText('Speichern fehlgeschlagen').waitFor({ timeout: 20000 });
     assert.doesNotMatch(await live(page).textContent(), /Gespeichert/);
+    const retry = live(page).getByRole('button', { name: 'Erneut versuchen' });
+    assert.ok(
+      await retry.evaluate((button) => {
+        const r = button.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      }),
+    );
 
     // Auch der Versuch beim Verlassen scheitert. Der Speichern-Knopf in
     // der Übersicht muss die Änderungen des geschlossenen Editors erreichen.
-    await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByText('Journale').click();
+    await page
+      .getByRole('navigation', { name: 'Hauptnavigation' })
+      .getByRole('button', { name: 'Journale' })
+      .click();
     await page.getByLabel('Titel des Journals').waitFor({ state: 'hidden' });
     await live(page).getByText('Speichern fehlgeschlagen').waitFor({ timeout: 20000 });
 

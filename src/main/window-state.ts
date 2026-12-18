@@ -20,8 +20,8 @@ export const DEFAULT_WINDOW_BOUNDS: WindowBounds = {
   maximized: false,
 };
 
-const MIN_WIDTH = 760;
-const MIN_HEIGHT = 480;
+export const MIN_WIDTH = 500;
+export const MIN_HEIGHT = 480;
 
 export type DisplayArea = { x: number; y: number; width: number; height: number };
 

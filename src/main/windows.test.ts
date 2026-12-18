@@ -78,12 +78,18 @@ it('bleibt ohne MSIX vollständig funktionsfähig', () => {
   const api = loadWindows(false);
   expect(api.isPackaged()).toBe(false);
   expect(api.tryStartFocus(0)).toBe(false);
+  expect(api.focusActive()).toBeNull();
   expect(api.removeScheduledToasts()).toBe(false);
   expect(api.scheduleToast('', 0)).toBe(false);
 });
 it('verwendet Endzeiten, pausiert und verlängert auch ohne Renderer', () => {
   let now = 100;
-  const focus = { focusAvailable: () => true, tryStartFocus: vi.fn(() => true), endFocus: vi.fn(() => true) };
+  const focus = {
+    focusAvailable: () => true,
+    focusActive: () => true,
+    tryStartFocus: vi.fn(() => true),
+    endFocus: vi.fn(() => true),
+  };
   const timer = new WritingTimer(focus, vi.fn(), () => now);
   timer.command({ action: 'start', minutes: 1, focus: true });
   expect(focus.tryStartFocus).toHaveBeenCalledWith(60100);
@@ -119,11 +125,89 @@ it('verlängert nur um volle fünf Minuten bis höchstens acht Stunden', () => {
   expect(timer.command({ action: 'extend' }).total).toBe(479 * 60000);
 });
 
-it('beendet keine fremde Sitzung', () => {
+it('pausiert bei abgeschaltetem Windows-Fokus und startet nur auf «Weiter» für die Restzeit', () => {
+  let now = 0;
+  const focus = {
+    focusAvailable: () => true,
+    focusActive: vi.fn<() => boolean | null>(() => false),
+    tryStartFocus: vi.fn(() => true),
+    endFocus: vi.fn(() => true),
+  };
+  const notify = vi.fn();
+  const timer = new WritingTimer(focus, notify, () => now);
+  expect(timer.command({ action: 'start', minutes: 1, focus: true }).focusStatus).toBe('linked');
+  now = 500;
+  timer.tick();
+  expect(focus.focusActive).not.toHaveBeenCalled();
+  now = 2000;
+  focus.focusActive.mockReturnValueOnce(null);
+  timer.tick();
+  expect(timer.command({ action: 'read' }).mode).toBe('writing');
+  now = 10000;
+  timer.tick();
+  expect(notify).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mode: 'paused',
+      remaining: 50000,
+      focusStatus: 'interrupted',
+    }),
+  );
+  expect(focus.endFocus).toHaveBeenCalledOnce();
+  now = 90000;
+  focus.focusActive.mockReturnValue(true);
+  timer.tick();
+  expect(timer.command({ action: 'read' }).remaining).toBe(50000);
+  expect(focus.tryStartFocus).toHaveBeenCalledOnce();
+  expect(timer.command({ action: 'resume' }).focusStatus).toBe('linked');
+  expect(focus.tryStartFocus).toHaveBeenLastCalledWith(140000);
+  now = 139500;
+  focus.focusActive.mockReturnValue(false);
+  timer.tick();
+  now = 140000;
+  timer.tick();
+  expect(timer.command({ action: 'read' }).mode).toBe('finished');
+  expect(focus.endFocus).toHaveBeenCalledTimes(2);
+});
+
+it('verlängert nach einem Windows-Stopp die pausierte Zeit ohne neuen Fokus', () => {
+  let now = 0;
+  const focus = {
+    ...fallback,
+    focusAvailable: () => true,
+    focusActive: () => false,
+    tryStartFocus: vi.fn(() => true),
+  };
+  const timer = new WritingTimer(focus, vi.fn(), () => now);
+  timer.command({ action: 'start', minutes: 1, focus: true });
+  now = 4000;
+  expect(timer.command({ action: 'extend' })).toMatchObject({
+    mode: 'paused',
+    remaining: 356000,
+    focusStatus: 'interrupted',
+  });
+  expect(focus.tryStartFocus).toHaveBeenCalledOnce();
+  expect(timer.command({ action: 'stop' }).focusStatus).toBe('off');
+});
+
+it.each([true, false])('beobachtet und beendet keine fremde Sitzung (Fokus gewählt: %s)', (focus) => {
+  let now = 0;
+  const focusActive = vi.fn(() => false);
+  const tryStartFocus = vi.fn(() => false);
   const endFocus = vi.fn(() => true);
-  const timer = new WritingTimer({ ...fallback, focusAvailable: () => true, endFocus }, vi.fn());
-  timer.command({ action: 'start', minutes: 25, focus: true });
+  const timer = new WritingTimer(
+    { focusAvailable: () => true, focusActive, tryStartFocus, endFocus },
+    vi.fn(),
+    () => now,
+  );
+  expect(timer.command({ action: 'start', minutes: 25, focus }).focusStatus).toBe(
+    focus ? 'independent' : 'off',
+  );
+  now = 5000;
+  timer.tick();
+  expect(timer.command({ action: 'read' }).mode).toBe('writing');
   timer.command({ action: 'stop' });
+  expect(tryStartFocus).toHaveBeenCalledTimes(focus ? 1 : 0);
+  expect(focusActive).not.toHaveBeenCalled();
   expect(endFocus).not.toHaveBeenCalled();
 });
 it('plant in Ortszeit frühestens ab Fälligkeit, überspringt Wochenenden und beachtet Aufschub', () => {

@@ -1,17 +1,17 @@
 // Menüband: «Datei»-Knopf, Register und eine kompakte Befehlszeile.
 import { useEffect, useId, useState } from 'react';
 import type { Editor } from '@tiptap/react';
-import { WritingStart } from './Writing';
+import { WritingStart, useWriting } from './Writing';
 import { LayoutTemplate } from 'lucide-react';
 import { journalIdFromHref, journalLinkHref } from '@shared/links';
 import { useActiveEditor } from '../editor/EditorContext';
 import { CrossRefPicker } from '../editor/CrossRefPicker';
 import { registerEditorDialogs } from '../editor/editor-dialogs';
 import { LinkDialog } from '../editor/LinkDialog';
-import { PhotoInboxDialog } from '../editor/PhotoInboxDialog';
+import { DrawingEditor, PhotoInboxDialog } from '../editor/lazy-dialogs';
 import { webLinkText } from '../editor/web-preview';
 import { MerkstelleDialog } from '../editor/MerkstelleDialog';
-import { DrawingEditor } from '../drawing/DrawingEditor';
+
 import { insertDrawing } from '../drawing/insert-drawing';
 import { displayTitle, openLinkedJournal } from '../journal/actions';
 import { JournalPicker } from '../journal/JournalPicker';
@@ -24,6 +24,7 @@ import { handleRovingKeys } from './roving';
 
 export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLButtonElement | null> }) {
   const { state, dispatch } = useApp();
+  const writing = useWriting().mode !== 'idle';
   const { editor } = useActiveEditor();
   useActiveEditor(); // abonniert «tick»: Knopfzustände folgen der Einfügemarke
   const baseId = useId();
@@ -64,7 +65,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
 
   return (
     <header data-region="ribbon" aria-label="Menüband" className="shrink-0 border-b border-border bg-surface">
-      <div className="flex items-end gap-1 px-3 pt-1.5">
+      <div className="flex items-end gap-1 px-3 pt-1.5 max-[600px]:px-1 max-[600px]:gap-0">
         <button
           ref={fileButtonRef}
           type="button"
@@ -99,7 +100,7 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
                 onMouseDown={(e) => e.preventDefault()}
                 onFocus={() => dispatch({ type: 'selectRibbonTab', tab: tab.id })}
                 onClick={() => dispatch({ type: 'selectRibbonTab', tab: tab.id })}
-                className={`min-h-8 border-b-[3px] px-2.5 py-1 text-sm sm:px-3 ${
+                className={`min-h-8 border-b-[3px] px-2.5 py-1 text-sm sm:px-3 max-[600px]:px-1 ${
                   selected ? 'border-accent font-semibold' : 'border-transparent'
                 } ${
                   tab.contextual
@@ -114,7 +115,8 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
             );
           })}
         </div>
-        {activeTab === 'start' &&
+        {!writing &&
+          activeTab === 'start' &&
           state.view === 'journal' &&
           state.openJournal &&
           state.openJournal.status === 'draft' && <WritingStart />}
@@ -122,10 +124,12 @@ export function Ribbon({ fileButtonRef }: { fileButtonRef: React.RefObject<HTMLB
           type="button"
           aria-haspopup="dialog"
           disabled={state.creatingJournal !== null}
+          title="Vorlagen"
           onClick={() => dispatch({ type: 'openJournalTemplates' })}
           className="mb-1 ml-auto flex min-h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium text-accent-strong hover:bg-selected disabled:opacity-50"
         >
-          <LayoutTemplate aria-hidden="true" size={16} /> Vorlagen
+          <LayoutTemplate aria-hidden="true" size={16} />{' '}
+          <span className="max-[680px]:sr-only">Vorlagen</span>
         </button>
       </div>
       {/* Ausserhalb eines Journals hat «Start» keine Befehle: Die Suche steht in

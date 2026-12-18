@@ -317,7 +317,7 @@ function DotEvents({
         return void emit({
           type: 'update',
           version,
-          highlight: 'Neu sind Handyfotos, der Windows-Fokus und übersichtlichere Einstellungen.',
+          highlight: 'Meine Farbrosette kannst du unter «Einstellungen → Dot» ausprobieren.',
         });
       if (
         s.autoTerms &&

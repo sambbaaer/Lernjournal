@@ -113,6 +113,7 @@ describe('Abbildung der Inhalte', () => {
     expect(p.styles).toMatch(/w:styleId="Heading1"[\s\S]*?<w:name w:val="Heading 1"\/>/);
     expect(p.styles).toMatch(/w:styleId="Caption"[\s\S]*?<w:name w:val="caption"\/>/);
     expect(p.styles).toMatch(/<w:lang w:val="de-CH"/);
+    expect(p.styles).toContain('w:ascii="Calibri"');
   });
 
   it('Kopfblock: Name, Lehrbetrieb, Datum, Lehrjahr/Semester, Lernort, Kategorien, Schlagwörter', async () => {

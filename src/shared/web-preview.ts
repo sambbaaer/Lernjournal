@@ -22,6 +22,12 @@ export const WebPreviewUrl = z
     return url !== null && url.href === value && !url.username && !url.password;
   });
 
+// HTTP bleibt für gespeicherte Karten lesbar. Netzwerkzugriffe erfordern HTTPS.
+export const WebPreviewFetchUrl = WebPreviewUrl.refine((value) => {
+  const url = webUrl(value);
+  return url?.protocol === 'https:' && !url.port;
+});
+
 export const WebPreviewSchema = z.strictObject({
   url: WebPreviewUrl,
   title: z.string().max(WEB_TITLE_MAX),

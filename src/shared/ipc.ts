@@ -46,7 +46,7 @@ import {
   PhotoInboxStateSchema,
   PhotoInboxSuggestionId,
 } from './photo-inbox';
-import { WebPreviewResponse, WebPreviewUrl } from './web-preview';
+import { WebPreviewResponse, WebPreviewFetchUrl } from './web-preview';
 
 const TaxonomyId = z.uuid();
 
@@ -367,7 +367,7 @@ export const ipcContract = {
 
   // --- Journal-Verknüpfungen (AJ-10) ---
   'weblink:preview': {
-    request: z.strictObject({ url: WebPreviewUrl, kind: z.enum(['page', 'image']) }),
+    request: z.strictObject({ url: WebPreviewFetchUrl, kind: z.enum(['page', 'image']) }),
     response: WebPreviewResponse,
   },
   // Verknüpfungen in beiden Richtungen + Rückverweise aus dem Text

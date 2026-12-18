@@ -29,6 +29,7 @@ export class WindowsShell {
   private progress = -1;
   private readonly installed: boolean;
   private readonly timer: WritingTimer;
+  private ticker?: ReturnType<typeof setInterval>;
   readonly native;
   constructor(
     distribution: Distribution,
@@ -53,10 +54,7 @@ export class WindowsShell {
     win.webContents.on('did-start-loading', () => this.fullScreen(false));
     // Nur das tatsächliche Hauptfenster darf Taskleiste und Startaktionen
     // erhalten. Beim Export existieren weitere, unsichtbare Fenster.
-    const ticker = setInterval(() => this.timer.tick(), 500);
-    ticker.unref();
     win.once('closed', () => {
-      clearInterval(ticker);
       this.win = undefined;
       this.timer.command({ action: 'stop' });
     });
@@ -146,6 +144,12 @@ export class WindowsShell {
     return this.timer.command(input);
   }
   private changed(s: TimerSnapshot) {
+    if (this.win && (s.mode === 'writing' || s.mode === 'break')) {
+      this.ticker ??= setInterval(() => this.timer.tick(), 500).unref();
+    } else if (this.ticker) {
+      clearInterval(this.ticker);
+      this.ticker = undefined;
+    }
     const change = s.mode !== this.previous;
     this.previous = s.mode;
     const w = this.win;

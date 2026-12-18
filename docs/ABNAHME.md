@@ -1,5 +1,32 @@
 # Lernjournal – P0-Abnahme (AJ-17)
 
+## Portable Testversion 0.5.3 vom 17.12.2026 · AJ-83 und AJ-84
+
+- `npm run check` mit 850 bestandenen Tests in 75 Dateien. Zwei LibreOffice-Gegenproben wurden mangels Installation übersprungen. Produktionsbuild erfolgreich.
+- 38 ausgewählte Electron-Tests in acht Dateien bestanden (P0, kompakte Ansicht, Dot, Leistung, Projekt, App-Rahmen, neues Journal, Windows). Zusätzliche Sichtkontrollen mit Beispieljournalen in Hell und Dunkel, bei 500 × 480 Pixeln und bei 150 % Dokumentzoom. Beim Scrollen bleibt das Menüband vor Dot. Die Startseite bestand die automatisierte axe-Prüfung in beiden Farbschemata und bei emulierten Kontrastfarben.
+- **Rosette.** Der Leerlaufeffekt übersteuerte im Browser die animierten SVG-Transformationen. Bei 88 px Figurengrösse blieb Cyan in der geöffneten Rosette etwa 53 px gross, während Schwarz auf 30 px schrumpfte. Jetzt haben alle vier Punkte in dieser Phase 30 px Durchmesser. Ein Electron-Test prüft die tatsächlich gerenderten Transformationen bei 0° und 30°, das Funkeln und die Rückkehr zum Farbspiel in allen drei Intensitätsstufen. Auch der direkte Endzustand bei reduzierter Bewegung, ein Abbruch und die Steinschleuder sind abgedeckt.
+- Offline-Selbsttests bestanden. Geprüft wurden das entpackte Programm mit `fuses,create,reopen` und die portable EXE direkt mit `create,reopen --expect-distribution portable`. Die unsignierte Testdatei liegt unter `dist/test-0.5.3/Lernjournal-Portable-0.5.3.exe`. Keine Store-Einreichung.
+
+## Version 0.5.2 vom 17.12.2026 · AJ-79 bis AJ-82
+
+- **Electron unter Windows.** Insgesamt 139 verschiedene Tests bestanden. Im Gesamtlauf bestanden 135 von 139. Vier Fälle betrafen eine überholte Scroll-Erwartung für das kürzere Kontextmenü, die bisherige HTTP-Vorschau und zwei Barrierefreiheitsprüfungen für denselben zu kleinen Link. Die Klickfläche wurde vergrössert. Tests unterscheiden jetzt zwischen 720 und 560 px Höhe bei 200 % Zoom sowie zwischen HTTP-Textlink und offline eingefügter HTTPS-Karte. Anschliessend bestanden alle 44 erneut ausgeführten Tests, einschliesslich dieser vier Fälle.
+- `npm run check` bestanden. 75 Testdateien mit 848 bestandenen Tests. Die zwei Gegenproben mit LibreOffice sind mangels Installation übersprungen. Produktionsbuild erfolgreich. Vite meldet weiterhin grosse JavaScript-Dateien für die Hauptanwendung und das separat geladene HEIC-Modul.
+- **Exportvergleich mit 0.5.1.** Gleiches Testjournal «Druckbogen» mit einem Absatz in beiden Versionen als DOCX und PDF exportiert. `word/styles.xml` ist bytegleich (Calibri, SHA-256 `2da6d3c63dd7396e4a3c67b6d74eed98cf79493f31b7fc999416d94f29dfbbf0`). Im PDF stimmen die BaseFont-Namen nach Entfernen der Teilmengenpräfixe überein (ArialMT, SegoeUI-Bold, SegoeUI). Zusätzlich prüfen automatisierte Tests die Word-Formatvorlagen und die PDF-Druckschriften.
+- **Oberfläche.** Windows meldet Segoe UI Variable Text mit 14/20 px in Titelleiste, Navigation und Menüs, 16 px im Editor und Segoe UI Variable Display für Startfrage und Fachbuchtitel. Gemessene Radien 4 px für Suche und Schaltflächen, 8 px für Startkarte und Kontextmenü. Fenster ab 500 × 480, Doppelklick, Tastatur, Menüebenen, Kontrastemulation, Speichern und das Einfügen von Bild und Tabelle bei laufender üK-Schreibzeit geprüft.
+- **Lokale Zeitmessung.** Drei Starts mit einem vorbereiteten Projekt aus 100 Textjournalen ergaben 1392, 1405 und 1425 ms bis zum angezeigten Entwurf auf der Startseite (inklusive Electron und Playwright). Listenansicht 101, 84 und 86 ms, erster Eintrag 133, 109 und 116 ms. Die Werte hängen von Gerät und Auslastung ab. `e2e/performance.test.mjs` prüft mit 105 Einträgen die erste Anzeige, die Filterung, den Fokus beim Nachladen und das verzögerte Laden der Dialoge. `windows-shell.test.ts` prüft den inaktiven und laufenden Timer.
+- **Paket.** Lokaler x64-Store-Build 0.5.2.0 mit konfigurierter Windows-Fokus-Freigabe. `npm run verify:store` und Offline-Selbsttest der entpackten Anwendung mit `fuses,create,reopen` bestanden. Die vier Windows-Vorschaubilder wurden aktualisiert. Das MSIX ist für die Signatur im Store vorgesehen. Keine Einreichung.
+- Offen bleiben Windows-Fokus im [installierten MSIX](PLAN-WINDOWS-INTEGRATION.md), Andocken, Mica, echte Windows-Skalierung und Kontrastdesigns, Touch, NVDA und Sichtprüfung in Word 365.
+
+## Version 0.5.1 vom 17.12.2026 · AJ-76 bis AJ-78
+
+- `npm run check` bestanden. 74 Testdateien mit 844 bestandenen Tests. Die zwei LibreOffice-Gegenproben wurden mangels LibreOffice übersprungen.
+- Electron unter Windows, insgesamt 138 verschiedene Tests bestanden. Im ersten Lauf bestanden 135 von 136. Der Rechtsklick bei 200 % Zoom zielte ausserhalb des sichtbaren Absatzes. Nach Umstellung auf einen Klick direkt im Absatz bestanden alle 49 erneut ausgeführten Tests. Zwei neue Tests in `e2e/compact.test.mjs` sowie die vier Speichertests mit ergänzter Kontrolle bei 760 × 480 bestanden separat.
+- Doppelklick bei 760, 960 und 1280 Pixeln, QV-Vormerkung, Auswahl bei emulierten Kontrastfarben, Archivieren und Wiederherstellen bei 150 % App-Zoom. Während der üK-Schreibzeit wurden ein Bild mit Legende und eine Tabelle eingefügt, die Positionen von Speicherstatus und Zeichenzähler bei Pause und Fortsetzung geprüft. F6 erreicht das Menüband.
+- Lokaler Store-Build mit konfigurierter Fokus-Freigabe. `npm run verify:store` und der Offline-Selbsttest des entpackten Programms mit `fuses,create,reopen` bestanden.
+- Offen sind der [Gerätetest mit installiertem MSIX](PLAN-WINDOWS-INTEGRATION.md), echte 200 % Windows-Skalierung, Kontrastdesigns, Touch und NVDA. Keine Einreichung.
+
+## Ursprüngliche P0-Abnahme
+
 Stand: 2026-11-24, Version 0.1.0. Massgeblich sind die elf Punkte der SPEC «P0-Abnahme». Dieses Dokument hält fest, **womit** jeder Punkt automatisch nachgewiesen ist und **was noch von Hand** geprüft werden muss. Es steht nur drin, was ein Test oder ein CI-Lauf tatsächlich belegt.
 
 **Ergebnis:** Alle 11 Punkte sind im automatisierten Teil bestanden – unter Linux lokal und auf `windows-latest` in der GitHub-CI (Jobs `windows` und `paket`). **Offen** sind die manuellen Prüfungen (Checkliste unten) und der **Pilot** mit 3–5 Lernenden ([PILOT.md](PILOT.md)). Erst danach gilt AJ-17 als ganz abgeschlossen.

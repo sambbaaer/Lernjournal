@@ -63,6 +63,13 @@ test('Editor: Markierung als Schlagwort, im Fachbuch suchen, Format und Tabelle'
     await page.evaluate(() => document.activeElement?.getAttribute('role')?.startsWith('menuitem')),
     true,
   );
+  await m.getByRole('menuitem', { name: 'Einfügen', exact: true }).press('ArrowRight');
+  await menu('Einfügen').getByRole('menuitem', { name: 'Baustein' }).press('ArrowRight');
+  await menu('Baustein').getByRole('menuitem', { name: 'Rechenblock' }).waitFor();
+  await page.keyboard.press('ArrowLeft');
+  await menu('Baustein').waitFor({ state: 'detached' });
+  await page.keyboard.press('ArrowLeft');
+  await menu('Einfügen').waitFor({ state: 'detached' });
   await page.keyboard.press('Escape');
   await m.waitFor({ state: 'detached' });
   assert.equal(await page.evaluate(() => !!document.activeElement?.closest('.lj-editor')), true);
@@ -144,26 +151,42 @@ test('200 % Zoom: Menü bleibt im Fenster und lässt sich bis zum letzten Eintra
   try {
     await page.getByRole('row', { name: /Farbmessung am Leitstand/ }).dblclick();
     const ed = firstEditor();
-    const box = await ed.locator('p').first().boundingBox();
-    await page.mouse.click(box.x + 10, box.y + box.height / 2, { button: 'right' });
-    const m = menu('Journal bearbeiten');
-    await m.waitFor();
-    const fits = await m.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      return { inside: r.top >= 0 && r.bottom <= innerHeight, scrollable: el.scrollHeight > el.clientHeight };
-    });
-    assert.equal(fits.inside, true, 'Menü ragt aus dem Fenster');
-    assert.equal(fits.scrollable, true, 'Menü ist bei 200 % nicht scrollbar');
-    // Ende springt zum letzten Eintrag, der dabei sichtbar wird
-    await page.keyboard.press('End');
-    const last = m.locator(':scope > [role^="menuitem"]').last();
-    assert.equal(await last.evaluate((el) => el === document.activeElement), true);
-    await last.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      if (r.bottom > innerHeight || r.top < 0) throw new Error('letzter Eintrag nicht sichtbar');
-    });
-    await page.keyboard.press('Escape');
-    await m.waitFor({ state: 'detached' });
+    // Das kompakte Menü passt jetzt bei 720 px Höhe. Im kleineren
+    // Fenster muss auch ein überlanges Menü bedienbar bleiben.
+    for (const height of [720, 560]) {
+      await app.evaluate(
+        ({ BrowserWindow }, h) => BrowserWindow.getAllWindows()[0].setContentSize(1280, h),
+        height,
+      );
+      await page.waitForFunction((h) => Math.abs(innerHeight - h / 2) < 3, height);
+      // Bei 200 % liegt der erste Absatz je nach Fensterhöhe unter dem
+      // sichtbaren Bereich. Playwright scrollt das Klickziel zuerst ins Bild.
+      await ed
+        .locator('p')
+        .first()
+        .click({ button: 'right', position: { x: 10, y: 8 } });
+      const m = menu('Journal bearbeiten');
+      await m.waitFor();
+      const fits = await m.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          inside: r.top >= 0 && r.bottom <= innerHeight,
+          scrollable: el.scrollHeight > el.clientHeight,
+        };
+      });
+      assert.equal(fits.inside, true, 'Menü ragt aus dem Fenster');
+      assert.equal(fits.scrollable, height === 560, `Unerwartete Menühöhe bei ${height} px`);
+      // Ende springt zum letzten Eintrag, der dabei sichtbar wird
+      await page.keyboard.press('End');
+      const last = m.locator(':scope > [role^="menuitem"]').last();
+      assert.equal(await last.evaluate((el) => el === document.activeElement), true);
+      await last.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.bottom > innerHeight || r.top < 0) throw new Error('letzter Eintrag nicht sichtbar');
+      });
+      await page.keyboard.press('Escape');
+      await m.waitFor({ state: 'detached' });
+    }
   } finally {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1));
   }

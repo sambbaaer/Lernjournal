@@ -18,6 +18,12 @@ test('Dot: dezentes CMY bei «Lebendig», Schreib-Peek mit Zeichenanzahl und eig
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const ask = question(page);
     await ask.waitFor();
+    await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
+    assert.match(
+      await page.locator('.home-greeting').evaluate((el) => getComputedStyle(el).fontFamily),
+      /Georgia/,
+    );
+    assert.equal(await page.locator('.lj-dot').count(), 1);
     assert.match(await ask.getByRole('button', { pressed: true }).textContent(), /^Standard/);
     assert.deepEqual(await runAxe(page), []);
     if (process.env.LJ_SCREENSHOTS)
@@ -51,6 +57,10 @@ test('Dot: dezentes CMY bei «Lebendig», Schreib-Peek mit Zeichenanzahl und eig
     if (process.env.LJ_SCREENSHOTS)
       await page.screenshot({ path: process.env.LJ_SCREENSHOTS + '/dot-cmy.png' });
     await pose(false);
+    const anchor = await page.locator('.home-dot-anchor').boundingBox();
+    const figure = await dot.boundingBox();
+    assert.ok(Math.abs(anchor.x - figure.x) < 2 && Math.abs(anchor.y - figure.y) < 2);
+    assert.equal(await page.locator('.lj-dot').count(), 1);
     await nav(page, 'Journale');
     await dot.waitFor();
     await page.getByText(/Suchst du einen Entwurf/).waitFor();
@@ -163,11 +173,54 @@ test('Dot fragt auch alte Profile derselben Version und respektiert «Aus» beim
     await page.reload();
     await page.locator('.home-view').waitFor();
     assert.equal(await page.getByTestId('dot-dock').count(), 0);
+    assert.equal(await page.locator('.home-dot-anchor').count(), 0);
+    await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
     await nav(page, 'Einstellungen');
     await settingsTab(page, 'Dot');
     assert.equal(await page.getByRole('radio', { name: /^Aus/ }).isChecked(), true);
   } finally {
     await app.close();
+  }
+});
+
+test('Dots Sprechblase ersetzt die Startfrage bis zum Schliessen oder Ausblenden', async (t) => {
+  const { app, page } = await launchApp();
+  t.after(() => app.close());
+  page.setDefaultTimeout(12000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await question(page)
+    .getByRole('button', { name: /Lebendig/ })
+    .click();
+  const dot = page.getByTestId('dot-button');
+  const heading = page.getByRole('heading', { name: 'Was hast du heute gelernt?' });
+  const bubble = page.locator('.home-welcome').getByRole('status');
+  const close = bubble.getByRole('button', { name: 'Hinweis von Dot schliessen' });
+  for (const width of [1400, 620]) {
+    await page.setViewportSize({ width, height: 800 });
+    await dot.waitFor();
+    const before = await heading.boundingBox();
+    assert.ok(before.width > 1);
+    await dot.click();
+    await close.waitFor();
+    const box = await bubble.boundingBox();
+    if (process.env.LJ_SCREENSHOTS)
+      await page.screenshot({
+        path: process.env.LJ_SCREENSHOTS + '/start-sprechblase-' + width + '.png',
+        scale: 'css',
+      });
+    assert.equal(await page.locator('.lj-dot-bubble').count(), 1);
+    assert.ok((await heading.boundingBox()).width <= 1);
+    assert.ok(
+      Math.abs(box.x - before.x) < 2 && Math.abs(box.y - before.y) < 2,
+      JSON.stringify({ before, box }),
+    );
+    assert.ok(
+      box.x + box.width <= width && box.y + box.height <= (await page.locator('.home-intro').boundingBox()).y,
+    );
+    assert.equal(await bubble.evaluate((el) => el.scrollWidth <= el.clientWidth), true);
+    if (width === 1400) await close.click();
+    await bubble.waitFor({ state: 'detached' });
+    assert.ok((await heading.boundingBox()).width > 1);
   }
 });
 
@@ -189,7 +242,10 @@ test('Ein unterdrückter Fachbegriff bleibt für den nächsten Start verfügbar'
     const seen = () => page.evaluate(() => localStorage.getItem('lj-dot-term'));
     assert.equal(await seen(), null);
     await page.reload();
-    await page.getByText(/Fachbegriff des Tages.*Makulatur/).waitFor();
+    await page
+      .locator('.home-welcome')
+      .getByText(/Fachbegriff des Tages.*Makulatur/)
+      .waitFor();
     assert.ok(await seen());
   } finally {
     await app.close();
@@ -263,6 +319,64 @@ test('Dot schlägt verwandte Journale und Themen vor und übernimmt die Verknüp
   }
 });
 
+test('Rosette dreht drei Farbkreise unabhängig vom CMY-Leerlauf und respektiert reduzierte Bewegung', async (t) => {
+  const { app, page } = await launchApp();
+  t.after(() => app.close());
+  page.setDefaultTimeout(8000);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await question(page)
+    .getByRole('button', { name: /^Lebendig/ })
+    .click();
+  await nav(page, 'Einstellungen');
+  await settingsTab(page, 'Dot');
+  const rose = page.getByRole('button', { name: 'Rosette', exact: true });
+  const svg = page.getByTestId('dot-button').locator('svg');
+  for (const intensity of ['Dezent', 'Deutlich', 'Aus']) {
+    await page.getByRole('button', { name: intensity, exact: true }).click();
+    await rose.click();
+    // Gemessene SVG-Matrizen statt Inline-Styles prüfen. CSS-Animationen können
+    // die vorgesehenen Transformationen im Browser überschreiben.
+    for (const angle of [0, 30]) {
+      await page.waitForFunction((degrees) => {
+        const svg = document.querySelector('[data-testid=dot-button] svg');
+        const matrix = (name) =>
+          new DOMMatrix(getComputedStyle(svg.querySelector('[data-part=' + name + ']')).transform);
+        if (Math.abs(matrix('body').a - 34 / 60) > 0.01) return false;
+        return ['ink-c', 'ink-m', 'ink-y'].every((part, i) => {
+          const m = matrix(part);
+          const a = ((degrees + i * 120) * Math.PI) / 180;
+          return (
+            Math.abs(Math.hypot(m.a, m.b) - 34 / 60) < 0.01 &&
+            Math.abs(m.e - 39.26 * Math.sin(a)) < 1 &&
+            Math.abs(m.f + 39.26 * Math.cos(a)) < 1
+          );
+        });
+      }, angle);
+    }
+    await page.waitForFunction(
+      () =>
+        getComputedStyle(document.querySelector('[data-testid=dot-button] [data-part=sparkles]')).opacity ===
+        '1',
+    );
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[data-testid=dot-button] svg').style.getPropertyValue('--dot-idle-ink') ===
+        'lj-dot-cmy',
+    );
+    assert.equal(
+      await svg.locator('[data-part=ink-c]').evaluate((el) => getComputedStyle(el).animationName),
+      intensity === 'Aus' ? 'none' : 'lj-dot-cmy',
+    );
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await rose.click();
+  assert.equal(await svg.evaluate((el) => el.getAnimations({ subtree: true }).length), 0);
+  assert.equal(
+    await svg.locator('[data-part=mouth-smirk]').evaluate((el) => getComputedStyle(el).opacity),
+    '1',
+  );
+});
+
 test('Dot lässt sich wie eine Steinschleuder aufziehen, prallt durchs Fenster und kehrt zurück', async () => {
   const { app, page } = await launchApp();
   try {
@@ -310,7 +424,7 @@ test('Dot lässt sich wie eine Steinschleuder aufziehen, prallt durchs Fenster u
       undefined,
       { timeout: 10000 },
     );
-    await dock.getByRole('status').waitFor({ state: 'visible' });
+    await page.locator('.home-hint').getByRole('status').waitFor({ state: 'visible' });
 
     const after = await dot.boundingBox();
     assert.ok(after, 'Dot-Button muss nach der Rückkehr wieder sichtbar sein');

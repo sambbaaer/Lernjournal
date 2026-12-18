@@ -99,7 +99,7 @@ export function SettingsPanel() {
           {writing.focusAvailable ? (
             <SettingSwitch
               title="Windows-Fokus in der Schreibzeit"
-              detail="Startet und beendet den Windows-Fokus zusammen mit deiner Schreibzeit."
+              detail="Startet den Fokus standardmässig mit der Schreibzeit. «Pause» beendet die eigene Fokussitzung, «Weiter» startet sie für die Restzeit neu. Schaltest du den Fokus in Windows aus, pausiert die Schreibzeit."
               checked={state.windowsFocus}
               onChange={(windowsFocus) => dispatch({ type: 'windowsSettings', change: { windowsFocus } })}
             />

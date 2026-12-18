@@ -170,9 +170,34 @@ Quellcode umgesetzt. Native Kompilierung, installierte Pakete, x360, Barrierefre
 | AJ-71 | Schreibzeit und Erinnerungen | F6 und Umschalt+F6 erreichen nur sichtbare Bereiche. Die Navigation bleibt ausserhalb des Editors verfügbar. Verlängerungen bleiben innerhalb von acht Stunden. Die Uhrzeit erscheint nur bei möglicher Windows-Planung. |
 | AJ-72 | Dot in den Einstellungen und auf der Startseite | Vorschau mit reduzierter Bewegung prüfen. Die Suche respektiert Ruhephasen. Nur gezeigte Tagesbegriffe zählen. Keine alten Hinweise nach einem Projektwechsel. |
 
-## Einstellungen und Dot (v1.36, Version 0.5.0)
+## Einstellungen, Dot und Schreibzeit (v1.36–1.37, Version 0.5.0)
 
 | ID | Funktion | Abnahme |
 | --- | --- | --- |
 | AJ-73 | Einstellungen übersichtlicher | Bereiche links, auf schmalen Fenstern oben. Einheitliche Karten, Zeilen und Schalter. Feineinstellungen von Dot eingeklappt. Der Farbfächer bleibt. Tastatur und axe geprüft. |
 | AJ-74 | Dot-Fehler | Aufwecken per Klick, keine hängenden Gesichter nach unterbrochenen Animationen oder abgebrochener Steinschleuder, Meilensteine bleiben bei offenem Export vorgemerkt, Vorschläge werden nicht per Doppelklick ungelesen übernommen, «Weiterschreiben» nennt den zuletzt bearbeiteten Entwurf, Feineinstellungen überstehen «Aus». |
+| AJ-75 | Rückmeldung von Windows-Fokus | Fokus pro Schreibzeit wählen, bei vorzeitigem Ausschalten der eigenen Sitzung die Restzeit behalten. «Weiter» startet den Fokus erneut. Fremde Sitzungen bleiben separat. [Geräteprüfung](PLAN-WINDOWS-INTEGRATION.md) im aktualisierten MSIX offen. |
+
+## Kompakte Oberfläche und Schreibzeit (v1.38, Version 0.5.1)
+
+| ID | Funktion | Abnahme |
+| --- | --- | --- |
+| AJ-76 | Journalliste | Stabile Auswahl bei Doppelklick, kontrastreiche Markierung, erkennbare inaktive Befehle, Filter und Zusatzaktionen bei wenig Platz aufklappbar. |
+| AJ-77 | Arbeitsfläche | Kompakter Journalkopf, Dot unter dem Schreibimpuls, Bereichsauswahl in schmalen Einstellungen, lesbare Monatsnamen und Farbreferenzen, grössere Klickflächen. Statusleiste mit eigener Fehlerzeile und Platz für die üK-Zeichenzahl. |
+| AJ-78 | Schreibzeit mit Werkzeugen | Navigation im Journal ausgeblendet, Menüband bleibt bedienbar. Startdialog erklärt «Einfügen». Bild, Legende und Tabelle bei laufender Zeit sowie F6 in beiden Richtungen prüfen. |
+
+## Windows-Oberfläche und Leistung (v1.39, Version 0.5.2)
+
+| ID | Funktion | Abnahme |
+| --- | --- | --- |
+| AJ-79 | Schrift und Geometrie | Segoe UI, angepasste Radien, Symbolstärken und Klickflächen. Schriften von Word und PDF mit 0.5.1 vergleichen. |
+| AJ-80 | Schmale Fenster und Kontextmenü | 500 × 480, Tastaturzugang zu Bausteinen, kontextabhängige Einträge, Zoom und Kontrast prüfen. |
+| AJ-81 | Leistung | Inaktive Timer vermeiden, Foto- und Zeichnungsdialoge bei Bedarf laden, mehr als 100 Journale mit Filter und Tastatur prüfen. |
+| AJ-82 | Datenschutz | Vorschauabruf nur über HTTPS, alte HTTP-Karten lesbar, Foto-Eingang dokumentiert. |
+
+## Persönliche Begrüssung und Rosette (v1.40, Testversion 0.5.3)
+
+| ID | Funktion | Abnahme |
+| --- | --- | --- |
+| AJ-83 | Begrüssung | Vorname in kursiver Georgia, Einstiegsfrage in Segoe UI. Eine Figur bei «Standard» und «Lebendig». Sprechblase anstelle der Frage, bis der Hinweis geschlossen wird oder abläuft. Schmale Fenster, Zoom, Scrollen, Tipps, Ziehen und «Aus» prüfen. |
+| AJ-84 | Rosette | Drei sich berührende Farbkreise mit 120° Abstand und gemeinsamer Drehung. Gleiches Verhalten bei Hintergrundfarben «Aus», «Dezent» und «Deutlich». Reduzierte Bewegung und Abbruch prüfen. |

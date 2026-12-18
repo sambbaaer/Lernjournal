@@ -1,7 +1,7 @@
 // Dialog «Weblink einfügen». Nur https/http-Adressen; «www.» wird ergänzt.
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { webUrl, WebPreviewUrl, type WebPreview } from '@shared/web-preview';
+import { webUrl, WebPreviewFetchUrl, type WebPreview } from '@shared/web-preview';
 import { loadWebPreview } from './web-preview';
 
 export function normalizeUrl(input: string): string | null {
@@ -40,23 +40,25 @@ export function LinkDialog({
     };
   }, []);
 
+  const normalized = normalizeUrl(value);
+  const cached = existingCard && normalized === existingCard.url ? existingCard : null;
+  const useCached =
+    cached &&
+    (!WebPreviewFetchUrl.safeParse(cached.url).success ||
+      cached.title ||
+      cached.description ||
+      cached.mediaId)
+      ? cached
+      : null;
+  const canPreview = !!useCached || !value.trim() || WebPreviewFetchUrl.safeParse(normalized).success;
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (pending.current) return;
     const url = normalizeUrl(value);
     if (!url) return setError('Bitte eine Webadresse eingeben, z. B. https://www.fogra.org');
-    if (!withPreview) return onSubmit(url, null);
-    if (!WebPreviewUrl.safeParse(url).success)
-      return setError(
-        'Für eine Vorschau braucht es eine Webadresse ohne Anmeldedaten und mit höchstens 2048 Zeichen.',
-      );
-    if (
-      existingCard?.url === url &&
-      (existingCard.title || existingCard.description || existingCard.mediaId)
-    ) {
-      onSubmit(url, existingCard);
-      return;
-    }
+    if (!withPreview || !canPreview) return onSubmit(url, null);
+    if (useCached) return onSubmit(url, useCached);
     setError(null);
     setLoading(true);
     const load = new AbortController();
@@ -106,8 +108,8 @@ export function LinkDialog({
         <label className="flex min-h-6 items-center gap-2 text-sm font-semibold">
           <input
             type="checkbox"
-            checked={withPreview}
-            disabled={loading}
+            checked={withPreview && canPreview}
+            disabled={loading || !canPreview}
             onChange={(event) => {
               setWithPreview(event.target.checked);
               setError(null);
@@ -118,7 +120,11 @@ export function LinkDialog({
           Als Vorschaukarte einfügen
         </label>
         <p id="link-preview-info" className="text-xs text-ink-muted">
-          Beim Übernehmen ruft Lernjournal die Webseite und ihr Vorschaubild ab, falls verfügbar.
+          {!canPreview
+            ? 'Nur als Link verfügbar. Neue Vorschauen brauchen HTTPS auf dem Standardport, ohne Anmeldedaten und mit höchstens 2048 Zeichen.'
+            : useCached
+              ? 'Die gespeicherte Vorschau bleibt erhalten.'
+              : 'Beim Übernehmen ruft Lernjournal die Webseite und ihr Vorschaubild über HTTPS ab, falls verfügbar.'}
         </p>
         {loading && (
           <p role="status" className="text-sm text-ink-muted">

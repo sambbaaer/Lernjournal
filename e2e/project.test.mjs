@@ -43,7 +43,8 @@ test('Erkannter OneDrive-Ordner zeigt einen neutralen Hinweis am Speicherort', a
     await page.getByLabel('Dein Name').fill('Lea Muster');
     await page.getByRole('button', { name: 'Weiter' }).click();
     await page.getByRole('button', { name: 'Lernjournal anlegen' }).click();
-    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+    await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
     assert.ok(existsSync(path.join(location, 'journal.sqlite')));
     assert.equal(await hint.count(), 0);
     await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
@@ -63,7 +64,8 @@ test('Startseite spricht Lea an und zeigt Journale nach Monat, Entwurf und Erinn
   const currentMonth = months.locator('[aria-current="date"]');
   const nav = page.getByRole('navigation', { name: 'Hauptnavigation' });
   try {
-    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+    await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
     await page.getByRole('heading', { name: 'Drei Fragen für deinen Lernbericht' }).waitFor();
     await currentMonth.getByText(/0 Einträge/).waitFor({ state: 'attached' });
     assert.equal(await months.getByRole('listitem').count(), 12);
@@ -136,7 +138,8 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
     assert.deepEqual(await runAxe(page), [], 'Schritt 3');
     await page.getByRole('button', { name: 'Lernjournal anlegen' }).click();
 
-    await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    await page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+    await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('data-accent'), 'petrol');
     for (const f of ['journal.sqlite', 'media', 'backups', 'exports', 'project.lock']) {
       assert.ok(existsSync(path.join(projectPath, f)), `${f} fehlt`);
@@ -150,7 +153,8 @@ test('Assistent: Standardwerte, Profil, Anlegen, Neustart öffnet das Projekt au
   // Neustart mit denselben Benutzerdaten: Projekt wird automatisch geöffnet
   const second = await launchApp({ withProject: false, dir });
   try {
-    await second.page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+    await second.page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+    await second.page.getByText('Hallo, Lea!', { exact: true }).waitFor();
     const newJournal = second.page.getByRole('button', { name: 'Neues Journal', exact: true });
     assert.equal(
       await newJournal.evaluate((button) => getComputedStyle(button).backgroundColor),

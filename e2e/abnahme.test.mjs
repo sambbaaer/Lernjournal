@@ -57,7 +57,8 @@ test('P0-1: Projekt mit Profil anlegen (Print vorgewählt, Lehrbeginn), Journal 
   await page.getByLabel(/Lehrbeginn/).fill('2025-08-04');
   await page.getByRole('button', { name: 'Weiter' }).click();
   await page.getByRole('button', { name: 'Lernjournal anlegen' }).click();
-  await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+  await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
 
   // Ein Klick auf «Neues Journal» (Startseite), dann nur noch den Titel tippen
   await page.getByRole('main').getByRole('button', { name: 'Neues Journal' }).click();
@@ -102,7 +103,8 @@ test('P0-2: drei Abschnitte, zwei Bilder mit Legenden, Lernort, Arbeitsdatum; Le
   // Neustart: Projekt öffnet von selbst, alles ist noch da
   await app.close();
   ({ app, page } = await launchApp({ dir, withProject: false }));
-  await page.getByRole('heading', { level: 1, name: 'Lea, was hast du heute gelernt?' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Was hast du heute gelernt?' }).waitFor();
+  await page.getByText('Hallo, Lea!', { exact: true }).waitFor();
   await nav('Journale').click();
   await page.getByRole('row', { name: /Farbmessung am Druckbogen/ }).dblclick();
   await editor('Reflexion').waitFor();

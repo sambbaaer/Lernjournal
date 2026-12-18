@@ -76,7 +76,7 @@ import {
   resolveAppFile,
   secureWebPreferences,
 } from './security';
-import { loadWindowBounds, saveWindowBounds, type WindowBounds } from './window-state';
+import { MIN_WIDTH, MIN_HEIGHT, loadWindowBounds, saveWindowBounds, type WindowBounds } from './window-state';
 
 // Während `npm run dev` setzt electron-vite diese Variable auf den Vite-Server.
 // Im fertigen Programm ist sie nicht gesetzt (und wird dann ignoriert).
@@ -715,13 +715,13 @@ function createMainWindow() {
       : {}),
     width: savedBounds.width,
     height: savedBounds.height,
-    minWidth: 760,
-    minHeight: 480,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
     titleBarStyle: windows ? 'hidden' : 'default',
     titleBarOverlay: windows ? titleBarOverlay() : false,
     ...(windows ? { backgroundMaterial: 'mica' as const } : {}),
     show: false, // erst zeigen, wenn fertig gezeichnet → kein weisses Aufblitzen
-    backgroundColor: '#f3efe9',
+    backgroundColor: windows ? '#00000000' : '#f3efe9',
     webPreferences: secureWebPreferences(preloadPath),
   });
   desktop.attach(win);

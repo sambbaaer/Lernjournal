@@ -40,6 +40,8 @@ import { countTextStats } from '../dot/dot-preferences';
 import { SectionEditor } from '../editor/SectionEditor';
 import { registerSaveNow, saveOnUnmount } from '../editor/save-registry';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
+import { useCompact } from '../shell/use-compact';
+import { MoreActions } from './MoreActions';
 import { deleteJournal, displayTitle, duplicateJournal, formatDate, setJournalStatus } from './actions';
 import { StatusBadge } from './StatusBadge';
 import { JournalDetails } from './JournalDetails';
@@ -80,6 +82,7 @@ const actionButton =
   'inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-hover';
 
 export function JournalDocument({ journal }: { journal: JournalDetail }) {
+  const { ref: actionsRef, compact } = useCompact(720);
   const { state, dispatch } = useApp();
   const { registerWritingStats, registerJournalText } = useDot();
   const isUek = Boolean(journal.uek);
@@ -382,7 +385,7 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
           </span>
           {isPristine && <span>· Wird zum Entwurf, sobald du etwas schreibst.</span>}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div ref={actionsRef} className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-2">
           <button
             type="button"
             className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md border px-3 py-1.5 text-sm font-semibold ${
@@ -435,52 +438,54 @@ export function JournalDocument({ journal }: { journal: JournalDetail }) {
             aria-label="Journal-Aktionen"
             className="flex items-center border-l border-border-subtle pl-1"
           >
-            {!isUek && (
-              <>
-                <button
-                  type="button"
-                  className={actionButton}
-                  aria-label="Als Vorlage speichern"
-                  data-command="save-template"
-                  title="Als Vorlage speichern"
-                  aria-haspopup="dialog"
-                  onClick={() => setSavingTemplate(sectionsRef.current)}
-                >
-                  <LayoutTemplate aria-hidden="true" size={16} />
-                </button>
-                <button
-                  type="button"
-                  className={actionButton}
-                  aria-label="Duplizieren"
-                  title="Duplizieren"
-                  onClick={() => void duplicateJournal(dispatch, journal.id)}
-                >
-                  <Copy aria-hidden="true" size={16} />
-                </button>
-                {journal.status !== 'archived' && (
+            <MoreActions compact={compact && !isUek}>
+              {!isUek && (
+                <>
                   <button
                     type="button"
                     className={actionButton}
-                    aria-label="Archivieren"
-                    title="Archivieren"
-                    onClick={async () => {
-                      if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
-                    }}
+                    aria-label="Als Vorlage speichern"
+                    data-command="save-template"
+                    title="Als Vorlage speichern"
+                    aria-haspopup="dialog"
+                    onClick={() => setSavingTemplate(sectionsRef.current)}
                   >
-                    <Archive aria-hidden="true" size={16} />
+                    <LayoutTemplate aria-hidden="true" size={16} />
                   </button>
-                )}
-              </>
-            )}
-            <button
-              type="button"
-              className={actionButton}
-              aria-label="Löschen"
-              title="Löschen"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 aria-hidden="true" size={16} />
-            </button>
+                  <button
+                    type="button"
+                    className={actionButton}
+                    aria-label="Duplizieren"
+                    title="Duplizieren"
+                    onClick={() => void duplicateJournal(dispatch, journal.id)}
+                  >
+                    <Copy aria-hidden="true" size={16} />
+                  </button>
+                  {journal.status !== 'archived' && (
+                    <button
+                      type="button"
+                      className={actionButton}
+                      aria-label="Archivieren"
+                      title="Archivieren"
+                      onClick={async () => {
+                        if (await flush()) void setJournalStatus(dispatch, journal.id, 'archived');
+                      }}
+                    >
+                      <Archive aria-hidden="true" size={16} />
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                className={actionButton}
+                aria-label="Löschen"
+                title="Löschen"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Trash2 aria-hidden="true" size={16} />
+              </button>
+            </MoreActions>
           </div>
         </div>
         {isCompleted && (

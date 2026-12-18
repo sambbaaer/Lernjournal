@@ -266,9 +266,7 @@ export function AppShell({ version, variant = null }: { version: string | null; 
             />
           ) : (
             <>
-              <div hidden={quiet}>
-                <Ribbon fileButtonRef={fileButtonRef} />
-              </div>
+              <Ribbon fileButtonRef={fileButtonRef} />
               {/* Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) und Opt-in Journal-Erinnerung */}
               {!writing && (
                 <>

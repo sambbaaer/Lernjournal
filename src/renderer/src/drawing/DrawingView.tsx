@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { PencilRuler } from 'lucide-react';
 import { DrawingSceneSchema } from '@shared/drawing';
-import { DrawingEditor } from './DrawingEditor';
+import { DrawingEditor } from '../editor/lazy-dialogs';
 import { DrawingSvg } from './DrawingSvg';
 
 export function DrawingView({ node, updateAttributes, selected, editor, getPos }: NodeViewProps) {

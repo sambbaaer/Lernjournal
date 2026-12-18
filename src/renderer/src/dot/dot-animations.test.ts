@@ -3,6 +3,21 @@ import { DOT_ANIMATIONS, dotSequence, sequenceDuration } from './dot-animations'
 import { DOT_EXPRESSIONS, DOT_POSES } from './dot-rig';
 
 describe('Dot-Animationen', () => {
+  it('dreht drei sich berührende, gleich grosse Farbkreise um den schwarzen Punkt', () => {
+    const { steps } = dotSequence('rosette', 'stolz', DOT_POSES.neutral);
+    const open = steps.filter(({ pose }) => pose.ink.c.d > 30);
+    expect(open).toHaveLength(2);
+    for (const { pose } of open) {
+      const colors = [pose.ink.c, pose.ink.m, pose.ink.y];
+      for (const [index, color] of colors.entries()) {
+        expect(color.s).toBe(pose.body.sx);
+        expect(color.d * Math.sqrt(3)).toBeCloseTo(120 * color.s);
+        expect((colors[(index + 1) % 3]!.a - color.a + 360) % 360).toBe(120);
+      }
+    }
+    expect(open[1]!.pose.ink.c.a - open[0]!.pose.ink.c.a).toBe(30);
+  });
+
   it('liefert für jede Animation und jeden Startausdruck gültige Schritte', () => {
     for (const name of DOT_ANIMATIONS) {
       for (const from of DOT_EXPRESSIONS) {

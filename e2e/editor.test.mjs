@@ -113,8 +113,13 @@ test('Weblink: www-Adresse wird zu https, unzulässige Adressen werden abgelehnt
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
   await dialog.getByText('Bitte eine Webadresse eingeben').waitFor();
   assert.deepEqual(await runAxe(page), [], 'Linkdialog');
-  await dialog.getByLabel('Adresse').fill('www.fogra.org');
   const preview = dialog.getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' });
+  await dialog.getByLabel('Adresse').fill('http://example.org');
+  assert.equal(await preview.isDisabled(), true);
+  assert.equal(await preview.isChecked(), false);
+  await dialog.getByText(/Neue Vorschauen brauchen HTTPS/).waitFor();
+  await dialog.getByLabel('Adresse').fill('www.fogra.org');
+  assert.equal(await preview.isEnabled(), true);
   assert.equal(await preview.isChecked(), true);
   await preview.uncheck();
   await dialog.getByRole('button', { name: 'Übernehmen' }).click();
@@ -210,10 +215,27 @@ test('Weblink-Karte übernimmt Seitendaten und Bild, bleibt offline gespeichert 
   await ribbon().getByRole('button', { name: 'Weblink' }).click();
   await dialog().getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' }).check();
   await dialog().getByLabel('Adresse').fill('http://localhost/offline');
+  assert.equal(
+    await dialog().getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' }).isDisabled(),
+    true,
+  );
   await waitForNewSave(page, () => dialog().getByRole('button', { name: 'Übernehmen' }).click());
-  await card().getByText('http://localhost/offline', { exact: true }).waitFor();
+  assert.equal(await card().count(), 0);
+  const plain = editor('Durchführung').locator('a[href="http://localhost/offline"]');
+  await plain.waitFor();
+  assert.ok((await plain.boundingBox()).height >= 24);
+  assert.deepEqual(await runAxe(page), [], 'HTTP-Textlink');
+
+  // Ein nicht erreichbares HTTPS-Ziel liefert weiterhin eine lokale Karte ohne Bild.
+  await editor('Durchführung').press('Control+End');
+  await tab('Einfügen').click();
+  await ribbon().getByRole('button', { name: 'Weblink' }).click();
+  await dialog().getByLabel('Adresse').fill('https://localhost/offline');
+  await dialog().getByRole('checkbox', { name: 'Als Vorschaukarte einfügen' }).check();
+  await waitForNewSave(page, () => dialog().getByRole('button', { name: 'Übernehmen' }).click());
+  await card().getByText('https://localhost/offline', { exact: true }).waitFor();
   assert.equal(await card().locator('img').count(), 0);
-  assert.equal(await editor('Durchführung').locator('a[href$="/offline"]').count(), 0);
+  assert.equal(await editor('Durchführung').locator('a[href="https://localhost/offline"]').count(), 0);
 });
 
 test('Strg+S speichert sofort; Dokumentansicht mit Inhalt ist barrierefrei', async () => {

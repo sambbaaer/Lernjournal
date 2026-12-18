@@ -4,6 +4,10 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 
 **Status:** Phase 0, Grundgerüst (AJ-01) und Office-ähnliche Oberfläche (AJ-02), Datenbank (AJ-04) und Projekte mit Einrichtungsassistent (AJ-03) Journalverwaltung (AJ-05), Texteditor (AJ-06), Bilder mit Legenden (AJ-07) und absturzsicheres Speichern (AJ-08) sowie Kategorien und Schlagwörter (AJ-09), Journal-Verknüpfungen (AJ-10), das Fachbuch mit Volltextsuche (AJ-11) der Word-Export einzelner Journale (AJ-12) und mehrerer Journale in einem Dokument mit Titelseite und Inhaltsverzeichnis (AJ-13) sowie die geprüfte Projektübergabe als `.ajournal`-Datei für den Umzug auf einen anderen Computer (AJ-14) automatische Sicherungen mit Wiederherstellung und Erinnerung an eine Kopie ausserhalb des Computers (AJ-15) sowie die Paketierung für Windows mit Offline-Selbsttest (AJ-16) und die Verteilung über den Microsoft Store als MSIX plus portable EXE (AJ-16b) fertig. Die P0-Abnahme (AJ-17) ist im automatisierten Teil bestanden ([docs/ABNAHME.md](docs/ABNAHME.md)); offen sind manuelle Prüfungen und der Pilot mit Lernenden ([docs/PILOT.md](docs/PILOT.md)). Start: siehe [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md). **Produktname:** Lernjournal, neutrale Marke.
 
+**Testversion 0.5.3** bringt die persönliche Begrüssung in Georgia zurück. Bei «Standard» und «Lebendig» sitzt Dot direkt neben der Anrede. Solange Dot spricht, ersetzt die Sprechblase die Einstiegsfrage. «Einstellungen → Dot → Ausprobieren → Rosette» zeigt die überarbeitete Bewegung. Word- und PDF-Schriften bleiben unverändert.
+
+**Version 0.5.2** unterstützt Fenster ab 500 × 480 logischen Pixeln. Im Editor findest du beim Rechtsklick «Verknüpfen» und «Einfügen». Die Journalliste zeigt zuerst 100 Treffer und durchsucht beim Filtern alle Einträge. Word und PDF behalten ihre bisherigen Schriften. [Neuerungen und Prüfschritte](docs/store/0.5.2.md)
+
 ## Installation und Build
 - **Für Lernende:** Lernjournal lässt sich ohne Adminrechte aus dem **Microsoft Store** installieren. Ist der Store gesperrt: `Lernjournal-Portable-<Version>.exe` ohne Installation. Der NSIS-Installer `Lernjournal-Setup-<Version>.exe` bleibt als Testinstaller bzw. für die Schul-IT. Daten liegen im selbst gewählten Projektordner; Deinstallieren löscht ihn nie. Windows 10/11, x64.
 - **Für Schul-IT und Lehrbetriebe:** [docs/IT-MERKBLATT.md](docs/IT-MERKBLATT.md) (Speicherorte, optionale Weblink-Vorschauen, Signaturstatus, Freigabe auf verwalteten Geräten).
@@ -12,7 +16,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 ## Fixe Entscheidungen
 
 - Die Startseite spricht Lernende mit Vornamen an und zeigt einen Schreibimpuls, den letzten Entwurf und die Einträge der letzten zwölf Monate anhand der Arbeitsdaten. Die freiwillige Erinnerung lässt sich dort direkt einstellen.
-- Die Lieblingsfarbe aus dem Einrichtungsassistenten lässt sich unter «Einstellungen → Allgemein» als Akzentfarbe ändern. Dort stehen zwölf Bildschirmannäherungen mit Pantone-C-Referenzen zur Wahl. Standard ist der vom Logo abgeleitete Akzent «PMS 7609 C».
+- Die Lieblingsfarbe aus dem Einrichtungsassistenten lässt sich unter «Einstellungen → Allgemein» als Akzentfarbe ändern. Dort stehen 22 Bildschirmannäherungen mit Pantone-C-Referenzen zur Wahl. Standard ist der vom Logo abgeleitete Akzent «PMS 7609 C».
 - Electron, React, TypeScript, Tiptap, SQLite (`node:sqlite`), Tailwind CSS, `docx`, electron-builder.
 - Verteilung über den Microsoft Store (MSIX) und als portable EXE, NSIS-Installer als Testinstaller; offline-first, ohne Konto, Server oder KI.
 - Vier Journalvorlagen mit frei editierbarem Rich Text. «Neues Journal» und Strg+N legen einen Lernbericht an. Im Menüband «Vorlagen» stehen zusätzlich ein freier Eintrag, Maschinenwerte und ein Arbeitsablauf bereit.
@@ -21,7 +25,7 @@ Offlinefähige Windows-Desktop-App für Lernende Medientechnolog*innen EFZ zum F
 - «Gespeichert» in der Statusleiste zeigt den bestätigten Speicherstand an und öffnet die Liste der Projektsicherungen zur Wiederherstellung. Daneben steht ein Word-typischer Dokument-Zoom (`80–150 %`, `Strg+Mausrad`, `Strg++`/`Strg+-`/`Strg+0`).
 - Optionale, konfigurierbare Windows-11-Erinnerung (Opt-in im Einrichtungsassistenten und in den Einstellungen, Standard 30 Tage) mit «Neues Journal» und «Später» in der installierten App.
 - Freihandzeichnen mit Stift und Radierer, Vollbild für Zeichnungen und Fotobeschriftungen (`F11`).
-- Schreibzeit mit Pause und Restzeit, lokale Hinweise von Dot («Lebendig», «Standard», «Nur Meilensteine» oder «Aus»). Unter «Einstellungen → Allgemein» zeigt «Lebendig» eine Vorschau der drei Druckfarben.
+- In der Schreibzeit bleibt das Menüband für Text, Fotos, Zeichnungen und Tabellen verfügbar. Die Seitennavigation im Journal und Erinnerungen pausieren. Die Statusleiste zeigt Restzeit und Pausensteuerung. Lokale Hinweise von Dot («Lebendig», «Standard», «Nur Meilensteine» oder «Aus»). Unter «Einstellungen → Dot» zeigt «Lebendig» eine Vorschau der drei Druckfarben.
 - Installierte Windows-App mit Sprungliste, Taskleistensteuerung und Importvorschau per Doppelklick auf `.ajournal`. Stand und Geräteprüfung im [Windows-Plan](docs/PLAN-WINDOWS-INTEGRATION.md).
 - Lokaler Projektordner; vollständiger portabler `.ajournal`-ZIP-Export.
 - Vier Exportkarten führen zu PDF und bearbeitbarem Word für «QV-Abgabe», «Fachbuch», «Eigene Auswahl» und «üK-Arbeit». Die QV-Abgabe übernimmt die vorgemerkten Lernberichte.

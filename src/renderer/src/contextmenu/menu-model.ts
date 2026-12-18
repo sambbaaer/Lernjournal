@@ -237,13 +237,20 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
   const q = quoteSelection(s.selection);
   const entries: MenuEntry[] = [
     ...spellingEntries(s.info, act),
-    item(act, 'cut', 'Ausschneiden', Scissors, { shortcut: 'Ctrl+X', disabled: !hasSel }),
-    item(act, 'copy', 'Kopieren', Copy, { shortcut: 'Ctrl+C', disabled: !hasSel }),
-    item(act, 'paste', 'Einfügen', ClipboardPaste, {
+    ...(hasSel
+      ? [
+          item(act, 'cut', 'Ausschneiden', Scissors, { shortcut: 'Ctrl+X' }),
+          item(act, 'copy', 'Kopieren', Copy, { shortcut: 'Ctrl+C' }),
+        ]
+      : []),
+    item(act, 'paste', 'Aus Zwischenablage einfügen', ClipboardPaste, {
       shortcut: 'Ctrl+V',
       hint: 'Text, Word-Inhalt oder Bildschirmfoto',
     }),
     item(act, 'paste-plain', 'Nur Text übernehmen', FileText, { shortcut: 'Ctrl+Shift+V' }),
+    SEP,
+    item(act, 'undo', 'Rückgängig', Undo2, { shortcut: 'Ctrl+Z', disabled: !s.canUndo }),
+    item(act, 'redo', 'Wiederholen', Redo2, { shortcut: 'Ctrl+Y', disabled: !s.canRedo }),
     SEP,
   ];
 
@@ -292,7 +299,7 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
       ],
     });
   }
-  entries.push(SEP, { kind: 'heading', label: 'Lernjournal' });
+  entries.push(SEP);
 
   if (hasSel) {
     entries.push(
@@ -311,20 +318,6 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
       }),
     );
   }
-  if (!s.link && s.journal) {
-    entries.push(
-      item(
-        act,
-        'journal-link',
-        hasSel ? 'Markierung mit Journal verlinken …' : 'Link zu Journal einfügen …',
-        Link2,
-        {
-          feature: true,
-          hint: 'Verweis statt Kopie – Strg+Klick öffnet es',
-        },
-      ),
-    );
-  }
   if (hasSel && s.journal) {
     entries.push(
       item(act, 'merkstelle', 'Als Merkstelle markieren …', Bookmark, {
@@ -333,15 +326,30 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
       }),
     );
   }
-  if (!s.link && s.journal) {
-    entries.push(
-      item(act, 'cross-ref', 'Querverweis [[…]] …', Brackets, {
-        feature: true,
-        hint: 'Auf ein Journal oder Schlagwort verweisen',
-      }),
-    );
-  }
-  entries.push(
+  if (!s.link)
+    entries.push({
+      kind: 'submenu',
+      id: 'references',
+      label: 'Verknüpfen',
+      icon: Link2,
+      items: [
+        item(act, 'web-link', 'Weblink …', Globe),
+        ...(s.journal
+          ? [
+              item(
+                act,
+                'journal-link',
+                hasSel ? 'Markierung mit Journal verlinken …' : 'Link zu Journal einfügen …',
+                Link2,
+              ),
+              item(act, 'cross-ref', 'Querverweis [[…]] …', Brackets, {
+                hint: 'Auf ein Journal oder Schlagwort verweisen',
+              }),
+            ]
+          : []),
+      ],
+    });
+  const extras: MenuEntry[] = [
     {
       kind: 'submenu',
       id: 'blocks',
@@ -368,7 +376,7 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
         item(act, 'emoji', 'Weitere Symbole und Emoji', Smile, { shortcut: 'Win+.' }),
       ],
     },
-  );
+  ];
   if (s.journal) {
     const j = s.journal;
     entries.push({
@@ -441,13 +449,11 @@ export function buildEditorMenu(s: EditorMenuState, act: Act): MenuEntry[] {
       items: [
         item(act, 'image', 'Bild aus Datei …', Image),
         item(act, 'table-insert', 'Tabelle', Table, { disabled: s.inTable }),
-        ...(s.link ? [] : [item(act, 'web-link', 'Weblink …', Globe)]),
+        ...extras,
         ...(s.journal ? [SEP, item(act, 'section', 'Abschnitt hinzufügen …', PanelTopOpen)] : []),
       ],
     },
     SEP,
-    item(act, 'undo', 'Rückgängig', Undo2, { shortcut: 'Ctrl+Z', disabled: !s.canUndo }),
-    item(act, 'redo', 'Wiederholen', Redo2, { shortcut: 'Ctrl+Y', disabled: !s.canRedo }),
     item(act, 'select-all', 'Alles markieren', TextSelect, { shortcut: 'Ctrl+A' }),
   );
   return compact(entries);

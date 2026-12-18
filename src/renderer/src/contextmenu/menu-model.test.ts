@@ -65,6 +65,9 @@ describe('compact', () => {
 describe('Editor-Menü', () => {
   it('zeigt Zwischenablage und Lernjournal-Funktionen auch ohne Markierung', () => {
     const list = ids(buildEditorMenu(base, noop));
+    expect(list.slice(0, 4)).toEqual(['paste', 'paste-plain', 'undo', 'redo']);
+    expect(list).not.toContain('cut');
+    expect(list).not.toContain('copy');
     expect(list).toEqual(
       expect.arrayContaining(['paste', 'paste-plain', 'journal-link', 'drawing-insert', 'symbols']),
     );
@@ -86,7 +89,9 @@ describe('Editor-Menü', () => {
     const calls: [string, string | undefined][] = [];
     const entries = buildEditorMenu({ ...base, selection: 'Dichte' }, (id, arg) => calls.push([id, arg]));
     expect(ids(entries)).toEqual(expect.arrayContaining(['merkstelle', 'cross-ref', 'blocks', 'block']));
-    const blocks = entries.find((e) => e.kind === 'submenu' && e.id === 'blocks');
+    const insert = entries.find((e) => e.kind === 'submenu' && e.id === 'insert');
+    if (insert?.kind !== 'submenu') throw new Error('Einfügen fehlt');
+    const blocks = insert.items.find((e) => e.kind === 'submenu' && e.id === 'blocks');
     if (blocks?.kind !== 'submenu') throw new Error('Untermenü fehlt');
     expect(blocks.items.map((e) => e.kind === 'item' && e.label)).toEqual([
       'Merke',

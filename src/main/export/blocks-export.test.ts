@@ -240,6 +240,17 @@ describe('Word-Export', () => {
 });
 
 describe('PDF-Export', () => {
+  it('behält die Druckschriften unabhängig von der Oberfläche bei', () => {
+    const { document } = buildPdfDocument({
+      journals: [JOURNAL],
+      author: AUTHOR,
+      images: new Map(),
+      linkTitles: LINK_TITLES,
+    });
+    expect(document.html).toContain("font: 10.5pt/1.42 'Segoe UI', Arial, sans-serif");
+    expect(document.html).toContain('font: 9pt Arial, sans-serif');
+  });
+
   it('Hinweisbox, Checkliste, Rechenblock und Beschriftung als SVG über dem Bild', () => {
     const image: DocxImage = { data: new Uint8Array(), type: 'png', widthPx: 800, heightPx: 500 };
     const { document } = buildPdfDocument({

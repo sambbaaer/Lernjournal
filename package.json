@@ -1,7 +1,7 @@
 {
   "name": "lernjournal",
   "productName": "Lernjournal",
-  "version": "0.5.0",
+  "version": "0.5.3",
   "private": true,
   "description": "Offline-Lernjournal für Lernende Medientechnolog*innen EFZ (inoffizielles Hilfsmittel)",
   "author": "Lernjournal",

@@ -20,7 +20,13 @@ type WritingContextValue = TimerSnapshot & {
   registerDialogOpener(opener: (() => void) | null): void;
 };
 
-const idle: TimerSnapshot = { mode: 'idle', total: 0, remaining: 0, focusAvailable: false };
+const idle: TimerSnapshot = {
+  mode: 'idle',
+  total: 0,
+  remaining: 0,
+  focusAvailable: false,
+  focusStatus: 'off',
+};
 const Writing = createContext<WritingContextValue>({
   ...idle,
   startWriting: () => undefined,
@@ -84,13 +90,20 @@ export function WritingStart() {
   const { state, dispatch } = useApp();
   const { focusAvailable, registerDialogOpener } = useWriting();
   const dialog = useRef<HTMLDialogElement>(null);
+  const focusChoice = useRef<HTMLInputElement>(null);
+  const open = useCallback(() => {
+    // Die Auswahl gilt nur für diese Schreibzeit. Die Voreinstellung
+    // unter «Allgemein» bleibt auch nach Abbrechen unverändert.
+    if (focusChoice.current) focusChoice.current.checked = state.windowsFocus;
+    dialog.current?.showModal();
+  }, [state.windowsFocus]);
   useEffect(() => {
-    registerDialogOpener(() => dialog.current?.showModal());
+    registerDialogOpener(open);
     return () => registerDialogOpener(null);
-  }, [registerDialogOpener]);
+  }, [registerDialogOpener, open]);
   function start(minutes: number) {
     dialog.current?.close();
-    void command({ action: 'start', minutes, focus: state.windowsFocus });
+    void command({ action: 'start', minutes, focus: focusChoice.current?.checked ?? false });
   }
   return (
     <>
@@ -98,10 +111,11 @@ export function WritingStart() {
         type="button"
         aria-haspopup="dialog"
         className="mb-1 ml-auto inline-flex items-center gap-1.5 rounded-md border border-accent/45 bg-selected px-2.5 py-1 text-sm font-semibold text-accent-strong transition-colors hover:border-action hover:bg-action hover:text-white"
-        onClick={() => dialog.current?.showModal()}
+        title="Schreibzeit"
+        onClick={open}
       >
         <Timer size={16} aria-hidden="true" />
-        Schreibzeit
+        <span className="max-[680px]:sr-only">Schreibzeit</span>
       </button>
       <dialog
         ref={dialog}
@@ -110,7 +124,8 @@ export function WritingStart() {
       >
         <h2 className="text-lg font-semibold">Schreibzeit</h2>
         <p className="my-3 text-sm text-ink-muted">
-          Wie lange möchtest du in Ruhe schreiben? Menüband und Erinnerungen pausieren. Deine Zeit wird nicht
+          Arbeite konzentriert an deinem Eintrag. Unter «Einfügen» findest du weiterhin Bilder, Zeichnungen
+          und Tabellen. Die Seitenleiste verschwindet, Erinnerungen pausieren. Deine Zeit wird nicht
           gespeichert.
         </p>
         <div className="flex gap-2">
@@ -148,28 +163,36 @@ export function WritingStart() {
             Starten
           </button>
         </form>
+        {focusAvailable && (
+          <div className="mb-3 border-t border-border pt-3 text-sm">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" ref={focusChoice} aria-describedby="writing-focus-info" />
+              Windows-Fokus mitstarten
+            </label>
+            <p id="writing-focus-info" className="mt-1 text-ink-muted">
+              Steuere Pausen hier im Lernjournal. Wenn Windows eine zweite Uhr zeigt, kannst du sie unter
+              «System → Fokus» ausblenden.
+            </p>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 text-sm">
-          {focusAvailable && state.windowsFocus ? (
-            <span>Windows-Fokus ist aktiviert.</span>
-          ) : (
-            <button
-              type="button"
-              className={action}
-              onClick={() =>
-                void window.lernjournal.app.openFocusSettings().then((r) => {
-                  if (!r.ok || !r.data) {
-                    dialog.current?.close();
-                    dispatch({
-                      type: 'notice',
-                      text: 'Die Windows-Einstellungen konnten nicht geöffnet werden.',
-                    });
-                  }
-                })
-              }
-            >
-              Windows-Fokus einstellen …
-            </button>
-          )}
+          <button
+            type="button"
+            className={action}
+            onClick={() =>
+              void window.lernjournal.app.openFocusSettings().then((r) => {
+                if (!r.ok || !r.data) {
+                  dialog.current?.close();
+                  dispatch({
+                    type: 'notice',
+                    text: 'Die Windows-Einstellungen konnten nicht geöffnet werden.',
+                  });
+                }
+              })
+            }
+          >
+            Windows-Fokus einstellen …
+          </button>
           <button className={action} type="button" onClick={() => dialog.current?.close()}>
             Abbrechen
           </button>
@@ -183,13 +206,18 @@ function time(ms: number) {
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 export function WritingStatus() {
-  const { mode, remaining, total } = useWriting();
+  const { mode, remaining, total, focusStatus } = useWriting();
   if (mode === 'idle') return null;
   const paused = mode === 'paused';
   return (
     <div role="group" aria-label="Schreibzeit" className="flex shrink-0 items-center gap-1">
       <span role="timer" className="font-semibold tabular-nums text-ink">
-        {mode === 'break' ? 'Pause' : 'Schreibzeit'} {time(remaining)}
+        {mode === 'break' ? 'Pause' : paused ? 'Pausiert' : 'Schreibzeit'} {time(remaining)}
+      </span>
+      <span role="status" className="text-ink-muted">
+        {focusStatus === 'linked' && '· Windows-Fokus'}
+        {focusStatus === 'independent' && '· Fokus separat'}
+        {focusStatus === 'interrupted' && '· Windows-Fokus aus'}
       </span>
       {(mode === 'writing' || paused) && (
         <>

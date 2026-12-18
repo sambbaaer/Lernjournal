@@ -34,7 +34,7 @@ test('Startseite ohne Journale: «Neues Journal» legt ein Journal an, Fokus im 
   assert.equal(before, 0);
   await nav('Start');
   const start = page.locator('.home-view');
-  await start.getByText(/Noch kein Journal/).waitFor();
+  await start.getByText(/Starte dein erstes Journal/).waitFor();
   await start.getByText(/Startet mit der Vorlage «/).waitFor();
   assert.deepEqual(await runAxe(page), [], 'Startseite ohne Journale');
   await clickStartNewJournal();

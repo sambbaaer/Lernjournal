@@ -1,11 +1,11 @@
 // Nur ein expliziter Abruf im Linkdialog läuft über diesen Kanal. Die
 // Chromium-Sitzung bleibt gesperrt, auch beim Anzeigen und Drucken von Karten.
-import { request as httpRequest } from 'node:http';
+
 import { request as httpsRequest } from 'node:https';
 import { lookup } from 'node:dns';
 import { BlockList, isIP } from 'node:net';
 import { TextDecoder } from 'node:util';
-import { WebPreviewUrl } from '@shared/web-preview';
+import { WebPreviewFetchUrl } from '@shared/web-preview';
 import type { IpcRequest, IpcResponse } from '@shared/ipc';
 import { sniffImage } from '../media/image-info';
 
@@ -50,9 +50,9 @@ export function isPublicAddress(address: string): boolean {
 }
 
 export function previewTarget(href: string): URL | null {
-  if (!WebPreviewUrl.safeParse(href).success) return null;
+  if (!WebPreviewFetchUrl.safeParse(href).success) return null;
   const url = new URL(href);
-  if (url.port) return null; // Nur die Standardports für HTTP und HTTPS.
+
   const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (isIP(host)) return isPublicAddress(host) ? url : null;
   if (!host.includes('.') || /\.(?:localhost|local|internal|home\.arpa)$/i.test(host)) return null;
@@ -60,9 +60,8 @@ export function previewTarget(href: string): URL | null {
 }
 
 function get(url: URL, signal: AbortSignal, kind: 'page' | 'image') {
-  const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise<import('node:http').IncomingMessage>((resolve, reject) => {
-    request(
+    httpsRequest(
       url,
       {
         agent: false,

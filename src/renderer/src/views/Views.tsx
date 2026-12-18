@@ -15,9 +15,11 @@ export function ViewFrame({
   children: React.ReactNode;
 }) {
   return (
-    <div className="workspace-frame space-y-6 py-7 lg:py-9">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4.5">
-        <h1 className="workspace-heading text-3xl leading-tight lg:text-[2.35rem]">{title}</h1>
+    <div className="workspace-frame space-y-6 py-7 lg:py-9 @max-[50rem]:space-y-3 @max-[50rem]:py-3">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4.5 @max-[50rem]:pb-2">
+        <h1 className="workspace-heading text-3xl leading-tight lg:text-[2.35rem] @max-[50rem]:text-2xl">
+          {title}
+        </h1>
         {actions}
       </div>
       {children}

@@ -233,7 +233,7 @@ function MenuPanel({
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999 }}
       // Bei grossem Zoom (z. B. 200 %) höher als das Fenster: innerhalb scrollen
-      className="fixed z-[1000] max-h-[calc(100vh_-_8px)] min-w-60 max-w-sm overflow-y-auto select-none rounded-md border border-border-strong bg-surface p-1 text-sm text-ink shadow-lg outline-none"
+      className="fixed z-[1000] max-h-[calc(100vh_-_8px)] min-w-60 max-w-[min(24rem,100vw_-_8px)] overflow-y-auto select-none rounded-lg border border-border-strong bg-surface p-1 text-sm text-ink shadow-lg outline-none"
     >
       {entries.map((entry, i) => {
         if (entry.kind === 'separator')
@@ -243,7 +243,7 @@ function MenuPanel({
             <div
               key={`h-${i}`}
               role="presentation"
-              className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-accent-strong"
+              className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5 text-xs font-semibold uppercase tracking-wide text-accent-strong"
             >
               <span aria-hidden="true" className="inline-block size-1.5 rounded-full bg-accent" />
               {entry.label}
@@ -337,6 +337,7 @@ function MenuItemRow({
       aria-disabled={item.disabled || undefined}
       aria-keyshortcuts={item.shortcut && !item.shortcut.startsWith('Win') ? item.shortcut : undefined}
       aria-description={item.hint}
+      title={item.hint}
       tabIndex={-1}
       data-label={item.label}
       data-action={item.id}
@@ -368,7 +369,9 @@ function MenuItemRow({
         <span className={`truncate ${item.strong ? 'font-semibold' : item.feature ? 'font-medium' : ''}`}>
           {item.label}
         </span>
-        {item.hint && <span className="truncate text-xs text-ink-muted">{item.hint}</span>}
+        {item.id === 'symbol' && item.hint && (
+          <span className="truncate text-xs text-ink-muted">{item.hint}</span>
+        )}
       </span>
       {item.shortcut && (
         <span className="ml-4 shrink-0 text-xs text-ink-muted">{shortcutText(item.shortcut)}</span>

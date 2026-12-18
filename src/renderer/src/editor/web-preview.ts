@@ -1,4 +1,4 @@
-import { WEB_DESCRIPTION_MAX, WEB_TITLE_MAX, WebPreviewUrl, type WebPreview } from '@shared/web-preview';
+import { WEB_DESCRIPTION_MAX, WEB_TITLE_MAX, WebPreviewFetchUrl, type WebPreview } from '@shared/web-preview';
 import { processImage } from './image-processing';
 
 export function webLinkText(url: string) {
@@ -44,7 +44,7 @@ export function readPageMetadata(html: string, pageUrl: string) {
     if (!value) continue;
     try {
       const href = new URL(value, pageUrl).href;
-      if (WebPreviewUrl.safeParse(href).success) {
+      if (WebPreviewFetchUrl.safeParse(href).success) {
         imageUrl = href;
         break;
       }

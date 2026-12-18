@@ -1,6 +1,6 @@
 # Datenschutzerklärung – Lernjournal
 
-Stand: 08.12.2026 (Version 0.4.0)
+Stand: 17.12.2026 (Version 0.5.2)
 
 ## Verantwortlich
 Samuel Baer, Luzern, Schweiz, <git@samuelbaer.ch>
@@ -11,14 +11,15 @@ Lernjournal speichert deine Journale lokal. Wenn du einen Weblink als Vorschauka
 ## Welche Daten verarbeitet das Programm?
 - **Deine Inhalte** (Journale, Bilder, Kategorien, Schlagwörter, Profilangaben wie Name, Lehrbetrieb und Lehrbeginn) speichert Lernjournal ausschliesslich in dem Projektordner, den du selbst wählst (Vorschlag: `Dokumente\Lernjournal`). Dort liegen auch die automatischen Sicherungen.
 - **Liste der zuletzt geöffneten Projekte** und technische Zwischenspeicher liegen im App-Datenordner von Windows auf deinem Computer.
-- **Exporte** (Word-Dokumente, `.ajournal`-Dateien) entstehen nur, wenn du sie auslöst, und nur an dem Ort, den du wählst.
+- **Foto-Eingang** ist freiwillig. Lernjournal merkt sich den gewählten Ordner auf diesem Gerät in `photo-inbox.json`. Es liest Dateiinformationen und zeigt lokale Vorschaubilder. Erst beim Einfügen übernimmt es die gewählten Bilder ins Projekt. Bei synchronisierten Ordnern kann etwa OneDrive oder iCloud die Dateien für die Vorschau herunterladen.
+- **Exporte** (Word- und PDF-Dokumente, `.ajournal`-Dateien) entstehen nur, wenn du sie auslöst, und nur an dem Ort, den du wählst.
 - Beim Einfügen von Bildern entfernt das Programm Metadaten (z. B. Kamera- und GPS-Angaben).
 
 Weder die Entwicklerin bzw. der Entwickler noch dein Lehrbetrieb oder deine Schule haben über das Programm Zugriff auf diese Daten.
 
 ## Netzwerk und optionale Weblink-Vorschau
 - Lernjournal hat **keine Konten**, **keine Cloud-Funktion**, **keine Werbung**, **keine Nutzungsstatistik (Telemetrie)** und sendet **keine Absturzberichte**.
-- Beim Übernehmen einer Weblink-Vorschau fragt Lernjournal die eingegebene Webadresse und gegebenenfalls die Adresse ihres Vorschaubilds ab. Diese Server können die angefragte Adresse einschliesslich URL-Parametern und die IP deines Anschlusses sehen. Der Abruf verwendet keine Cookies, Anmeldung oder Journalinhalte.
+- Beim Übernehmen einer Weblink-Vorschau fragt Lernjournal die eingegebene Webadresse und gegebenenfalls die Adresse ihres Vorschaubilds ab. Seit Version 0.5.2 erfolgen diese Abrufe einschliesslich Weiterleitungen nur über HTTPS. Diese Server können die angefragte Adresse einschliesslich URL-Parametern und die IP deines Anschlusses sehen. Der Abruf verwendet keine Cookies, Anmeldung oder Journalinhalte.
 - Im Dialog kannst du die Vorschau abwählen und die Adresse direkt als Textlink einfügen. Beim späteren Anzeigen, Sichern oder Exportieren der Karte liest das Programm die gespeicherte Vorschau aus deinem Projekt.
 
 ## Optionaler lokaler MCP-Zugang

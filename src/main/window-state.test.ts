@@ -26,6 +26,15 @@ describe('window-state', () => {
     expect(loadWindowBounds(path.join(dir, 'fehlt.json'), screen1080p)).toEqual(DEFAULT_WINDOW_BOUNDS);
   });
 
+  it('stellt ein schmales Fenster bis zur Mindestgrösse wieder her', () => {
+    const file = path.join(dir, 'window-state.json');
+    const bounds = { width: 500, height: 480, maximized: false };
+    saveWindowBounds(file, bounds);
+    expect(loadWindowBounds(file, screen1080p)).toEqual(bounds);
+    saveWindowBounds(file, { ...bounds, width: 499 });
+    expect(loadWindowBounds(file, screen1080p).width).toBe(DEFAULT_WINDOW_BOUNDS.width);
+  });
+
   it('speichert und lädt Position, Grösse und Maximiert-Status', () => {
     const file = path.join(dir, 'window-state.json');
     saveWindowBounds(file, { x: 120, y: 80, width: 1440, height: 900, maximized: true });

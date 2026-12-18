@@ -330,15 +330,20 @@ export function dotSequence(name: DotAnimation, target: DotExpression, from: Dot
       // Entwurf «rosette-1…6»: Farben treten heraus, ordnen sich als Rosette um
       // den verkleinerten Dot, drehen sich, kehren zurück; am Ende stolz mit Funken.
       const end = target === 'neutral' ? 'stolz' : target;
-      const small = 34 / 60; // Rosette: alle vier Punkte gleich gross
+      const radius = 34;
+      const small = radius / 60;
+      // Drei sich berührende Farbkreise um Schwarz (Entwurf «rosette-3»).
+      // Die Mittelpunkte bilden ein gleichseitiges Dreieck der Seitenlänge 2r.
+      const orbit = (2 * radius) / Math.sqrt(3);
+      const smile = patchPose(pose('freudig'), { ink: inks(6, [-60, 60, -180]) });
       return {
         end,
         steps: [
-          { pose: pose('freudig'), ms: 200, ease: DOT_EASE.out },
+          { pose: smile, ms: 200, ease: DOT_EASE.out },
           {
             pose: patchPose(pose('freudig'), {
               body: { sx: 50 / 60, sy: 50 / 60 },
-              ink: inks(20, [0, 120, -120]),
+              ink: inks(20, [0, 120, -120], 50 / 60),
             }),
             ms: 220,
             ease: DOT_EASE.out,
@@ -346,18 +351,19 @@ export function dotSequence(name: DotAnimation, target: DotExpression, from: Dot
           {
             pose: patchPose(pose('freudig'), {
               body: { sx: small, sy: small },
-              ink: inks(56, [0, 120, -120], small),
+              ink: inks(orbit, [0, 120, -120], small),
             }),
             ms: 280,
             ease: DOT_EASE.out,
-            hold: 120,
+            hold: 200,
           },
           {
             pose: patchPose(pose('freudig'), {
               body: { sx: small, sy: small },
-              ink: inks(56, [30, 150, -90], small),
+              ink: inks(orbit, [30, 150, -90], small),
             }),
-            ms: 260,
+            ms: 480,
+            hold: 140,
             ease: DOT_EASE.inOut,
           },
           {
@@ -365,7 +371,7 @@ export function dotSequence(name: DotAnimation, target: DotExpression, from: Dot
             ms: 260,
             ease: DOT_EASE.back,
           },
-          { pose: patchPose(pose(end), { extras: { sparkles: 1 } }), ms: 260, ease: DOT_EASE.out, hold: 900 },
+          { pose: patchPose(pose(end), { extras: { sparkles: 1 } }), ms: 260, ease: DOT_EASE.out, hold: 700 },
           { pose: pose(end), ms: 400, ease: DOT_EASE.inOut },
         ],
       };

@@ -149,6 +149,15 @@ function BackstageContent({
           </p>
           <h3 className="pt-2 text-base font-semibold">Datenschutz</h3>
           <p>
+            Der Foto-Eingang merkt sich den gewählten Ordner auf diesem Gerät. Nur eingefügte Bilder gelangen
+            ins Projekt. Bei synchronisierten Ordnern kann dein Anbieter Bilder herunterladen.
+          </p>
+          <p>
+            Für neue Vorschaukarten ruft Lernjournal die Webseite und gegebenenfalls das Bild über HTTPS ab.
+            Die Anbieter sehen dabei die angefragte Adresse und deine IP-Adresse. Du kannst die Vorschau im
+            Weblink-Dialog abwählen.
+          </p>
+          <p>
             Lernjournal speichert die Projektdaten auf deinem Computer und sammelt keine Nutzungsdaten. Wenn
             du MCP freigibst, erhält der verbundene Client Zugriff auf die Journaltexte und kann sie je nach
             Anbieter weitergeben. Achte beim Freigeben und beim Export auf Kundendaten, Geschäftsgeheimnisse

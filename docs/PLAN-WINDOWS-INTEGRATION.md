@@ -266,14 +266,14 @@ der Projektdatenbank ausser der Einstellung. Meilenstein-Zahlen konfigurierbar.
 **Umfang:**
 - Menüband «Start» → «Schreibzeit» (25 / 45 Min. / eigene Dauer); Statusleiste mit Restzeit, Pause, Stopp.
 - **Timer im Hauptprozess** (läuft weiter, wenn der Renderer neu lädt), Zustand per IPC.
-- Beim Start: **Schreibmodus** (Menüband und Seitenleisten ausblenden, ähnlich Lesemodus), eigene Infoleisten und Erinnerungen stumm, Taskleisten-Fortschritt (`setProgressBar`), Vorschau-Knöpfe `setThumbarButtons` (Pause/Weiter, +5 Min., Stopp), Dot «konzentriert» und dann ausgeblendet.
+- Beim Start: **Schreibzeit** (ab 0.5.1 bleibt das Menüband sichtbar, nur die Seitennavigation im Journal verschwindet), eigene Infoleisten und Erinnerungen stumm, Taskleisten-Fortschritt (`setProgressBar`), Vorschau-Knöpfe `setThumbarButtons` (Pause/Weiter, +5 Min., Stopp), Dot «konzentriert» und dann ausgeblendet.
 - **Plan B für den Fokus:** Knopf «Windows-Fokus einstellen …» öffnet die Einstellungsseite (über `shell.openExternal` mit einer festen `ms-settings:`-Adresse, Whitelist).
 - Am Ende: Toast mit `[5 Min. Pause] [Noch 10 Min.] [Fertig]` (über AJ-58/59), Hinweis bei leerer Reflexion, Pausenbildschirm mit Dot «ruhig».
 - **Keine Zeiterfassung, keine Statistik, nichts speichern.**
 
 **Dateien:** neu `src/main/writing-timer.ts` + Test, `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts`, Renderer: Menüband, Statusleiste, neuer Schreibmodus in `src/renderer/src/shell/`.
 
-**Akzeptanzkriterien:** Timer genau auf ±1 s; Pause/Weiter/Stopp aus App und Taskleiste; nach Stopp alles wie vorher (Menüband, Fortschritt, Markierung); keine Daten in DB oder `userData`.
+**Akzeptanzkriterien:** Timer genau auf ±1 s; Pause/Weiter/Stopp aus App und Taskleiste; nach Stopp alles wie vorher (Navigation, Fortschritt, Markierung); keine Daten in DB oder `userData`.
 
 ```text
 Ticket AJ-64: Schreibzeit-Timer (siehe Plan). Timer im Hauptprozess, Schreibmodus
@@ -376,7 +376,12 @@ Nach jedem Update: SPEC-Version erhöhen, `AGENTS.md` (Current Focus) und `docs/
 
 - [x] SVG-Entwurf von Dot freigeben (Grundlage für AJ-62), abgelegt als `assets/dot/dot-entwurf.svg` (2026-12-14)
 - [x] LAF-Antrag und Antwort vom 14.12.2026, Zugriff unter der installierten Store-Identität bestätigt
-- [ ] Vollständigen Ablauf der Schreibzeit im neu gebauten MSIX am Gerät prüfen
+- [ ] Schreibzeit im installierten MSIX mit Fokus-Freigabe prüfen (AJ-67, AJ-75)
+  - [ ] Start mit «Windows-Fokus mitstarten», dann «Pause» und «Weiter» über App und Taskleiste. Fokus endet und startet für die Restzeit neu. «+5 Min.» verlängert die Endzeit. «Stopp» beendet die eigene Sitzung.
+  - [ ] Nach einigen Sekunden in Windows den Fokus ausschalten. «Pausiert» und «Windows-Fokus aus» erscheinen, die Restzeit bleibt stehen. «Weiter» im Lernjournal setzt fort. Eine Pause nur in der Uhr-App kann bei aktivem Systemfokus ohne Wirkung bleiben.
+  - [ ] Zuerst in Windows Fokus starten, dann Schreibzeit. «Fokus separat» erscheint. Pause und Stopp im Lernjournal lassen die fremde Sitzung laufen.
+  - [ ] «Windows-Fokus mitstarten» abwählen. Kein neuer Systemtimer, Voreinstellung beim erneuten Öffnen unverändert. Mit aktivierter Kopplung die [Timeranzeige in Windows](https://support.microsoft.com/de-de/windows/experience/focus-stay-on-task-without-distractions-in-windows) deaktivieren und prüfen, dass der Fokus weiterhin startet.
+  - [ ] Eine Minute regulär ablaufen lassen. «5 Min. Pause» läuft ohne Fokus. «Noch 10 Min.» startet eine neue Schreibzeit mit der ursprünglichen Wahl.
 - [x] Voreinstellung werktags 17:00 Uhr, individuell änderbar
 - [x] Dot verwendet 1, 6 und die eingestellte QV-Mindestzahl
 - [x] AJ-68 im Gesamtauftrag umgesetzt. Freigabe zur Veröffentlichung nach Geräteprüfung offen

@@ -294,7 +294,7 @@ export function reactionFor(event: DotEvent, config: DotConfig = DOT_DEFAULT_CON
         expression: 'neugierig',
         animation: 'erscheinen',
         message:
-          'Möchtest du in Ruhe schreiben? Starte eine Schreibzeit – Menüband und Erinnerungen pausieren dabei.',
+          'Möchtest du in Ruhe an deinem Eintrag arbeiten? In der Schreibzeit bleiben alle Werkzeuge verfügbar und Erinnerungen pausieren.',
         actions: [
           { kind: 'start-writing', minutes: 25, label: '25 Min. starten', primary: true },
           { kind: 'open-writing-dialog', label: 'Dauer wählen …' },

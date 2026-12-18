@@ -96,7 +96,7 @@ function PhotoTilePreview({ item }: { item: PhotoInboxItem }) {
             <span>HEIC wird geladen …</span>
           </div>
         )}
-        <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+        <span className="absolute bottom-1.5 left-1.5 rounded bg-black/65 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-white">
           HEIC
         </span>
       </div>
@@ -440,7 +440,7 @@ export function PhotoInboxDialog({
                   </span>
                   <div className="bg-surface px-2.5 py-2">
                     <p className="truncate text-xs font-medium text-ink">{item.name}</p>
-                    <p className="mt-0.5 text-[11px] text-ink-muted">{formatPhotoTime(item.modifiedAt)}</p>
+                    <p className="mt-0.5 text-xs text-ink-muted">{formatPhotoTime(item.modifiedAt)}</p>
                   </div>
                 </button>
               );

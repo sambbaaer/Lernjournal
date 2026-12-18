@@ -173,6 +173,12 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
     svg.classList.toggle('lj-dot--atmen', loop === 'atmen');
   }
 
+  // Das Leerlauf-Farbspiel und die Posen bewegen dieselben drei SVG-Kreise.
+  // CSS-Keyframes würden die Transformationen der Rosette sonst überstimmen.
+  function idleInk(enabled: boolean) {
+    svg.style.setProperty('--dot-idle-ink', enabled ? 'lj-dot-cmy' : 'none');
+  }
+
   function scheduleBlink() {
     clearTimeout(blinkTimer);
     if (!idleBlinkEnabled || destroyed) return;
@@ -241,6 +247,7 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
     setExpression(next, ms = DOT_CHANGE_MS) {
       run++;
       busy = false;
+      idleInk(true);
       setLoop(null);
       expression = next;
       target = next;
@@ -260,6 +267,10 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
           : base;
       const seq = dotSequence(animation, goal, from);
       target = seq.end;
+      idleInk(
+        GESTURES.has(animation) ||
+          !seq.steps.some(({ pose }) => pose.ink.c.o || pose.ink.m.o || pose.ink.y.o),
+      );
 
       if (reducedMotion()) {
         // Ohne Bewegung: direkt in den Endzustand (keine Schleife).
@@ -276,6 +287,7 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
         if (seq.loop) setLoop(seq.loop);
       }
       expression = seq.end;
+      idleInk(true);
       hidden = seq.hidden === true;
       busy = false;
       // Blick nachführen, falls sich der Zeiger während der Animation bewegt hat
@@ -304,12 +316,14 @@ export function createDotPlayer(svg: SVGSVGElement, options: DotPlayerOptions): 
 
     stop() {
       run++;
+      idleInk(true);
       busy = false;
       setLoop(null);
     },
 
     destroy() {
       destroyed = true;
+      idleInk(true);
       run++;
       clearTimeout(blinkTimer);
       clearTimeout(mimicTimer);
